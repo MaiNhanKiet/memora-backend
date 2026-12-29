@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { vnd } from '../../../shared/experience-grpc/notice-text';
 import { Notices } from '../../../shared/experience-grpc/notices';
-import type { NoticedOrder } from './deposit.repository';
+import type { NoticedOrder } from '../../shared/application/received-money';
 
 /** Sent after the commit. Nobody waits for a notice, and a lost one fails nothing. */
 @Injectable()

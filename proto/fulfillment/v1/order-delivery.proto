@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+package memora.fulfillment.v1;
+
+// What the V3 orders and deliveries share (docs/plans/active/fulfillment-v3.md). Moments are ISO 8601,
+// days YYYY-MM-DD.
+
+// One try to deliver an order.
+message OrderDelivery {
+  string delivery_id = 1;
+  string delivery_date = 2;
+  // MORNING, AFTERNOON, ALL_DAY.
+  string shift = 3;
+  // PROPOSED, HOLD, BOOKED, OUT_FOR_DELIVERY, DELIVERED, FAILED, REJECTED, CANCELLED.
+  string status = 4;
+  // Only while it is HOLD.
+  optional string hold_expires_at = 5;
+  // The time the customer was told, from the moment its trip is published.
+  optional string estimated_from = 6;
+  optional string estimated_to = 7;
+  optional string delivered_at = 8;
+  optional string failure_reason = 9;
+  // The rings are back in the store.
+  optional string returned_at = 10;
+}

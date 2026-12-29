@@ -1,48 +1,41 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
-import { codeOf } from '../../../shared/experience-grpc/asset-files';
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  PAYMENT_CLAIMS,
+  type PaymentClaims,
+} from '../../shared/application/payment-claims.port';
 import {
   PAYMENT_LINKS,
   type PaymentLinks,
 } from '../../shared/application/payment-links.port';
-import { DEPOSIT_CLAIMS, type DepositClaims } from './deposit-claims.port';
+import { PaymentSweep } from '../../shared/application/payment-sweep';
 import { DepositSettlement } from './deposit-settlement';
 import {
   DEPOSIT_REPOSITORY,
   type DepositRepository,
+  type ExpiredDeposit,
 } from './deposit.repository';
 
 const EXPIRED = 'Quá hạn cọc';
-/** More than one store gets in half a minute; the rest is next. */
-const BATCH = 100;
 
 @Injectable()
-export class ExpireDepositsUseCase {
-  private readonly logger = new Logger(ExpireDepositsUseCase.name);
-
+export class ExpireDepositsUseCase extends PaymentSweep<ExpiredDeposit> {
   constructor(
     @Inject(DEPOSIT_REPOSITORY) private readonly deposits: DepositRepository,
-    @Inject(DEPOSIT_CLAIMS) private readonly claims: DepositClaims,
-    @Inject(PAYMENT_LINKS) private readonly links: PaymentLinks,
+    @Inject(PAYMENT_CLAIMS) claims: PaymentClaims,
+    @Inject(PAYMENT_LINKS) links: PaymentLinks,
     private readonly settlement: DepositSettlement,
-  ) {}
+  ) {
+    super(claims, links);
+  }
 
-  /** One deposit that cannot be settled now is left for later and stops no other. */
-  async run(now: Date): Promise<void> {
-    const expired = await this.deposits.listExpired(now, BATCH);
-    if (expired.length === 0) return;
-    this.links.requireConfigured();
-    for (const { paymentId, orderId, requestCode } of expired) {
-      if (!(await this.claims.take(paymentId))) continue;
-      try {
-        await this.settlement.close(
-          { orderId, requestCode, reason: EXPIRED },
-          now,
-        );
-      } catch (error: unknown) {
-        this.logger.warn(
-          `Deposit ${paymentId} is tried again later (${codeOf(error)})`,
-        );
-      }
-    }
+  protected listExpired(now: Date, limit: number): Promise<ExpiredDeposit[]> {
+    return this.deposits.listExpired(now, limit);
+  }
+
+  protected close({ orderId, requestCode }: ExpiredDeposit, now: Date) {
+    return this.settlement.close(
+      { orderId, requestCode, reason: EXPIRED },
+      now,
+    );
   }
 }

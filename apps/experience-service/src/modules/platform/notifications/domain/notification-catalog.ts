@@ -40,7 +40,9 @@ export interface NotificationDefinition {
 }
 
 const REMINDER_DAYS = { reminderDay: ['3', '7', '14'] } as const;
-const SESSIONS = { deliverySession: ['sáng', 'chiều'] } as const;
+const SESSIONS = {
+  deliverySession: ['sáng', 'chiều', 'sáng hoặc chiều'],
+} as const;
 
 function facts(
   mainLabel: string,
@@ -61,9 +63,11 @@ function capitalized(value: string): string {
 function refundCause(v: Variables): string {
   switch (v.cause) {
     case 'LATE_MONEY':
-      return `Đơn ${v.orderCode} nhận được ${v.amount} sau khi đã hết hạn cọc hoặc đã hủy.`;
+      return `Đơn ${v.orderCode} nhận được ${v.amount} sau khi đã hết hạn cọc, đã hủy hoặc đã hoàn tất.`;
     case 'WRONG_AMOUNT':
       return `Đơn ${v.orderCode} nhận được ${v.amount}, không đúng số tiền cần cọc.`;
+    case 'BALANCE_OVERPAID':
+      return `Khách chuyển nhiều hơn số còn phải trả nên đơn ${v.orderCode} đã trả dư ${v.amount}.`;
     case 'OVERPAID':
       return `Khách đổi sang viên đá rẻ hơn nên đơn ${v.orderCode} đã trả dư ${v.amount}.`;
     default:
@@ -112,8 +116,10 @@ export const NOTIFICATION_CATALOG: Readonly<
         : facts('Thiết kế', v.designName, 'Phiên bản', v.versionNo),
   },
   // `amount` and `remainingAmount`: the old Ordering code does not send them.
+  // `nextStep`: what a customer with rings that are ready does now.
   PAYMENT_SUCCEEDED: {
     required: ['orderCode', 'paymentLabel', 'actionPath'],
+    choices: { nextStep: ['PAY_REST', 'CHOOSE_DATE'] },
     email: true,
     title: (v) =>
       v.amount
@@ -124,7 +130,10 @@ export const NOTIFICATION_CATALOG: Readonly<
         ? `MEMORA đã nhận ${v.amount} ${v.paymentLabel} của đơn ${v.orderCode}.`
         : `Khoản thanh toán ${v.paymentLabel} của đơn ${v.orderCode} đã được ghi nhận.`,
       v.remainingAmount
-        ? `Phần còn lại là ${v.remainingAmount}, bạn thanh toán khi nhẫn hoàn thành.`
+        ? `Phần còn lại là ${v.remainingAmount}, ${v.nextStep === 'PAY_REST' ? 'bạn mở đơn hàng để thanh toán tiếp' : 'bạn thanh toán khi nhẫn hoàn thành'}.`
+        : '',
+      v.nextStep === 'CHOOSE_DATE'
+        ? 'Thời gian giữ ngày giao đã hết, bạn mở đơn hàng để chọn lại ngày giao nhé.'
         : '',
     ],
     facts: (v) =>
@@ -339,14 +348,17 @@ export const NOTIFICATION_CATALOG: Readonly<
         v.feeAmount,
       ),
   },
+  // `nextStep`: the order is delivered, and no day is chosen yet.
   PICKUP_REMINDER: {
     required: ['orderCode', 'reminderDay', 'actionPath'],
-    choices: REMINDER_DAYS,
+    choices: { ...REMINDER_DAYS, nextStep: ['CHOOSE_DATE'] },
     email: true,
     title: (v) => `Nhẫn của đơn ${v.orderCode} đang chờ bạn`,
     body: (v) => [
       `Nhẫn đã sẵn sàng tại cửa hàng được ${v.reminderDay} ngày.`,
-      'Bạn đến nhận trong giờ mở cửa nhé.',
+      v.nextStep === 'CHOOSE_DATE'
+        ? 'Bạn mở đơn hàng để chọn ngày giao nhé.'
+        : 'Bạn đến nhận trong giờ mở cửa nhé.',
     ],
     facts: (v) =>
       facts('Đơn hàng', v.orderCode, 'Đã chờ', `${v.reminderDay} ngày`),
@@ -679,7 +691,13 @@ export const NOTIFICATION_CATALOG: Readonly<
   REFUND_NEEDS_REVIEW: {
     required: ['orderCode', 'amount', 'actionPath'],
     choices: {
-      cause: ['LATE_MONEY', 'WRONG_AMOUNT', 'OVERPAID', 'CUSTOMER_CANCELLED'],
+      cause: [
+        'LATE_MONEY',
+        'WRONG_AMOUNT',
+        'BALANCE_OVERPAID',
+        'OVERPAID',
+        'CUSTOMER_CANCELLED',
+      ],
     },
     email: true,
     title: (v) =>

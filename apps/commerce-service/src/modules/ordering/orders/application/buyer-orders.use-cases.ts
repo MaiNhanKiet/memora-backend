@@ -1,19 +1,9 @@
-import {
-  BadRequestException,
-  HttpStatus,
-  Inject,
-  Injectable,
-} from '@nestjs/common';
-import {
-  computeTotalPages,
-  getPaginationOffset,
-  ReasonedException,
-} from '@app/common';
+import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { computeTotalPages, getPaginationOffset } from '@app/common';
 import {
   ORDER_REASONS,
   ORDER_STATUSES,
   type OrderDetail,
-  type OrderFulfillmentRequest,
   type OrderListItem,
   type OrderListRequest,
   type OrderRequest,
@@ -22,37 +12,28 @@ import {
   type OrderTimeline,
   type PaginatedGrpcResult,
 } from '@app/contracts';
-import { requireBuyer } from '../../shared/application/buyer';
-import { DeliveryFees } from '../../shared/application/delivery-fees';
-import {
-  readFulfillment,
-  readRecipient,
-} from '../../shared/application/fulfillment-choice';
+import { PlatformSettings } from '../../../shared/experience-grpc/platform-settings';
+import { requireBuyer } from '../../../shared/buyer';
+import { failureLimit } from '../../shared/application/failure-limit';
 import { refusal } from '../../shared/application/order-errors';
 import { toOrderRing } from '../../shared/application/order-view';
 import { OrderViews } from '../../shared/application/order-views';
 import { customerActions } from '../../shared/domain/customer-actions';
-import { isFulfillmentOpen } from '../domain/fulfillment-lock';
+import { isStoreOnly } from '../../shared/domain/delivery-progress';
 import { orderTimeline } from '../domain/order-timeline';
-import {
-  FULFILLMENT_REPOSITORY,
-  type FulfillmentRepository,
-} from './fulfillment.repository';
 import {
   ORDER_QUERIES,
   type ListedOrder,
   type OrderQueries,
 } from './order-queries.port';
 
-/** What a buyer sees and changes of their orders. */
+/** What a buyer sees of their orders. */
 @Injectable()
 export class BuyerOrdersUseCases {
   constructor(
     private readonly orders: OrderViews,
-    private readonly fees: DeliveryFees,
+    private readonly settings: PlatformSettings,
     @Inject(ORDER_QUERIES) private readonly queries: OrderQueries,
-    @Inject(FULFILLMENT_REPOSITORY)
-    private readonly fulfillment: FulfillmentRepository,
   ) {}
 
   async list({
@@ -68,8 +49,12 @@ export class BuyerOrdersUseCases {
       { customerId, status: status || undefined },
       getPaginationOffset(page, limit),
     );
+    const maxFailures = await failureLimit(
+      this.settings,
+      items.map(({ delivery }) => delivery),
+    );
     return {
-      data: items.map((order) => toListItem(order)),
+      data: items.map((order) => toListItem(order, maxFailures)),
       pagination: {
         page,
         limit,
@@ -107,42 +92,11 @@ export class BuyerOrdersUseCases {
       })),
     };
   }
-
-  /** The whole choice at once, until the balance is paid (ORD-16). */
-  async changeFulfillment(
-    request: OrderFulfillmentRequest,
-    now = new Date(),
-  ): Promise<OrderDetail> {
-    const { customerId } = requireBuyer(request.actor);
-    const choice = readFulfillment(request);
-    const recipient = readRecipient(request);
-    const order = await this.orders.require(request.orderId, customerId);
-    if (!isFulfillmentOpen(order)) {
-      throw refusal(ORDER_REASONS.FULFILLMENT_LOCKED);
-    }
-    const delivery = await this.fees.quote(choice);
-    if ('issue' in delivery) {
-      throw new ReasonedException(
-        HttpStatus.PRECONDITION_FAILED,
-        ORDER_REASONS.DELIVERY_NOT_POSSIBLE,
-        [delivery.issue],
-      );
-    }
-    const refused = await this.fulfillment.change({
-      orderId: order.id,
-      choice,
-      recipient,
-      feeVnd: delivery.feeVnd,
-      actorUserId: customerId,
-      now,
-    });
-    if (refused) throw refusal(refused);
-    return this.orders.detail(await this.orders.require(order.id, customerId));
-  }
 }
 
 export function toListItem(
   order: ListedOrder,
+  maxFailures: number,
   now = new Date(),
 ): OrderListItem {
   return {
@@ -156,7 +110,12 @@ export function toListItem(
     createdAt: order.createdAt.toISOString(),
     depositExpiresAt: order.depositExpiresAt?.toISOString(),
     customerActions: customerActions(
-      { ...order, waitsForFingerprint: order.waitingForFingerprint },
+      {
+        ...order,
+        waitsForFingerprint: order.waitingForFingerprint,
+        isPaid: order.paidVnd >= order.totalVnd,
+        isStoreOnly: isStoreOnly(order.delivery, maxFailures),
+      },
       now,
     ),
   };

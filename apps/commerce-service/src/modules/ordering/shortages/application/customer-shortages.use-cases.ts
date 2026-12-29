@@ -11,7 +11,7 @@ import { AssetFiles } from '../../../shared/experience-grpc/asset-files';
 import { AssetLinks } from '../../../shared/experience-grpc/asset-links';
 import { WithdrawnWorkNotices } from '../../../shared/ring-production/withdrawn-work-notices';
 import { ShortageNotices } from '../../../shared/stock-levels/shortage-notices';
-import { requireBuyer } from '../../shared/application/buyer';
+import { requireBuyer } from '../../../shared/buyer';
 import { OrderViews } from '../../shared/application/order-views';
 import { ChoiceNotices } from './choice-notices';
 import { shortageRefusal } from './shortage-errors';

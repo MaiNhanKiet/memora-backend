@@ -53,7 +53,7 @@ export function ApiPreviewOrderDocs() {
     ApiBuyerRoute(
       'What an order would cost, and the engravings as they will be engraved',
       'Writes nothing and holds no stock. Problems are in `issues`, not an error. Show the engravings and ask the customer to agree: they cannot change after the deposit.',
-      '`DELIVERY_ROUTING_UNAVAILABLE`: the distance cannot be measured now; `STORE_PICKUP` works. `SETTINGS_UNAVAILABLE`. `PROCESSING_WORKER_UNAVAILABLE`: a sound wave cannot be drawn now.',
+      '`DELIVERY_ROUTING_UNAVAILABLE`, `ADDRESS_LOOKUP_UNAVAILABLE`: the distance or the city cannot be looked up now; `STORE_PICKUP` works. `SETTINGS_UNAVAILABLE`. `PROCESSING_WORKER_UNAVAILABLE`: a sound wave cannot be drawn now.',
     ),
     ApiSuccessResponse({ type: OrderPreviewDto }),
     ApiBadRequestResponse({ description: 'The body is not valid' }),
@@ -69,7 +69,7 @@ export function ApiPlaceOrderDocs() {
     ApiBuyerRoute(
       'Place the order',
       'The rings leave the cart. Stock is held when the deposit is paid, so another customer can be first. When PayOS does not answer, the order stands and `deposit.checkoutUrl` is null: ask with `POST /orders/:orderId/payments`.',
-      '`PAYMENT_UNAVAILABLE`: PayOS is not configured. `DELIVERY_ROUTING_UNAVAILABLE`, `SETTINGS_UNAVAILABLE`, `PROCESSING_WORKER_UNAVAILABLE`, `ASSET_STORAGE_UNAVAILABLE`. Nothing was ordered.',
+      '`PAYMENT_UNAVAILABLE`: PayOS is not configured. `DELIVERY_ROUTING_UNAVAILABLE`, `ADDRESS_LOOKUP_UNAVAILABLE`, `SETTINGS_UNAVAILABLE`, `PROCESSING_WORKER_UNAVAILABLE`, `ASSET_STORAGE_UNAVAILABLE`. Nothing was ordered.',
     ),
     ApiSuccessResponse({ type: PlacedOrderDto, status: 201 }),
     ApiBadRequestResponse({
@@ -154,19 +154,19 @@ export function ApiChangeFulfillmentDocs() {
   return applyDecorators(
     ApiBuyerRoute(
       'Change how the order is received, the address or the recipient',
-      'Send all of it again. The delivery fee and what remains to be paid are calculated again; the deposit stays as it is.',
-      '`DELIVERY_ROUTING_UNAVAILABLE`: the distance cannot be measured now; `STORE_PICKUP` works. `SETTINGS_UNAVAILABLE`.',
+      'Send all of it again. With another method or another point on the map the delivery fee and what remains to be paid are calculated again, an open QR of the balance is closed, and a day that is held is given back. The deposit stays as it is. Another name, phone or note changes nothing else.',
+      '`DELIVERY_ROUTING_UNAVAILABLE`, `ADDRESS_LOOKUP_UNAVAILABLE`: the distance or the city cannot be looked up now; `STORE_PICKUP` works. `PAYMENT_UNAVAILABLE`: PayOS does not say whether the open QR is paid. `SETTINGS_UNAVAILABLE`. Nothing was changed.',
     ),
     ApiSuccessResponse({ type: OrderDto }),
     ApiBadRequestResponse({ description: 'The body is not valid' }),
     orderNotFound(),
     ApiConflictResponse({
       description:
-        '`ORDER_FULFILLMENT_LOCKED`: the balance is paid, or the order is over',
+        '`ORDER_FULFILLMENT_LOCKED`: the balance is paid, a delivery is booked, or the order is over. `ORDER_ALREADY_PAID`: the balance was paid this very moment. `ORDER_BALANCE_CHANGED`: the order changed at the same time; read it again.',
     }),
     ApiPreconditionFailedResponse({
       description:
-        '`ORDER_DELIVERY_NOT_POSSIBLE`: `details` holds `DELIVERY_POINT_TOO_FAR` or `DELIVERY_POINT_OFF_ROAD`',
+        '`ORDER_DELIVERY_NOT_POSSIBLE`: `details` holds `DELIVERY_OUTSIDE_CITY`, `DELIVERY_POINT_TOO_FAR` or `DELIVERY_POINT_OFF_ROAD`',
     }),
   );
 }

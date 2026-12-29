@@ -1,6 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   CUSTOMER_ACTIONS,
+  DELIVERY_SHIFTS,
+  DELIVERY_STATES,
   DESIGN_TYPES,
   FULFILLMENT_METHODS,
   ORDER_STATUSES,
@@ -9,6 +11,8 @@ import {
   RING_ENGRAVING_STATUSES,
   RING_ITEM_STATUSES,
   type CustomerAction,
+  type DeliveryShift,
+  type DeliveryState,
   type DesignType,
   type FulfillmentMethod,
   type OrderStatus,
@@ -339,6 +343,67 @@ export class OrderDeliveryAddressDto {
   note!: string | null;
 }
 
+/** One try to deliver an order. */
+export class OrderDeliveryDto {
+  @ApiProperty({ format: 'uuid' })
+  deliveryId!: string;
+
+  @ApiProperty({ format: 'date', example: '2027-01-16' })
+  deliveryDate!: string;
+
+  @ApiProperty({
+    enum: DELIVERY_SHIFTS,
+    description: 'What the customer chose. ALL_DAY: in one of the two.',
+  })
+  shift!: DeliveryShift;
+
+  @ApiProperty({
+    enum: DELIVERY_STATES,
+    description:
+      'PROPOSED: the store offers this day. HOLD: kept until `holdExpiresAt` for the customer to pay. Those that were cancelled are not listed.',
+  })
+  status!: DeliveryState;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'HOLD',
+  })
+  holdExpiresAt!: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description:
+      'Half an hour around the time it is expected. Null until its trip is published.',
+  })
+  estimatedFrom!: string | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  estimatedTo!: string | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  deliveredAt!: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'Không liên lạc được người nhận',
+    description: 'FAILED, REJECTED',
+  })
+  failureReason!: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'FAILED, REJECTED: when the rings were in the store again',
+  })
+  returnedAt!: string | null;
+}
+
 /** What the buyer and the staff both see of an order. */
 export class OrderFieldsDto {
   @ApiProperty({ format: 'uuid' })
@@ -373,9 +438,15 @@ export class OrderFieldsDto {
     enum: CUSTOMER_ACTIONS,
     isArray: true,
     description:
-      'What the customer has to do now. CONFIRM_ENGRAVING: open the engravings of the rings, `GET /orders/:orderId/items/:ringItemId/engravings`.',
+      'What the customer has to do now. CONFIRM_ENGRAVING: open the engravings of the rings, `GET /orders/:orderId/items/:ringItemId/engravings`. PAY_BALANCE: the rings are ready, `POST /orders/:orderId/payments`.',
   })
   customerActions!: CustomerAction[];
+
+  @ApiProperty({
+    type: [OrderDeliveryDto],
+    description: 'Newest first, without those that were cancelled',
+  })
+  deliveries!: OrderDeliveryDto[];
 
   @ApiProperty({ type: String, nullable: true, example: 'Quá hạn cọc' })
   cancelReason!: string | null;

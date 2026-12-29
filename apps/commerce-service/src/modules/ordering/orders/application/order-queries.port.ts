@@ -3,10 +3,19 @@ import type {
   OrderActionCounts,
   OrderStageCounts,
   OrderStatus,
-  OrderWait,
 } from '@app/contracts';
+import type { DeliveryProgress } from '../../shared/domain/delivery-progress';
 
 export const ORDER_QUERIES = Symbol('ORDER_QUERIES');
+
+/** What a staff list asks for. */
+export type WaitFilter =
+  | { readonly for: 'STOCK' | 'FINGERPRINT' }
+  | {
+      readonly for: 'PICKUP' | 'DELIVERY_DATE';
+      /** `delivery_max_customer_failures` of the settings. */
+      readonly maxFailures: number;
+    };
 
 export interface OrderFilter {
   /** Absent: the orders of everybody, for staff. */
@@ -14,7 +23,7 @@ export interface OrderFilter {
   readonly status?: OrderStatus;
   /** Part of the order code, of the name or of the phone number of the recipient. */
   readonly search?: string;
-  readonly waiting?: OrderWait;
+  readonly waiting?: WaitFilter;
 }
 
 export interface ListedOrder {
@@ -34,6 +43,9 @@ export interface ListedOrder {
   readonly waitingForFingerprint: boolean;
   readonly hasEngravingToConfirm: boolean;
   readonly hasShortageToDecide: boolean;
+  /** The next two only say something once the rings are ready. */
+  readonly paidVnd: bigint;
+  readonly delivery: DeliveryProgress;
 }
 
 export interface RecordedEvent {

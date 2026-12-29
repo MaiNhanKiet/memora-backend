@@ -3,6 +3,7 @@ import { ORDER_REASONS, RING_ENGRAVING_REASONS } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { recordAudit } from '../../../shared/audit-trail/record-audit';
+import { totalOf } from '../../../shared/orders/remaining';
 import {
   readStoredLines,
   toStoredLines,
@@ -34,11 +35,10 @@ export class PrismaEngravingDropRepository implements EngravingDropRepository {
       if (order.status !== 'PROCESSING') {
         return { refused: RING_ENGRAVING_REASONS.ORDER_NOT_PROCESSING };
       }
-      const rings = await tx.ring_items.findMany({
-        where: { order_id: orderId },
+      const ring = await tx.ring_items.findFirst({
+        where: { id: ringItemId, order_id: orderId },
         include: { ring_engravings: { where: { zone_code: zoneCode } } },
       });
-      const ring = rings.find(({ id }) => id === ringItemId);
       if (!ring) return { refused: ORDER_REASONS.RING_NOT_FOUND };
       const [engraving] = ring.ring_engravings;
       if (!engraving) return { refused: RING_ENGRAVING_REASONS.NOT_FOUND };
@@ -57,11 +57,8 @@ export class PrismaEngravingDropRepository implements EngravingDropRepository {
         },
         'FINGERPRINT',
       );
-      const totalVnd = rings.reduce(
-        (sum, { id, price_vnd }) =>
-          sum + (id === ringItemId ? price.totalVnd : price_vnd),
-        order.delivery_fee_vnd + order.extra_fee_vnd,
-      );
+      const totalVnd =
+        (await totalOf(tx, order)) - ring.price_vnd + price.totalVnd;
       const overpaidVnd = refundableOf(toStored(payments)) - totalVnd;
       if (overpaidVnd > 0n && price.totalVnd < ring.price_vnd) {
         // First, because it writes nothing when it refuses.

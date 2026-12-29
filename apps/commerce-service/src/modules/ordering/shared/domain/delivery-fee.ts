@@ -32,6 +32,14 @@ export function deliveryQuote(
   return { feeVnd: BigInt(band.fee_vnd), distanceKm: km };
 }
 
+/** Rings are only delivered in Ho Chi Minh City (FUL-01). */
+export function outsideCity(): DeliveryQuote {
+  return refused(
+    DELIVERY_ISSUES.OUTSIDE_CITY,
+    'MEMORA chỉ giao trong Thành phố Hồ Chí Minh, hãy chọn nhận tại cửa hàng',
+  );
+}
+
 function refused(code: string, message: string): DeliveryQuote {
   return { issue: { code, message, field: 'deliveryAddress' } };
 }

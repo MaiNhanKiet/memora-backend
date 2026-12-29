@@ -6,6 +6,7 @@ import type {
   Prisma,
 } from '../../../../../generated/prisma/client';
 import { recordAudit } from '../../../shared/audit-trail/record-audit';
+import { endDeliveries } from '../../../shared/deliveries/settle-hold';
 import {
   endProduction,
   type EndedWork,
@@ -59,7 +60,8 @@ export interface CancelRefused {
 
 /**
  * The only way to end an order after its deposit. `locked` is what `lockOrder` gave. Gives the code of
- * ORDER_REASONS that forbids it; nothing is written then.
+ * ORDER_REASONS that forbids it; nothing is written then. BALANCE_CHANGED: a QR of the balance is open, so
+ * it has to be closed at PayOS first.
  *
  * With a refund the order waits as REFUND_PENDING until the money is back. The rings keep the state
  * they are in and their designs stay ORDERED.
@@ -89,6 +91,12 @@ export async function cancelPaidOrder(
   if (amountVnd < paidVnd && !customerAgreed) {
     return { refused: ORDER_REASONS.CANCEL_NEEDS_CUSTOMER_AGREEMENT };
   }
+  if (amountVnd > paidVnd) return { refused: ORDER_REASONS.REFUND_TOO_MUCH };
+  const onTheWay = await tx.deliveries.findFirst({
+    where: { order_id: order.id, status: 'OUT_FOR_DELIVERY' },
+    select: { id: true },
+  });
+  if (onTheWay) return { refused: ORDER_REASONS.CANCEL_NOT_POSSIBLE };
   await lockStock(tx);
   const issued = await issuedPartsOf(tx, order.id);
   const details =
@@ -96,6 +104,11 @@ export async function cancelPaidOrder(
   if (details.length > 0) {
     return { refused: ORDER_REASONS.CANCEL_NEEDS_PARTS_DECISION, details };
   }
+  // The last question: closing a QR for a cancel that is refused anyway helps nobody.
+  const isAskedFor = stored.some(
+    ({ type, status }) => type === 'BALANCE' && status === 'PENDING',
+  );
+  if (isAskedFor) return { refused: ORDER_REASONS.BALANCE_CHANGED };
   if (amountVnd > 0n) {
     const refund = await openRefund(tx, {
       orderId: order.id,
@@ -110,6 +123,11 @@ export async function cancelPaidOrder(
     });
     if ('refused' in refund) return refund;
   }
+  const endedDays = await endDeliveries(tx, {
+    orderId: order.id,
+    statuses: ['PROPOSED', 'HOLD', 'BOOKED'],
+    now,
+  });
   const status = amountVnd > 0n ? 'REFUND_PENDING' : 'CANCELLED';
   await tx.orders.update({
     where: { id: order.id },
@@ -128,6 +146,7 @@ export async function cancelPaidOrder(
         paid_vnd: [null, Number(paidVnd)],
         customer_agreed: [null, true],
       }),
+      ...(endedDays > 0 && { ended_deliveries: [null, endedDays] }),
     },
   });
   const endedWork = await endProduction(tx, {

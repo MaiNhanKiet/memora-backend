@@ -7,7 +7,7 @@ import {
   type OrderRequest,
   type PaymentReceipt,
 } from '@app/contracts';
-import { requireBuyer } from '../../shared/application/buyer';
+import { requireBuyer } from '../../../shared/buyer';
 import { refusal } from '../../shared/application/order-errors';
 import { amountsOf } from '../../shared/application/order-view';
 import { OrderViews } from '../../shared/application/order-views';

@@ -2,6 +2,7 @@ import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ClientGrpc } from '@nestjs/microservices';
 import {
+  ADDRESS_LOOKUP_UNAVAILABLE,
   ASSET_REASONS,
   ENGRAVING_REASONS,
   ORDER_PAYMENT_SERVICE_NAME,
@@ -18,6 +19,7 @@ import {
   type OrderEngravingDropRequest,
   type OrderEventListResponse,
   type OrderFulfillmentRequest,
+  type OrderHandoverRequest,
   type OrderListItem,
   type OrderListRequest,
   type OrderPayment,
@@ -80,6 +82,7 @@ export class OrdersGrpcClient extends DomainGrpcClient implements OnModuleInit {
       outageReasons: [
         ORDER_REASONS.PAYMENT_UNAVAILABLE,
         ORDER_REASONS.ROUTING_UNAVAILABLE,
+        ADDRESS_LOOKUP_UNAVAILABLE,
         SETTING_REASONS.UNAVAILABLE,
         ASSET_REASONS.STORAGE_UNAVAILABLE,
         ENGRAVING_REASONS.WORKER_UNAVAILABLE,
@@ -141,14 +144,22 @@ export class OrdersGrpcClient extends DomainGrpcClient implements OnModuleInit {
   }
 
   changeFulfillment(request: OrderFulfillmentRequest): Promise<OrderDetail> {
-    return this.unary((metadata) =>
-      this.orders.changeFulfillment(request, metadata),
+    return this.unary(
+      (metadata) => this.orders.changeFulfillment(request, metadata),
+      PAYMENT_TIMEOUT_MS,
     );
   }
 
   openDeposit(request: DepositOpenRequest): Promise<DepositPayment> {
     return this.unary(
       (metadata) => this.payments.openDeposit(request, metadata),
+      PAYMENT_TIMEOUT_MS,
+    );
+  }
+
+  openBalance(request: DepositOpenRequest): Promise<DepositPayment> {
+    return this.unary(
+      (metadata) => this.payments.openBalance(request, metadata),
       PAYMENT_TIMEOUT_MS,
     );
   }
@@ -202,6 +213,12 @@ export class OrdersGrpcClient extends DomainGrpcClient implements OnModuleInit {
   listOrderEvents(request: OrderStaffRequest): Promise<OrderEventListResponse> {
     return this.unary((metadata) =>
       this.staff.listOrderEvents(request, metadata),
+    );
+  }
+
+  handOverOrder(request: OrderHandoverRequest): Promise<OrderDetail> {
+    return this.unary((metadata) =>
+      this.staff.handOverOrder(request, metadata),
     );
   }
 

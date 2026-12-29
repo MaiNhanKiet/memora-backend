@@ -2,6 +2,7 @@ import { toSafeInt64 } from '@app/common';
 import type {
   OrderAddress,
   OrderAmounts,
+  OrderDelivery,
   OrderDetail,
   OrderEngraving,
   OrderListItem,
@@ -30,6 +31,7 @@ import type {
 } from '../dto/orders.request.dto';
 import type {
   OrderAmountsDto,
+  OrderDeliveryDto,
   OrderDto,
   OrderEngravingDto,
   OrderFieldsDto,
@@ -131,10 +133,26 @@ export function toOrderFieldsDto(order: OrderDetail): OrderFieldsDto {
       : null,
     amounts: toAmountsDto(order.amounts),
     customerActions: order.customerActions ?? [],
+    deliveries: (order.deliveries ?? []).map(toOrderDeliveryDto),
     cancelReason: order.cancelReason ?? null,
     createdAt: order.createdAt,
     completedAt: order.completedAt ?? null,
     updatedAt: order.updatedAt,
+  };
+}
+
+export function toOrderDeliveryDto(delivery: OrderDelivery): OrderDeliveryDto {
+  return {
+    deliveryId: delivery.deliveryId,
+    deliveryDate: delivery.deliveryDate,
+    shift: delivery.shift,
+    status: delivery.status,
+    holdExpiresAt: delivery.holdExpiresAt ?? null,
+    estimatedFrom: delivery.estimatedFrom ?? null,
+    estimatedTo: delivery.estimatedTo ?? null,
+    deliveredAt: delivery.deliveredAt ?? null,
+    failureReason: delivery.failureReason ?? null,
+    returnedAt: delivery.returnedAt ?? null,
   };
 }
 

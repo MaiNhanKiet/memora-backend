@@ -1,23 +1,11 @@
 import type { ErrorReason } from '@app/common';
 import type { ShortOrder } from '../../../shared/stock-levels/write-shortages';
+import type {
+  NoticedOrder,
+  ReceivedMoney,
+} from '../../shared/application/received-money';
 
 export const DEPOSIT_REPOSITORY = Symbol('DEPOSIT_REPOSITORY');
-
-/** What the notices say about an order. */
-export interface NoticedOrder {
-  readonly orderId: string;
-  readonly orderCode: string;
-  readonly customerId: string;
-  readonly isGuest: boolean;
-}
-
-/** Money PayOS says it received. */
-export interface ReceivedMoney {
-  readonly requestCode: string;
-  readonly amountVnd: bigint;
-  readonly transactionCode?: string;
-  readonly paidAt?: Date;
-}
 
 export type Receipt =
   /** The deposit is paid, the order goes on. */
@@ -72,10 +60,4 @@ export interface DepositRepository {
   listExpired(now: Date, limit: number): Promise<ExpiredDeposit[]>;
   /** What the rings of an order need and the stock does not have now. */
   shortages(orderId: string): Promise<ErrorReason[]>;
-  /** PayOS closed the link of an open deposit: the next one needs another code. */
-  renewRequestCode(
-    paymentId: string,
-    requestCode: string,
-    now: Date,
-  ): Promise<string | undefined>;
 }

@@ -8,6 +8,7 @@ import {
   ORDERING_PACKAGE,
   PAYMENT_STAFF_SERVICE_NAME,
   REFUND_REASONS,
+  SETTING_REASONS,
   type ManualRefundRequest,
   type OrderDocumentServiceClient,
   type OrderInvoice,
@@ -68,6 +69,7 @@ export class RefundsGrpcClient
         REFUND_REASONS.PAYOUT_UNAVAILABLE,
         ORDER_REASONS.PAYMENT_UNAVAILABLE,
         ASSET_REASONS.STORAGE_UNAVAILABLE,
+        SETTING_REASONS.UNAVAILABLE,
       ],
     });
   }

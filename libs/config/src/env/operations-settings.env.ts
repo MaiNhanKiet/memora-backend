@@ -208,6 +208,10 @@ export class OperationsSettingsEnvironment extends NodeEnvironment {
   OPERATIONS_VIETMAP_API_KEY?: string;
 
   @Expose()
+  @Matches(HTTP_URL_PATTERN)
+  VIETMAP_BASE_URL!: string;
+
+  @Expose()
   @ValidateIf((_: unknown, value: unknown) => value !== undefined)
   @Matches(/^(?:[01]\d|2[0-3]):[0-5]\d$/)
   OPERATIONS_DELIVERY_PAYMENT_CUTOFF?: string;
@@ -384,6 +388,7 @@ export interface OperationsSettings {
   OPERATIONS_DELIVERY_MAX_ROAD_KM: number;
   OPERATIONS_DELIVERY_MAX_SNAP_METERS: number;
   OPERATIONS_VIETMAP_API_KEY?: string;
+  VIETMAP_BASE_URL: string;
   OPERATIONS_DELIVERY_PAYMENT_CUTOFF?: string;
   OPERATIONS_DELIVERY_CONTACT_TIME?: string;
   OPERATIONS_CONSENT_POLICY_VERSION: string;
@@ -458,6 +463,10 @@ export function operationsSettingsDefaults(
       source.OPERATIONS_AR_TARGET_ENABLED,
       'false',
     ),
+    VIETMAP_BASE_URL: defaultText(
+      source.VIETMAP_BASE_URL,
+      'https://maps.vietmap.vn/api',
+    ),
     OPERATIONS_UNBOOKED_CLOCK_ENABLED: defaultText(
       source.OPERATIONS_UNBOOKED_CLOCK_ENABLED,
       'false',
@@ -492,6 +501,7 @@ export function readOperationsSettings(
     OPERATIONS_DELIVERY_MAX_SNAP_METERS:
       validated.OPERATIONS_DELIVERY_MAX_SNAP_METERS,
     OPERATIONS_VIETMAP_API_KEY: validated.OPERATIONS_VIETMAP_API_KEY,
+    VIETMAP_BASE_URL: validated.VIETMAP_BASE_URL,
     OPERATIONS_DELIVERY_PAYMENT_CUTOFF:
       validated.OPERATIONS_DELIVERY_PAYMENT_CUTOFF,
     OPERATIONS_DELIVERY_CONTACT_TIME:
@@ -586,6 +596,7 @@ export function toOperationsSettingsConfig(env: OperationsSettings) {
       contactTime: env.OPERATIONS_DELIVERY_CONTACT_TIME,
     },
     vietmapApiKey: env.OPERATIONS_VIETMAP_API_KEY,
+    vietmapBaseUrl: env.VIETMAP_BASE_URL,
     pickupStoreCloseTime: env.OPERATIONS_PICKUP_STORE_CLOSE_TIME,
     pickupQrTtlSeconds: env.OPERATIONS_PICKUP_QR_TTL_SECONDS,
     consentPolicyVersion: env.OPERATIONS_CONSENT_POLICY_VERSION,

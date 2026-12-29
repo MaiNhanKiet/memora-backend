@@ -22,6 +22,7 @@ import type {
   StoredRing,
 } from '../domain/stored-order';
 import { SHORTAGE_PARTS, toStoredShortage } from './shortage-row';
+import { deliveriesOf } from './stored-deliveries';
 import { readAddress, readSnapshot } from './stored-order-json';
 
 const RING_PARTS = {
@@ -50,8 +51,8 @@ type ComponentRow = Prisma.ring_item_componentsGetPayload<{
 }>;
 
 /**
- * Payments, components, shortages and work orders have a partial unique index on what they belong to, which Prisma
- * takes for "at most one". They are read by themselves, never through the order.
+ * Payments, components, shortages, work orders and deliveries have a partial unique index on what they belong to,
+ * which Prisma takes for "at most one". They are read by themselves, never through the order.
  */
 @Injectable()
 export class PrismaOrderReader implements OrderReader {
@@ -76,41 +77,43 @@ export class PrismaOrderReader implements OrderReader {
       },
     });
     if (!row) return undefined;
-    const [components, payments, shortages, works] = await Promise.all([
-      this.prisma.ring_item_components.findMany({
-        where: { ring_items: { order_id: orderId } },
-        include: COMPONENT_PARTS,
-        // The blank first: it has no position.
-        orderBy: { position_code: { sort: 'asc', nulls: 'first' } },
-      }),
-      this.prisma.payments.findMany({
-        where: { order_id: orderId },
-        include: { payments: { select: { payment_type: true } } },
-        orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
-      }),
-      this.prisma.material_shortages.findMany({
-        where: {
-          closed_at: null,
-          ring_item_components: { ring_items: { order_id: orderId } },
-        },
-        include: SHORTAGE_PARTS,
-        // Those of one moment as the rings show them.
-        orderBy: [
-          { created_at: 'asc' },
-          { ring_item_components: { ring_items: { item_no: 'asc' } } },
-          { ring_item_components: { component_type: 'desc' } },
-          { ring_item_components: { position_code: 'asc' } },
-        ],
-      }),
-      this.prisma.work_orders.findMany({
-        where: {
-          work_type: 'PRODUCTION',
-          status: { not: 'CANCELLED' },
-          ring_items: { order_id: orderId },
-        },
-        select: { ring_item_id: true, due_date: true },
-      }),
-    ]);
+    const [components, payments, shortages, works, deliveries] =
+      await Promise.all([
+        this.prisma.ring_item_components.findMany({
+          where: { ring_items: { order_id: orderId } },
+          include: COMPONENT_PARTS,
+          // The blank first: it has no position.
+          orderBy: { position_code: { sort: 'asc', nulls: 'first' } },
+        }),
+        this.prisma.payments.findMany({
+          where: { order_id: orderId },
+          include: { payments: { select: { payment_type: true } } },
+          orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
+        }),
+        this.prisma.material_shortages.findMany({
+          where: {
+            closed_at: null,
+            ring_item_components: { ring_items: { order_id: orderId } },
+          },
+          include: SHORTAGE_PARTS,
+          // Those of one moment as the rings show them.
+          orderBy: [
+            { created_at: 'asc' },
+            { ring_item_components: { ring_items: { item_no: 'asc' } } },
+            { ring_item_components: { component_type: 'desc' } },
+            { ring_item_components: { position_code: 'asc' } },
+          ],
+        }),
+        this.prisma.work_orders.findMany({
+          where: {
+            work_type: 'PRODUCTION',
+            status: { not: 'CANCELLED' },
+            ring_items: { order_id: orderId },
+          },
+          select: { ring_item_id: true, due_date: true },
+        }),
+        deliveriesOf(this.prisma, orderId),
+      ]);
     const { users } = row;
     return {
       id: row.id,
@@ -145,22 +148,8 @@ export class PrismaOrderReader implements OrderReader {
           OrderPaymentType | undefined,
       })),
       shortages: shortages.map(toStoredShortage),
+      deliveries,
     };
-  }
-
-  async isDepositOpen(
-    paymentId: string,
-    requestCode: string,
-  ): Promise<boolean> {
-    const open = await this.prisma.payments.findFirst({
-      where: {
-        id: paymentId,
-        status: 'PENDING',
-        request_code: BigInt(requestCode),
-      },
-      select: { id: true },
-    });
-    return open !== null;
   }
 }
 

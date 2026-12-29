@@ -6,9 +6,11 @@ import "catalog/v1/catalog.proto";
 import "common/v1/actor.proto";
 import "common/v1/pagination.proto";
 import "design/v1/cart.proto";
+import "fulfillment/v1/order-delivery.proto";
 import "pricing/v1/pricing.proto";
 
-// Orders and their deposit (docs/plans/active/ordering-v3.md, part 5a).
+// Orders and their payments (docs/plans/active/ordering-v3.md, part 5a; the balance and collecting at
+// the store: docs/plans/active/fulfillment-v3.md, part 7a).
 // A buyer is a customer or a guest with a verified phone; an order of somebody else is not found.
 // The Gateway checks the permission of the staff methods.
 // Errors carry a stable code as the message: ORDER_REASONS in
@@ -26,12 +28,17 @@ service OrderService {
   rpc GetOrderRing (OrderRingRequest) returns (OrderRing);
   // Only before the deposit. Again: the same answer.
   rpc CancelOrder (OrderCancelRequest) returns (OrderDetail);
+  // Until the balance is paid or a delivery is booked. Another way or place ends the open QR of the
+  // balance and the held day.
   rpc ChangeFulfillment (OrderFulfillmentRequest) returns (OrderDetail);
 }
 
 service OrderPaymentService {
-  // The QR of the open deposit, always the same one. Makes the link when there is none.
+  // The QR of the open deposit, always the same one. Makes the link when there is none. With rings that
+  // are ready: the QR of the balance.
   rpc OpenDeposit (DepositOpenRequest) returns (DepositPayment);
+  // The same QR of the balance, for a customer in the store. The actor is staff.
+  rpc OpenBalance (DepositOpenRequest) returns (DepositPayment);
   rpc ListOrderPayments (OrderRequest) returns (OrderPaymentListResponse);
   rpc GetOrderPayment (OrderPaymentRequest) returns (OrderPayment);
   // Called by PayOS. The signature is the only proof. The same webhook again changes nothing.
@@ -47,6 +54,8 @@ service OrderStaffService {
   // No usable fingerprint: takes the engraving and its fee off the ring. What the customer has paid
   // too much becomes a refund that waits for a Manager.
   rpc DropOrderEngraving (OrderEngravingDropRequest) returns (OrderDetail);
+  // The customer has the rings: the order is COMPLETED and the warranty starts. Again: the same answer.
+  rpc HandOverOrder (OrderHandoverRequest) returns (OrderDetail);
 }
 
 message OrderAddress {
@@ -149,6 +158,7 @@ message PlacedOrder {
   DepositPayment deposit = 2;
 }
 
+// The deposit or the balance.
 message DepositPayment {
   OrderPayment payment = 1;
   // Text of the VietQR. Absent when only the address could be found again.
@@ -262,7 +272,7 @@ message OrderDetail {
   repeated OrderRing rings = 9;
   repeated OrderPayment payments = 10;
   // What the customer has to do now: PAY_DEPOSIT, GIVE_FINGERPRINT, CONFIRM_ENGRAVING,
-  // DECIDE_SHORTAGE.
+  // DECIDE_SHORTAGE, CHOOSE_DELIVERY_DATE, PAY_BALANCE, COLLECT_AT_STORE.
   repeated string customer_actions = 11;
   optional string cancel_reason = 12;
   string created_at = 13;
@@ -272,6 +282,8 @@ message OrderDetail {
   optional OrderCustomer customer = 16;
   // Parts that are missing now, the oldest first.
   repeated OrderShortage shortages = 17;
+  // Newest first, without those that were cancelled.
+  repeated memora.fulfillment.v1.OrderDelivery deliveries = 18;
 }
 
 message OrderShortage {
@@ -314,7 +326,8 @@ message OrderStaffListRequest {
   optional string status = 2;
   // Part of the order code, the name or the phone number of the recipient.
   optional string search = 3;
-  // STOCK, FINGERPRINT: PROCESSING orders with a ring that waits for it.
+  // STOCK, FINGERPRINT: PROCESSING orders with a ring that waits for it. PICKUP, DELIVERY_DATE: orders
+  // that are ready and wait for the customer in the store, or for a delivery day.
   optional string waiting = 4;
 }
 
@@ -431,6 +444,18 @@ message DepositOpenRequest {
   string cancel_url = 4;
 }
 
+message OrderHandoverRequest {
+  // Who hands over.
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  // Who took the rings.
+  string recipient_name = 3;
+  // Both must be true.
+  bool recipient_checked = 4;
+  bool rings_checked = 5;
+  optional string note = 6;
+}
+
 message PayosNoticeRequest {
   // The `data` object exactly as it came: the signature covers all of it.
   string data_json = 1;
@@ -438,7 +463,7 @@ message PayosNoticeRequest {
 }
 
 message PayosNoticeResponse {
-  // This call turned the deposit into SUCCEEDED.
+  // This call turned the deposit or the balance into SUCCEEDED.
   bool applied = 1;
   optional string order_id = 2;
   optional string payment_id = 3;

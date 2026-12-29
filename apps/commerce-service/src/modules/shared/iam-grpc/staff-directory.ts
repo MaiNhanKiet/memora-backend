@@ -27,7 +27,9 @@ export class StaffDirectory {
   constructor(@Inject(IAM_GRPC) private readonly iam: OutboundGrpcConnection) {}
 
   /** 503 `STAFF_UNAVAILABLE` when IAM is not configured or does not answer. */
-  async activeUserIds(roleCode: 'JEWELER'): Promise<string[]> {
+  async activeUserIds(
+    roleCode: 'JEWELER' | 'DELIVERY_STAFF',
+  ): Promise<string[]> {
     return orOutage(
       WORK_ORDER_REASONS.STAFF_UNAVAILABLE,
       this.logger,

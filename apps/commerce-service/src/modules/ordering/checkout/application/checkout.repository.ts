@@ -1,10 +1,10 @@
 import type { CartLine } from '../../../shared/cart-rings/cart-line';
-import type { DepositToPay } from '../../shared/application/deposit-links';
+import type { PaymentToPay } from '../../shared/application/payment-qrs';
 import type { NewOrder } from '../domain/new-order';
 
 export const CHECKOUT_REPOSITORY = Symbol('CHECKOUT_REPOSITORY');
 
-export interface PlacedDeposit extends DepositToPay {
+export interface PlacedDeposit extends PaymentToPay {
   readonly orderId: string;
 }
 

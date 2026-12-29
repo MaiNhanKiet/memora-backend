@@ -5,15 +5,14 @@ import {
 } from '@nestjs/common';
 import { codeOf } from '../../../shared/experience-grpc/asset-files';
 
-const EVERY_MS = 30_000;
-
 /**
- * Looks for work every half a minute. A step that is cut off by a stop is safe: each one is a
- * transaction, and the next run goes on.
+ * Looks for work again and again, every half a minute if nothing else is said. A step that is cut off by a
+ * stop is safe: each one is a transaction, and the next run goes on.
  */
 export abstract class SweepTimer
   implements OnApplicationBootstrap, OnModuleDestroy
 {
+  protected readonly everyMs: number = 30_000;
   private readonly logger = new Logger(this.constructor.name);
   private timer?: NodeJS.Timeout;
   private running?: Promise<void>;
@@ -24,7 +23,7 @@ export abstract class SweepTimer
     this.timer = setInterval(() => {
       // A slow run is not started a second time on top of itself.
       this.running ??= this.run().finally(() => (this.running = undefined));
-    }, EVERY_MS);
+    }, this.everyMs);
     this.timer.unref();
   }
 

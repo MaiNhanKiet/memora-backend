@@ -1,5 +1,5 @@
 /**
- * The 21 keys of `platform.settings` (V3): default, meaning and rule. This list is the only
+ * The 22 keys of `platform.settings` (V3): default, meaning and rule. This list is the only
  * place that knows them; a key that was never saved has its default. Never a secret here.
  */
 export interface CustomEstimateSetting {
@@ -31,6 +31,7 @@ export interface SettingValues {
   delivery_same_day_cutoff_time: string;
   delivery_booking_days: number;
   delivery_hold_minutes: number;
+  delivery_stop_minutes: number;
   delivery_max_customer_failures: number;
   delivery_code_max_attempts: number;
   memory_pin_max_attempts: number;
@@ -142,6 +143,12 @@ export const SETTINGS: {
     5,
     1440,
     'Giữ chỗ lịch giao trong lúc khách thanh toán (phút)',
+  ),
+  delivery_stop_minutes: integer(
+    10,
+    1,
+    60,
+    'Thời gian bàn giao dự tính ở mỗi điểm giao (phút)',
   ),
   delivery_max_customer_failures: integer(
     2,

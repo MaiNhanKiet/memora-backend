@@ -1,7 +1,9 @@
 import { Module } from '@nestjs/common';
+import { BalancesModule } from './balances/balances.module';
 import { CancellationModule } from './cancellation/cancellation.module';
 import { CheckoutModule } from './checkout/checkout.module';
 import { DepositsModule } from './deposits/deposits.module';
+import { HandoverModule } from './handover/handover.module';
 import { OrdersModule } from './orders/orders.module';
 import { RefundsModule } from './refunds/refunds.module';
 import { ShortagesModule } from './shortages/shortages.module';
@@ -10,7 +12,9 @@ import { ShortagesModule } from './shortages/shortages.module';
   imports: [
     CheckoutModule,
     DepositsModule,
+    BalancesModule,
     OrdersModule,
+    HandoverModule,
     ShortagesModule,
     CancellationModule,
     RefundsModule,

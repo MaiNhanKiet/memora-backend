@@ -114,6 +114,7 @@ export class PrismaCheckoutRepository implements CheckoutRepository {
         data: { status: 'ORDERED', updated_at: placedAt },
       });
       return {
+        type: 'DEPOSIT',
         orderId,
         paymentId,
         orderCode,
