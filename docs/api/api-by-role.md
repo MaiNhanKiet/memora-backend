@@ -17,13 +17,13 @@
 
 | Đối tượng | Số route |
 |---|---|
-| Tổng route phân biệt | 291 |
+| Tổng route phân biệt | 300 |
 | Public | 37 |
 | Khách vãng lai | 14 |
 | Mọi user đã đăng nhập | 77 |
 | CUSTOMER (chỉ route có quyền riêng) | 18 |
 | STORE_STAFF (chỉ route có quyền riêng) | 27 |
-| MANAGER (chỉ route có quyền riêng) | 100 |
+| MANAGER (chỉ route có quyền riêng) | 109 |
 | JEWELER (chỉ route có quyền riêng) | 9 |
 | DELIVERY_STAFF (chỉ route có quyền riêng) | 0 |
 | ADMIN (chỉ route có quyền riêng) | 31 |
@@ -266,6 +266,15 @@
 | PUT | `/api/v1/admin/claims/:claimId/target-completion` | claim.manage | `apps/api-gateway/src/modules/after-sales/claims/controllers/claim-sla.controller.ts` |
 | GET | `/api/v1/admin/claims/:claimId/work-order-options` | claim.manage | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
 | POST | `/api/v1/admin/claims/:claimId/work-orders` | claim.manage | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
+| GET | `/api/v1/admin/fulfillment/deliveries` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/deliveries/controllers/deliveries.controller.ts` |
+| POST | `/api/v1/admin/fulfillment/deliveries/:deliveryId/cancel` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/deliveries/controllers/deliveries.controller.ts` |
+| GET | `/api/v1/admin/fulfillment/delivery-trips` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/delivery-trips/controllers/delivery-trips.controller.ts` |
+| GET | `/api/v1/admin/fulfillment/delivery-trips/:tripId` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/delivery-trips/controllers/delivery-trips.controller.ts` |
+| PATCH | `/api/v1/admin/fulfillment/delivery-trips/:tripId` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/delivery-trips/controllers/delivery-trips.controller.ts` |
+| POST | `/api/v1/admin/fulfillment/delivery-trips/:tripId/cancel` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/delivery-trips/controllers/delivery-trips.controller.ts` |
+| POST | `/api/v1/admin/fulfillment/delivery-trips/:tripId/publish` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/delivery-trips/controllers/delivery-trips.controller.ts` |
+| PUT | `/api/v1/admin/fulfillment/delivery-trips/:tripId/stops` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/delivery-trips/controllers/delivery-trips.controller.ts` |
+| POST | `/api/v1/admin/fulfillment/delivery-trips/plan` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/delivery-trips/controllers/delivery-trips.controller.ts` |
 | GET | `/api/v1/admin/fulfillment/shipper-schedules` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/shipper-schedules/controllers/shipper-schedules.controller.ts` |
 | DELETE | `/api/v1/admin/fulfillment/shippers/:shipperUserId/special-days/:date` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/shipper-schedules/controllers/shipper-schedules.controller.ts` |
 | PUT | `/api/v1/admin/fulfillment/shippers/:shipperUserId/special-days/:date` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/shipper-schedules/controllers/shipper-schedules.controller.ts` |

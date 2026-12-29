@@ -17,6 +17,7 @@ import {
   type OrderDetail,
   type OrderStaffCancelRequest,
 } from '@app/contracts';
+import { DeliveryNotices } from '../../../shared/deliveries/delivery-notices';
 import { vnd } from '../../../shared/experience-grpc/notice-text';
 import { Notices } from '../../../shared/experience-grpc/notices';
 import { WithdrawnWorkNotices } from '../../../shared/ring-production/withdrawn-work-notices';
@@ -48,6 +49,7 @@ export class CancelOrderUseCase {
     private readonly notices: Notices,
     private readonly shortageNotices: ShortageNotices,
     private readonly workNotices: WithdrawnWorkNotices,
+    private readonly deliveryNotices: DeliveryNotices,
   ) {}
 
   async run(request: OrderStaffCancelRequest): Promise<OrderDetail> {
@@ -105,6 +107,7 @@ export class CancelOrderUseCase {
     this.tell(order, cancelled.paidVnd);
     this.shortageNotices.opened(cancelled.shortOrders);
     this.workNotices.orderCancelled(cancelled.endedWork);
+    this.deliveryNotices.tripShortened(cancelled.shortenedTrip);
   }
 
   /** A QR of the balance is closed first, so nobody pays an order that is over. */

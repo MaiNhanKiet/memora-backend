@@ -7,6 +7,7 @@ import type {
   OrderRing,
   OrderShortage,
 } from '@app/contracts';
+import { arrivalWindow } from '../../../shared/deliveries/arrival-window';
 import type { AssetLinks } from '../../../shared/experience-grpc/asset-links';
 import { customerActions, type OrderTodo } from '../domain/customer-actions';
 import { deliveryProgress, isStoreOnly } from '../domain/delivery-progress';
@@ -28,9 +29,6 @@ import {
   type StoredPayment,
   type StoredRing,
 } from '../domain/stored-order';
-
-/** The customer hears of half an hour (section 4.1 of the Fulfillment document). */
-const ARRIVAL_MARGIN_MS = 15 * 60_000;
 
 export interface OrderViewer {
   readonly links: AssetLinks;
@@ -180,16 +178,15 @@ function toOrderShortage(
 
 function toOrderDelivery(delivery: StoredDelivery): OrderDelivery {
   const { announcedAt } = delivery;
-  const around = (marginMs: number) =>
-    announcedAt && new Date(announcedAt.getTime() + marginMs).toISOString();
+  const arrival = announcedAt && arrivalWindow(announcedAt);
   return {
     deliveryId: delivery.id,
     deliveryDate: delivery.deliveryDate,
     shift: delivery.shift,
     status: delivery.status,
     holdExpiresAt: delivery.holdExpiresAt?.toISOString(),
-    estimatedFrom: around(-ARRIVAL_MARGIN_MS),
-    estimatedTo: around(ARRIVAL_MARGIN_MS),
+    estimatedFrom: arrival?.from.toISOString(),
+    estimatedTo: arrival?.to.toISOString(),
     deliveredAt: delivery.deliveredAt?.toISOString(),
     failureReason: delivery.failureReason,
     returnedAt: delivery.returnedAt?.toISOString(),

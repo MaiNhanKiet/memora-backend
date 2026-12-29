@@ -45,4 +45,12 @@ export const COMMERCE_GRPC_PROTOS = [
     package: 'memora.fulfillment.v1',
     file: 'fulfillment/v1/shipper-schedule.proto',
   },
+  {
+    package: 'memora.fulfillment.v1',
+    file: 'fulfillment/v1/staff-delivery.proto',
+  },
+  {
+    package: 'memora.fulfillment.v1',
+    file: 'fulfillment/v1/trip-planning.proto',
+  },
 ] as const;

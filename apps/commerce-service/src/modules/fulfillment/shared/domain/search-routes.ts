@@ -1,5 +1,4 @@
-import type { DeliveryShift } from '@app/contracts';
-import type { TripShift } from './plan-day';
+import type { DeliveryShift, TripShift } from '@app/contracts';
 import { STORE, type TravelTimes } from './travel-times';
 
 /** One round takes well under a hundredth of a millisecond per stop; only a full day needs them all. */

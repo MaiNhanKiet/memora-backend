@@ -59,8 +59,8 @@ export class PrismaFulfillmentRepository implements FulfillmentRepository {
       }
       const newFeeVnd =
         isSame || feeVnd === undefined ? order.delivery_fee_vnd : feeVnd;
-      const endedDays = isSame
-        ? 0
+      const { count: endedDays } = isSame
+        ? { count: 0 }
         : await endDeliveries(tx, {
             orderId,
             statuses: ['PROPOSED', 'HOLD'],

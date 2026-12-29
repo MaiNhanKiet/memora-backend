@@ -22,6 +22,22 @@ export function requireDay(
   return value;
 }
 
+export function requireReason(
+  value: string | undefined,
+  maxLength: number,
+  dataInvalid: string,
+): string {
+  const reason = value?.trim();
+  if (!reason || reason.length > maxLength) {
+    throw refused(
+      'reason',
+      `cần được ghi rõ, tối đa ${maxLength} ký tự`,
+      dataInvalid,
+    );
+  }
+  return reason;
+}
+
 /** 400 `dataInvalid` with what is wrong. */
 export function refused(
   field: string,

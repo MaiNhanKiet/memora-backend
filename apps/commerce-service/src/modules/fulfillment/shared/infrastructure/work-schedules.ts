@@ -1,7 +1,8 @@
-import type { WorkShift } from '@app/contracts';
+import type { TripShift, WorkShift } from '@app/contracts';
 import { dayOf, toDateColumn } from '../../../shared/deliveries/delivery-days';
 import type { V3Client } from '../../../shared/v3-client';
 import type { WorkSchedules } from '../domain/work-schedule';
+import { FIXED_TRIP_STATES } from './delivery-stops';
 
 /** Enough to say who works on `from` and every day after it. */
 export async function readSchedules(
@@ -9,13 +10,27 @@ export async function readSchedules(
   shipperUserIds: readonly string[],
   from: string,
 ): Promise<WorkSchedules> {
+  const ofShippers = { shipper_user_id: { in: [...shipperUserIds] } };
   const rows = await db.shipper_schedules.findMany({
     where: {
-      shipper_user_id: { in: [...shipperUserIds] },
+      ...ofShippers,
       OR: [{ work_date: null }, { work_date: { gte: toDateColumn(from) } }],
     },
   });
+  const trips = await db.delivery_trips.findMany({
+    where: {
+      ...ofShippers,
+      trip_date: { gte: toDateColumn(from) },
+      status: { in: FIXED_TRIP_STATES },
+    },
+    select: { shipper_user_id: true, trip_date: true, shift: true },
+  });
   return {
+    fixedTrips: trips.map((trip) => ({
+      shipperUserId: trip.shipper_user_id,
+      date: dayOf(trip.trip_date),
+      shift: trip.shift as TripShift,
+    })),
     weekly: rows.flatMap((row) =>
       row.weekday !== null && row.effective_from
         ? [

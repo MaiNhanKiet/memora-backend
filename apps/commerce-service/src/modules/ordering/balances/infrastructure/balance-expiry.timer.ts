@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { SweepTimer } from '../../shared/infrastructure/sweep-timer';
+import { SweepTimer } from '../../../shared/sweep-timer';
 import { ExpireBalancesUseCase } from '../application/expire-balances.use-case';
 
 @Injectable()

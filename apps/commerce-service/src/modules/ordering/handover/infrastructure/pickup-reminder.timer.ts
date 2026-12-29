@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { SweepTimer } from '../../shared/infrastructure/sweep-timer';
+import { SweepTimer } from '../../../shared/sweep-timer';
 import { PickupRemindersUseCase } from '../application/pickup-reminders.use-case';
 
 @Injectable()

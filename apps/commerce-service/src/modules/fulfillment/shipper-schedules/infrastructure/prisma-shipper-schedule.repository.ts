@@ -26,6 +26,7 @@ import {
   readStops,
   type BookedStop,
 } from '../../shared/infrastructure/delivery-stops';
+import { readShippers } from '../../shared/infrastructure/shippers';
 import { readSchedules } from '../../shared/infrastructure/work-schedules';
 import type {
   Shipper,
@@ -44,13 +45,8 @@ const ACTIONS: Readonly<Record<ScheduleChange['kind'], string>> = {
 export class PrismaShipperScheduleRepository implements ShipperScheduleRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  async shippers(ids: readonly string[]): Promise<Shipper[]> {
-    const users = await this.prisma.users.findMany({
-      where: { id: { in: [...ids] } },
-      select: { id: true, full_name: true },
-      orderBy: [{ full_name: 'asc' }, { id: 'asc' }],
-    });
-    return users.map(({ id, full_name: fullName }) => ({ id, fullName }));
+  shippers(ids: readonly string[]): Promise<Shipper[]> {
+    return readShippers(this.prisma, ids);
   }
 
   schedules(

@@ -3,7 +3,7 @@ import {
   type OnApplicationBootstrap,
   type OnModuleDestroy,
 } from '@nestjs/common';
-import { codeOf } from '../../../shared/experience-grpc/asset-files';
+import { codeOf } from './experience-grpc/asset-files';
 
 /**
  * Looks for work again and again, every half a minute if nothing else is said. A step that is cut off by a

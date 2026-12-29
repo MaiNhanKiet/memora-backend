@@ -1,13 +1,23 @@
 import type { DeliveryShift, DeliveryState } from '@app/contracts';
-import type { Prisma } from '../../../../generated/prisma/client';
+import type { deliveries, Prisma } from '../../../../generated/prisma/client';
 import { recordAudit } from '../audit-trail/record-audit';
+import { closeGap, type ShortenedTrip } from './close-gap';
 import { cutoffOf, dayOf } from './delivery-days';
+import { lockDeliveryPlan } from './lock-delivery-plan';
 
 export interface BookedDay {
   readonly deliveryId: string;
   /** `YYYY-MM-DD` */
   readonly deliveryDate: string;
   readonly shift: DeliveryShift;
+  /** The earlier booking was on it. */
+  readonly shortenedTrip?: ShortenedTrip;
+}
+
+export interface EndedDeliveries {
+  readonly count: number;
+  /** The booking was on it. */
+  readonly shortenedTrip?: ShortenedTrip;
 }
 
 /**
@@ -44,7 +54,11 @@ export async function confirmHold(
     return undefined;
   }
   // One booking for an order (UNIQUE), so the earlier one goes first.
-  await endDeliveries(tx, { orderId, statuses: ['BOOKED'], now });
+  const { shortenedTrip } = await endDeliveries(tx, {
+    orderId,
+    statuses: ['BOOKED'],
+    now,
+  });
   await tx.deliveries.update({
     where: { id: hold.id },
     data: { status: 'BOOKED', updated_at: now },
@@ -63,10 +77,31 @@ export async function confirmHold(
     deliveryId: hold.id,
     deliveryDate,
     shift: hold.shift as DeliveryShift,
+    shortenedTrip,
   };
 }
 
-/** Gives the places of an order back, also on a trip. The order is locked. How many there were. */
+/**
+ * A booking can be on a trip, so nobody changes it without the plan. The order is locked. Null: it has no
+ * booking, and the plan is not locked then.
+ */
+export async function lockBooking(
+  tx: Prisma.TransactionClient,
+  orderId: string,
+): Promise<deliveries | null> {
+  const where = { order_id: orderId, status: 'BOOKED' };
+  if (!(await tx.deliveries.findFirst({ where, select: { id: true } }))) {
+    return null;
+  }
+  await lockDeliveryPlan(tx);
+  // Its trip can have left while this waited.
+  return tx.deliveries.findFirst({ where });
+}
+
+/**
+ * Gives the places of an order back. The order is locked; with a booking the plan is locked too. Tell the
+ * shipper of `shortenedTrip` after the commit.
+ */
 export async function endDeliveries(
   tx: Prisma.TransactionClient,
   {
@@ -81,7 +116,10 @@ export async function endDeliveries(
     >[];
     readonly now: Date;
   },
-): Promise<number> {
+): Promise<EndedDeliveries> {
+  const booking = statuses.includes('BOOKED')
+    ? await lockBooking(tx, orderId)
+    : null;
   const { count } = await tx.deliveries.updateMany({
     where: { order_id: orderId, status: { in: [...statuses] } },
     data: {
@@ -92,5 +130,12 @@ export async function endDeliveries(
       updated_at: now,
     },
   });
-  return count;
+  if (!booking?.trip_id || booking.stop_no === null) return { count };
+  const shortenedTrip = await closeGap(tx, {
+    tripId: booking.trip_id,
+    stopNo: booking.stop_no,
+    deliveryId: booking.id,
+    now,
+  });
+  return { count, shortenedTrip };
 }

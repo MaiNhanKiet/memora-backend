@@ -1,5 +1,6 @@
 import type { ErrorReason } from '@app/common';
 import type { IssuedPartDecision } from '@app/contracts';
+import type { ShortenedTrip } from '../../../shared/deliveries/close-gap';
 import type { EndedWork } from '../../../shared/ring-production/end-production';
 import type { ShortOrder } from '../../../shared/stock-levels/write-shortages';
 
@@ -22,6 +23,8 @@ export interface PaidOrders {
         readonly paidVnd: bigint;
         readonly shortOrders: readonly ShortOrder[];
         readonly endedWork: readonly EndedWork[];
+        /** Its shipper hears of it. */
+        readonly shortenedTrip?: ShortenedTrip;
       }
     | { readonly refused: string; readonly details?: readonly ErrorReason[] }
   >;
