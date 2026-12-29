@@ -21,6 +21,7 @@ import {
   handoverOf,
   hasPickupCode,
   isFeeOpen,
+  requireRequester,
 } from '../../claims-shared/domain/claim-steps';
 import type { StoredClaim } from '../../claims-shared/domain/stored-claim';
 import { readPickupCode, showPickupCode } from '../domain/pickup-code';
@@ -91,12 +92,13 @@ export class PickupCodeUseCases {
     how: 'show' | 'renew',
   ): Promise<ClaimPickupCode> {
     return answerClaim(async () => {
-      const { userId: requesterId } = requireClaimant(actor);
+      const { userId } = requireClaimant(actor);
       const claim = await this.claims.find({
         claimId: requireId(claimId),
-        requesterId,
+        claimantId: userId,
       });
       if (!claim) throw new Refusal(CLAIM_REASONS.NOT_FOUND);
+      requireRequester(claim, userId);
       const handover = handoverOf(claim);
       if (isFeeOpen(handover)) throw new Refusal(CLAIM_REASONS.FEE_NOT_PAID);
       if (!hasPickupCode(handover)) {

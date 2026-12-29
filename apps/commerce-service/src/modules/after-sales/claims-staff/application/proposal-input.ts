@@ -2,20 +2,94 @@ import { isUUID } from 'class-validator';
 import {
   CLAIM_COVERAGES,
   CLAIM_LIMITS,
+  type ClaimProposeRequest,
+  type ClaimResolution,
   type ProposedService,
 } from '@app/contracts';
 import {
+  readAmount,
   readText,
   refused,
   requireOneOf,
 } from '../../claims-shared/application/claim-input';
+import type { PlanDetails } from '../../claims-shared/domain/claim-change';
 import type { WantedService } from '../../claims-shared/domain/price-proposal';
 
 /** Grams with at most 3 decimals. */
 const GRAMS_PATTERN = /^\d{1,4}(\.\d{1,3})?$/;
 
+interface Plan extends PlanDetails {
+  /** Empty when nothing is repaired. */
+  readonly services: readonly WantedService[];
+}
+
+/** What belongs to one resolution is refused for the others: a mistake there costs money or a ring. */
+export function readPlan(
+  resolution: ClaimResolution,
+  request: Pick<
+    ClaimProposeRequest,
+    'services' | 'days' | 'amountVnd' | 'sourcePaymentId' | 'notRepairable'
+  >,
+): Plan {
+  const { services, days, amountVnd, sourcePaymentId, notRepairable } = request;
+  if (resolution !== 'REPAIR' && services?.length) {
+    throw refused('services', 'chỉ dùng khi sửa nhẫn');
+  }
+  if (resolution !== 'EXCHANGE' && days !== undefined) {
+    throw refused('days', 'chỉ dùng khi làm lại nhẫn');
+  }
+  if (resolution !== 'REFUND') {
+    const extra = Object.entries({ amountVnd, sourcePaymentId, notRepairable });
+    const [field] = extra.find(([, value]) => value) ?? [];
+    if (field) throw refused(field, 'chỉ dùng khi hoàn tiền');
+  }
+  switch (resolution) {
+    case 'REPAIR':
+      return { services: readServices(services) };
+    case 'EXCHANGE':
+      return { services: [], days: readDays(days) };
+    case 'REFUND':
+      return {
+        services: [],
+        refund: {
+          amountVnd: requirePositive(amountVnd),
+          sourcePaymentId: sourcePaymentId
+            ? requireUuid('sourcePaymentId', sourcePaymentId)
+            : undefined,
+          isNotRepairable: notRepairable === true,
+        },
+      };
+    case 'RETURN_AS_IS':
+      return { services: [] };
+  }
+}
+
+function readDays(days: number | undefined): number {
+  const { EXCHANGE_DAYS } = CLAIM_LIMITS;
+  if (
+    days === undefined ||
+    !Number.isInteger(days) ||
+    days < 1 ||
+    days > EXCHANGE_DAYS
+  ) {
+    throw refused(
+      'days',
+      `cần số ngày làm việc từ 1 đến ${EXCHANGE_DAYS} để làm lại nhẫn`,
+    );
+  }
+  return days;
+}
+
+function requirePositive(value: string | undefined): bigint {
+  const amountVnd = readAmount('amountVnd', value) ?? 0n;
+  if (amountVnd <= 0n) {
+    throw refused('amountVnd', 'cần có số tiền lớn hơn 0 khi hoàn tiền');
+  }
+  return amountVnd;
+}
+
 /** Prices are not here: they come from the price list and from Pricing. */
-export function readServices(
+function readServices(
   services: readonly ProposedService[] | undefined,
 ): WantedService[] {
   if (!services?.length) {

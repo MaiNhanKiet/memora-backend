@@ -5,12 +5,19 @@ import {
 } from '@app/contracts';
 import { dueAfter } from '../../../shared/claims/working-days';
 import { Refusal } from '../../../shared/refusal';
-import { amountOf, type ClaimChange, type NewProposal } from './claim-change';
+import {
+  amountOf,
+  amountOfProposal,
+  type ClaimChange,
+  type NewProposal,
+} from './claim-change';
 import {
   handoverOf,
+  isExchangeWaiting,
   isFeeOpen,
   isQuickService,
   needsPickupCode,
+  proposalRefusal,
   requireStep,
 } from './claim-steps';
 import { atCurrentPrice } from './price-proposal';
@@ -114,7 +121,10 @@ export function takeRing(
   };
 }
 
-/** Another proposal always asks the customer again (AFT-05). */
+/**
+ * Another proposal always asks the customer again (AFT-05). An exchange that waited for its parts does not
+ * need them any more, unless it is agreed again at once.
+ */
 export function propose(
   claim: StoredClaim,
   proposal: NewProposal,
@@ -122,9 +132,9 @@ export function propose(
   now: Date,
 ): ClaimChange {
   requireStep('PROPOSE', claim);
-  if ((proposal.resolution === 'RETURN_AS_IS' || isAgreed) && !claim.received) {
-    throw new Refusal(CLAIM_REASONS.RING_NOT_IN_STORE);
-  }
+  const refusal = proposalRefusal(claim, proposal.resolution, isAgreed);
+  if (refusal) throw new Refusal(refusal);
+  const isWaiting = isExchangeWaiting(claim);
   const proposed = {
     action: CLAIM_ACTION.PROPOSED,
     facts: toProposalJson(proposal),
@@ -136,6 +146,7 @@ export function propose(
       dueAt: null,
       proposal,
       acceptedAt: null,
+      freesParts: isWaiting,
     };
   }
   return {
@@ -145,13 +156,14 @@ export function propose(
       {
         action: CLAIM_ACTION.AGREED,
         facts: {
-          amount_vnd: Number(amountOf(proposal.lines)),
+          amount_vnd: Number(amountOfProposal(proposal)),
           at: 'STORE',
         },
       },
     ],
     proposal,
     acceptedAt: now,
+    freesParts: isWaiting && proposal.resolution !== 'EXCHANGE',
   };
 }
 
@@ -180,7 +192,9 @@ export function answerProposal(
     };
   }
   const lines = claim.lines.map(atCurrentPrice);
-  const amountVnd = amountOf(lines);
+  // Money back has no price that changes: a Manager wrote the amount.
+  const amountVnd =
+    claim.resolution === 'REFUND' ? claim.amountVnd : amountOf(lines);
   const unitPrices = changedPrices(claim.lines, lines);
   if (answer.expectedAmountVnd !== amountVnd) {
     const refusal = new Refusal(CLAIM_REASONS.PRICE_CHANGED, [
@@ -246,8 +260,19 @@ export function handBack(
   }
   return {
     status: 'CLOSED',
-    events: [{ action: CLAIM_ACTION.CLOSED, ...(note && { facts: { note } }) }],
+    events: [
+      {
+        action: CLAIM_ACTION.CLOSED,
+        facts: {
+          ...(note && { note }),
+          ...(claim.newSerialNo && {
+            serial_no: [claim.serialNo, claim.newSerialNo],
+          }),
+        },
+      },
+    ],
     dueAt: null,
+    isRenumbered: claim.newSerialNo !== undefined,
   };
 }
 
@@ -266,10 +291,16 @@ export function cancel(
   };
 }
 
-/** Agreed with the ring here: given back at once, or it waits for its work order. */
+/** Agreed with the ring here: given back at once, or it waits for its work order or its money. */
 function startPlan(
   plan: Parameters<typeof isQuickService>[0],
-): Pick<ClaimChange, 'status' | 'dueAt'> {
+): Pick<ClaimChange, 'status' | 'dueAt' | 'starts'> {
+  if (plan.resolution === 'REFUND') {
+    return { status: 'REFUND_PENDING', dueAt: null, starts: 'REFUND' };
+  }
+  if (plan.resolution === 'EXCHANGE') {
+    return { status: 'UNDER_REVIEW', dueAt: null, starts: 'EXCHANGE' };
+  }
   const isReady = plan.resolution === 'RETURN_AS_IS' || isQuickService(plan);
   return {
     status: isReady ? 'READY_FOR_HANDOVER' : 'UNDER_REVIEW',

@@ -227,17 +227,20 @@ export class ClaimsStaffController {
   async propose(
     @CurrentUser() user: AuthenticatedPrincipal,
     @Param() { claimId }: ClaimParamDto,
-    @Body()
-    { resolution, note, services, customerAgreed }: ProposeResolutionBodyDto,
+    @Body() body: ProposeResolutionBodyDto,
   ): Promise<StaffClaimDto> {
     return toStaffClaimDto(
       await this.claims.propose({
         actor: toVerifiedActor(user),
         claimId,
-        resolution,
-        note,
-        services: services?.map(toProposedService),
-        customerAgreed,
+        resolution: body.resolution,
+        note: body.note,
+        services: body.services?.map(toProposedService),
+        customerAgreed: body.customerAgreed,
+        days: body.days ?? undefined,
+        amountVnd: body.amountVnd ? String(body.amountVnd) : undefined,
+        sourcePaymentId: body.sourcePaymentId ?? undefined,
+        notRepairable: body.notRepairable,
       }),
     );
   }

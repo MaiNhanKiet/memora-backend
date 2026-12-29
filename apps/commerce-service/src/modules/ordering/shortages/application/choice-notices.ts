@@ -22,8 +22,10 @@ export class ChoiceNotices {
   constructor(private readonly notices: Notices) {}
 
   answered(shortage: NoticedShortage, shortageId: string, at: Date): void {
+    const { customerId } = shortage;
+    if (!customerId) return;
     this.toCustomer(
-      shortage,
+      { ...shortage, customerId },
       `shortage:${shortageId}:answered:${at.getTime()}`,
       { ...situationOf([shortage]), partName: partList([shortage.partName]) },
     );

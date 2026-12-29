@@ -1,4 +1,4 @@
-import type { claims, Prisma } from '../../../../generated/prisma/client';
+import { Prisma, type claims } from '../../../../generated/prisma/client';
 import { recordAudit } from '../audit-trail/record-audit';
 
 type Transaction = Prisma.TransactionClient;
@@ -23,6 +23,10 @@ export const CLAIM_ACTION = {
   WORK_MOVED: 'CLAIM_WORK_MOVED',
   WORK_STOPPED: 'CLAIM_WORK_STOPPED',
   WORK_PASSED: 'CLAIM_WORK_PASSED',
+  /** The old ring is written off for an exchange. */
+  RING_WRITTEN_OFF: 'CLAIM_RING_WRITTEN_OFF',
+  /** The refund failed, and a Manager opened another one. */
+  REFUND_RENEWED: 'CLAIM_REFUND_RENEWED',
   FEE_PAID: 'CLAIM_FEE_PAID',
   PICKUP_REMINDED: 'CLAIM_PICKUP_REMINDED',
   REJECTED: 'CLAIM_REJECTED',
@@ -41,17 +45,19 @@ export interface ClaimLogEntry {
 /** Of a claim whose order is locked already, when it is needed: the order always comes first. */
 export async function lockClaim(
   tx: Transaction,
-  where: { readonly id: string } | { readonly work_order_id: string },
+  where:
+    | { readonly id: string }
+    | { readonly work_order_id: string }
+    | { readonly payment_id: string },
 ): Promise<claims | null> {
-  if ('id' in where) {
-    await tx.$queryRaw`
-      SELECT id FROM after_sales.claims
-      WHERE id = ${where.id}::uuid FOR UPDATE`;
-  } else {
-    await tx.$queryRaw`
-      SELECT id FROM after_sales.claims
-      WHERE work_order_id = ${where.work_order_id}::uuid FOR UPDATE`;
-  }
+  const isIt =
+    'id' in where
+      ? Prisma.sql`id = ${where.id}::uuid`
+      : 'payment_id' in where
+        ? Prisma.sql`payment_id = ${where.payment_id}::uuid`
+        : Prisma.sql`work_order_id = ${where.work_order_id}::uuid`;
+  await tx.$queryRaw`
+    SELECT id FROM after_sales.claims WHERE ${isIt} FOR UPDATE`;
   return tx.claims.findFirst({ where });
 }
 

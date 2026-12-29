@@ -3,6 +3,12 @@ import type { PayoutRecord } from '../domain/payment-record';
 
 export const REFUND_REPOSITORY = Symbol('REFUND_REPOSITORY');
 
+interface NoticedClaim {
+  readonly id: string;
+  readonly code: string;
+  readonly requesterId: string;
+}
+
 /** What the notices say about a refund. */
 export interface NoticedRefund {
   readonly refundId: string;
@@ -10,11 +16,7 @@ export interface NoticedRefund {
   readonly orderCode: string;
   readonly customerId: string;
   /** Of a fee: the money goes to the requester, who can be somebody else than the buyer. */
-  readonly claim?: {
-    readonly id: string;
-    readonly code: string;
-    readonly requesterId: string;
-  };
+  readonly claim?: NoticedClaim;
   readonly amountVnd: bigint;
 }
 
@@ -22,6 +24,8 @@ export interface RefundChange {
   /** CONTRADICTED: it was closed before, and PayOS now says the opposite. The row stays as it is. */
   readonly kind: 'SUCCEEDED' | 'FAILED' | 'CONTRADICTED';
   readonly refund: NoticedRefund;
+  /** The claim that waited for this money: it is over now. */
+  readonly closedClaim?: NoticedClaim;
 }
 
 interface Refused {

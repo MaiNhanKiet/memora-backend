@@ -21,6 +21,8 @@ export interface RepairedClaim {
   readonly requesterId: string;
   /** What the customer pays before the ring is handed back. */
   readonly amountVnd: bigint;
+  /** A new ring instead of the old one. */
+  readonly isExchange: boolean;
   readonly updatedAt: Date;
 }
 
@@ -82,12 +84,10 @@ export class ProductionNotices {
   }
 
   repairReady(claim: RepairedClaim): void {
-    this.toClaimant(
-      claim,
-      'CLAIM_SERVICE_READY',
-      'service-ready',
-      claim.amountVnd > 0n ? { feeAmount: vnd(claim.amountVnd) } : {},
-    );
+    this.toClaimant(claim, 'CLAIM_SERVICE_READY', 'service-ready', {
+      ...(claim.amountVnd > 0n && { feeAmount: vnd(claim.amountVnd) }),
+      ...(claim.isExchange && { work: 'EXCHANGE' }),
+    });
   }
 
   /** `day`: `YYYY-MM-DD`. */

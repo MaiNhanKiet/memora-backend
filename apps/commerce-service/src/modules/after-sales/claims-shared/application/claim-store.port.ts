@@ -1,7 +1,9 @@
 import type { ClaimState, ClaimWait, ClaimWish } from '@app/contracts';
 import type { IssuedPart } from '../../../shared/stock-levels/issued-parts';
+import type { ShortOrder } from '../../../shared/stock-levels/write-shortages';
 import type { ClaimChange } from '../domain/claim-change';
 import type { Handover } from '../domain/claim-steps';
+import type { RefundMoney } from '../domain/money-back';
 import type { RepairOffers } from '../domain/repair-offers';
 import type {
   ClaimHistoryEntry,
@@ -11,10 +13,13 @@ import type {
 
 export const CLAIM_STORE = Symbol('CLAIM_STORE');
 
-/** `requesterId`: a claim of somebody else is not found. */
+/**
+ * `claimantId`: a claim of somebody else is not found. The buyer of the ring finds it too once money back was
+ * proposed for it (`isShownToOwner`).
+ */
 export interface ClaimTarget {
   readonly claimId: string;
-  readonly requesterId?: string;
+  readonly claimantId?: string;
 }
 
 export interface ClaimStepInput extends ClaimTarget {
@@ -27,6 +32,7 @@ export interface ClaimStepInput extends ClaimTarget {
 export interface StepTools {
   readonly now: Date;
   readonly offers: (serviceWarrantyDays: number) => Promise<RepairOffers>;
+  readonly refundMoney: () => Promise<RefundMoney>;
 }
 
 export interface NewClaim {
@@ -63,7 +69,11 @@ export interface ListedClaim extends Handover {
     readonly phone?: string;
     readonly email?: string;
   };
+  /** The buyer of the ring. */
+  readonly ownerId: string;
+  readonly isShownToOwner: boolean;
   readonly isEscalated: boolean;
+  readonly feePaidAt?: Date;
   readonly dueAt?: Date;
   readonly createdAt: Date;
   readonly updatedAt: Date;
@@ -71,7 +81,8 @@ export interface ListedClaim extends Handover {
 }
 
 export interface ClaimFilter {
-  readonly requesterId?: string;
+  /** See `ClaimTarget`. */
+  readonly claimantId?: string;
   readonly isOpen?: boolean;
   readonly status?: ClaimState;
   readonly search?: string;
@@ -94,15 +105,21 @@ export interface ClaimStore {
       claim: StoredClaim,
       tools: StepTools,
     ) => ClaimChange | Promise<ClaimChange>,
-  ): Promise<{ readonly claim: StoredClaim; readonly isNew: boolean }>;
+  ): Promise<{
+    readonly claim: StoredClaim;
+    readonly isNew: boolean;
+    /** Orders that miss something now: an exchange took or gave back parts. */
+    readonly shortOrders: readonly ShortOrder[];
+  }>;
   /** Refused when the ring got another claim or another number meanwhile. */
   create(claim: NewClaim): Promise<StoredClaim>;
   offers(
     ring: StoredRing,
     at: { readonly now: Date; readonly serviceWarrantyDays: number },
   ): Promise<RepairOffers>;
-  /** What the Jeweler has for this repair now. */
-  issuedParts(workOrderId: string): Promise<IssuedPart[]>;
+  refundMoney(ring: StoredRing): Promise<RefundMoney>;
+  /** What the Jeweler has for the open work of this claim now. */
+  issuedParts(claim: StoredClaim): Promise<IssuedPart[]>;
   /** Who uploaded each picture, by asset id. */
   uploaders(assetIds: readonly string[]): Promise<Map<string, string>>;
   list(

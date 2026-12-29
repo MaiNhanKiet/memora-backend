@@ -82,7 +82,7 @@ One open claim for a ring is guarded by `claims_one_open_uq`: the second one get
 | A7 | `GET /admin/claims/:claimId/timeline` | `claim.intake` | From the audit log |
 | A8 | `POST /admin/claims/:claimId/triage` | `claim.intake` | `{ action: ASK_INFO \| ASK_RING \| REJECT, note }` |
 | A9 | `POST /admin/claims/:claimId/intake` | `claim.intake` | `{ serialChecked: true, receivedCondition, evidenceAssetIds? }`: the store has the ring |
-| A10 | `POST /admin/claims/:claimId/proposal` | `claim.intake` | `{ resolution: REPAIR \| RETURN_AS_IS, note, services?, customerAgreed? }`. `customerAgreed: true`: the customer stands at the counter and says yes at once |
+| A10 | `POST /admin/claims/:claimId/proposal` | `claim.intake` | `{ resolution: REPAIR \| RETURN_AS_IS, note, services?, customerAgreed? }`. With `claim.manage` also EXCHANGE with `days`, and REFUND with `amountVnd`, `sourcePaymentId?`, `notRepairable?` (8c). `customerAgreed: true`: the customer stands at the counter and says yes at once |
 | A11 | `POST /admin/claims/:claimId/consent` | `claim.intake` | What the customer said in the store: `{ accepted, expectedAmountVnd, note }` |
 | A12 | `POST /admin/claims/:claimId/confirm-plan` | `claim.intake` | The ring was looked at and the plan agreed before stays right |
 | A13 | `POST /admin/claims/:claimId/escalate` | `claim.intake` | `{ reason }`: from now on only a Manager decides |
@@ -123,6 +123,11 @@ Gone from the Gateway in 8a, because no V3 service answers them: every route of 
 | WAITING_CONFIRMATION | C6 or A11 no | SUBMITTED, or UNDER_REVIEW with the ring |
 | UNDER_REVIEW, agreed before the ring came | A12 | as "yes, with the ring" |
 | READY_FOR_HANDOVER, only free services, no work order | A14 | CLOSED |
+| "yes, with the ring" for an EXCHANGE | by itself | UNDER_REVIEW until every part and a Jeweler are there, then IN_PROCESS (8c) |
+| "yes, with the ring" for a REFUND | by itself | REFUND_PENDING (8c) |
+| UNDER_REVIEW, an agreed EXCHANGE that waits | A10 | as A10 above; the parts that were held are free, unless an EXCHANGE is agreed again at once |
+| IN_PROCESS, EXCHANGE | R1 | UNDER_REVIEW; only EXCHANGE and REFUND can be proposed from then on |
+| REFUND_PENDING | the refund is paid | CLOSED |
 | any state without the ring | C7 | CANCELLED |
 
 - RETURN_AS_IS needs the ring in the store. Before that it is a REJECT.
@@ -165,7 +170,8 @@ The code is `message` of the answer; `details` has what is wrong, in Vietnamese.
 | 400 | `SERVICE_DATA_INVALID` | V3, V4 | With `details` |
 | 400 | `EMAIL_CODE_INVALID` | E2, A3 | Wrong, used or expired. After 5 tries the code is gone |
 | 403 | `CLAIM_CUSTOMER_ONLY` | C1 to C7 | Staff without a customer profile, or a guest where an account is needed |
-| 403 | `CLAIM_NEEDS_MANAGER` | A8, A10, A11, A12, A14 | Handed to a Manager |
+| 403 | `CLAIM_NEEDS_MANAGER` | A8, A10, A11, A12, A14 | Handed to a Manager, or A10 with EXCHANGE or REFUND |
+| 403 | `CLAIM_OWNER_DECIDES` | C6, A10 | Only the buyer agrees to a REFUND. A10: `customerAgreed` for a claim of somebody else; use A11 |
 | 403 | `GUEST_PROFILE_LOCKED` | E2, A3, `POST /auth/register` | The guest, or at the counter also the account, is locked |
 | 404 | `CLAIM_NOT_FOUND` | claims | Also a claim of somebody else |
 | 404 | `CLAIM_RING_NOT_FOUND` | C2, A1, A3 | Also a ring of somebody else |
@@ -176,6 +182,11 @@ The code is `message` of the answer; `details` has what is wrong, in Vietnamese.
 | 409 | `SERIAL_REPLACED` | A3 | `details`: `CURRENT_SERIAL_NO` with the new number in `message` |
 | 409 | `CLAIM_STATE_CHANGED` | every step | The claim is at another step |
 | 409 | `CLAIM_RING_NOT_IN_STORE` | A10 | RETURN_AS_IS or `customerAgreed` without the ring |
+| 409 | `CLAIM_RING_WRITTEN_OFF` | A10 | The old ring is gone for an exchange: REPAIR and RETURN_AS_IS are not possible any more |
+| 409 | `RETURN_NOT_POSSIBLE` | A10 | REFUND: sent too late to return it, without `notRepairable` or after the warranty |
+| 409 | `ORDER_REFUND_TOO_MUCH` | A10, C6, A11, A12 | A10: `details` has `REFUND_LIMIT_VND` with the most in `message` |
+| 409 | `ORDER_REFUND_OPEN` | A10, C6, A11, A12 | The order has another refund that is not finished. Nothing changes |
+| 409 | `ORDER_REFUND_SOURCE_INVALID` | A10 | Not a DEPOSIT or BALANCE of this order that came in |
 | 409 | `CLAIM_TOO_MANY_PICTURES` | C5, A9 | At most 10 for a claim |
 | 409 | `CLAIM_SERVICE_NOT_POSSIBLE` | A10 | `details`, one for each service: `SERVICE_NOT_ACTIVE`, `COVERAGE_OTHER_TYPE`, `WARRANTY_ENDED`, `SERVICE_NOT_DONE_BEFORE`, `SERVICE_WARRANTY_ENDED` |
 | 409 | `MATERIAL_PRICE_MISSING` | A10 | `details`: the metal or the stones without a price |
@@ -267,8 +278,20 @@ Only a Manager proposes these two (AFT-14). Both use A10 with a new `resolution`
 - At most the price of this ring minus what was refunded for it before, and never more than can still be refunded of the order (AFT-07). 100% is suggested. No delivery fee, no fee of a service.
 - The owner has to agree, not the person who was given the ring (AFT-15): C6 by the owner's account, who sees this claim then, or A11 with what the owner said in the store. The requester is told that the owner decides.
 - Agreed with the ring in the store: REFUND_PENDING and one REFUND of 5c (`openRefund`), `payment_id` points to it. A Manager sends it with R6 or R8 of `ordering-v3.md`; nothing is sent by itself. FAILED: a new one with R4, and `payment_id` moves on. Another refund of the order is open: 409 and nothing changes.
-- Refund paid: CLOSED, `warranty_expires_at` of the ring is now, a memory of the ring DISABLED, `CLAIM_CLOSED`. The order stays COMPLETED, the other rings keep everything. The ring stays at the store; its parts are not returned to the stock.
+- Refund paid: CLOSED, `warranty_expires_at` of the ring is now, a memory of the ring DISABLED (8d; after the commit, where the refund repository gives `closedClaim`), `CLAIM_CLOSED`. The order stays COMPLETED, the other rings keep everything. The ring stays at the store; its parts are not returned to the stock.
 - A ring that was paid back takes no new claim.
+
+### 5.3. As built
+
+- One place says which rings are to be made: `modules/shared/claims/exchange-in-work.ts`. The waiting list of the stock, the shortages of the Manager and the workshop blanks to order all use it. An exchange waits since the day it was agreed, not since its order was paid.
+- The write-off is recorded once, in the log of the claim (`CLAIM_RING_WRITTEN_OFF`). R1 stops an exchange as well: the Manager decides RETURN or SCRAP for each new part, a workshop blank that was given out is SCRAPPED, one that was not stays for the next exchange. An agreed REFUND cancels it.
+- `days` of A10 have no column: they are in the audit row of the proposal, as the stones and grams are. So are `sourcePaymentId` and `notRepairable`.
+- The 7 days count from `completed_at` of the order, also after an exchange. The day the claim was sent counts, in Vietnam, and the last day is included.
+- FAILED: R3 of `ordering-v3.md` shows the amount that is owed, and R4 with exactly this amount opens it again for the claim. Two rings of one order with the same amount: the one that was agreed first.
+- The buyer who is not the requester sees the claim from the proposal of the refund on: ring, amount, answer. Not the description, the answers, the pictures or the fee. The requester sees `ownerDecides` and no amount.
+- A6 has `proposals` (what can be proposed), `refundOffer` (the most, the last day, whether `notRepairable` is needed), `refund` and `needsPickupCode` for A14. A4 has `fee` as A6 does. `newSerialNo` is in C4, A6 and R6.
+- Reading a claim that is open to proposals needs the setting `direct_return_days`.
+- The new number is not found by A1 before A14; the search of A4 finds it.
 
 ## 6. Part 8d
 
@@ -327,8 +350,13 @@ Gone: activate, `POST …/pin`, PIN reset and its code, grants and invitations, 
 
 ### 8c
 
-- [ ] Typecheck, lint, contracts, boundaries, guardrails, unit tests, real PostgreSQL and Redis
-- [ ] Live run on the local stack, with the local stand-in of PayOS
+- [x] `tsc` for the root, `eslint` on the changed files, `proto:check`, boundaries, guardrails (16 of 16), `docs:api-by-role -- --check`: PASS
+- [x] Jest for the whole repository: 3285 PASS, and the known `pickup-holiday.spec.ts`
+- [x] The specs of commerce-service that touch orders, claims, work orders, stock and deliveries, against a real PostgreSQL 17 and Redis, each with an empty database: PASS. Two instances: a ring agreed twice at once, the last stone for an exchange or a sale, a new number for each ring, the code used twice, a refund agreed, confirmed and opened again twice
+- [x] `nest build` of the four apps: PASS
+- [x] Live on the local stack with two instances and the local stand-in of PayOS: 165 of 165 PASS. An exchange agreed three times at once, its new number before and after the handover, one that waits for a part and starts when goods come in, one with a blank from the workshop, a stone that breaks meanwhile, stopped and agreed again, changed to money back, a refund refused by the bank and opened again twice at once, paid by PayOS and by hand, a ring that was a present, two rings of one order at once, the seventh and the eighth day, after the warranty, the seven demo claims
+- [x] The live checks of 3, 5b, 5c, 6b, 7a to 7e, 8a and 8b again: 1058 of 1058 PASS
+- [ ] Real PayOS: NOT RUN
 
 ### 8d
 

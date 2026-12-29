@@ -1,8 +1,14 @@
 import type { Prisma } from '../../../../generated/prisma/client';
+import { exchangesInWork } from '../claims/exchange-in-work';
 import { PART_NAMES, partName } from './part-name';
 
 /** An order with parts that just turned out to be missing. */
 export interface ShortOrder {
+  /**
+   * The ring is made again for this claim, and its order is over long ago: the customer decides nothing about
+   * the part and is not told.
+   */
+  readonly exchange?: { readonly claimId: string; readonly claimCode: string };
   readonly orderId: string;
   readonly orderCode: string;
   readonly customerId: string;
@@ -68,21 +74,38 @@ export async function writeShortages(
       },
     },
   });
+  const exchanges = await exchangesInWork(
+    tx,
+    opened.flatMap(({ ring_item_components: { ring_items: ring } }) =>
+      ring.orders.status === 'COMPLETED' ? ring.id : [],
+    ),
+  );
   const orders = new Map<string, ShortOrder>();
   for (const { id, missing_quantity, ring_item_components: part } of opened) {
     const { orders: order } = part.ring_items;
+    const exchange = exchanges.get(part.ring_item_id);
+    // The claim says that it waits for a part, and tells the Manager once.
+    if (exchange && !exchange.isStarted) continue;
     const { name } = partName(part);
     const before = orders.get(order.id);
     const others = before?.parts.filter((item) => item.name !== name) ?? [];
     const same = before?.parts.find((item) => item.name === name);
     orders.set(order.id, {
+      ...(exchange && {
+        exchange: {
+          claimId: exchange.claimId,
+          claimCode: exchange.claimCode,
+        },
+      }),
       orderId: order.id,
       orderCode: order.order_code,
       customerId: order.customer_id,
       shortageId: before?.shortageId ?? id,
-      isFirst: !open.some(
-        (row) => row.ring_item_components.ring_items.order_id === order.id,
-      ),
+      isFirst:
+        !exchange &&
+        !open.some(
+          (row) => row.ring_item_components.ring_items.order_id === order.id,
+        ),
       parts: [
         ...others,
         { name, quantity: (same?.quantity ?? 0) + missing_quantity },

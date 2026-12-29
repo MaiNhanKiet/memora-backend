@@ -3,12 +3,15 @@ import { CLAIM_LIMITS, CLAIM_REASONS } from '@app/contracts';
 import { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { lockClaim, recordClaim } from '../../../shared/claims/claim-log';
+import { lockOrder } from '../../../shared/orders/lock-order';
 import { readableCode } from '../../../shared/readable-code';
 import { Refusal } from '../../../shared/refusal';
 import {
   issuedForWork,
+  issuedOfRings,
   type IssuedPart,
 } from '../../../shared/stock-levels/issued-parts';
+import type { V3Client } from '../../../shared/v3-client';
 import { withNewCode } from '../../../shared/with-new-code';
 import type {
   ClaimCounts,
@@ -21,14 +24,17 @@ import type {
 } from '../application/claim-store.port';
 import {
   amountOf,
+  amountOfProposal,
   type ClaimChange,
   type ClaimEventEntry,
 } from '../domain/claim-change';
+import type { RefundMoney } from '../domain/money-back';
 import type { RepairOffers } from '../domain/repair-offers';
 import { requireClaimable, requireSerial } from '../domain/ring-refusal';
 import {
   CLAIM_ACTION,
   isOver,
+  isShownToOwner,
   type ClaimHistoryEntry,
   type StoredClaim,
   type StoredRing,
@@ -36,6 +42,7 @@ import {
 import { readOffers } from './claim-offers';
 import { readClaim, readHistory } from './claim-rows';
 import { countClaims, countStages, listClaims, toWhere } from './listed-claims';
+import { moveParts, openMoneyBack, readRefundMoney } from './plan-effects';
 import { readRings } from './prisma-claim-rings';
 import { hashOf, isSentAgain } from './sent-again';
 
@@ -45,41 +52,54 @@ type Change = ClaimStore['change'];
 export class PrismaClaimStore implements ClaimStore {
   constructor(private readonly prisma: PrismaService) {}
 
-  find({
-    claimId,
-    requesterId,
-  }: ClaimTarget): Promise<StoredClaim | undefined> {
-    return readClaim(this.prisma, {
-      id: claimId,
-      requester_user_id: requesterId,
-    });
+  find(target: ClaimTarget): Promise<StoredClaim | undefined> {
+    return findClaim(this.prisma, target);
   }
 
   async change(
     input: ClaimStepInput,
     decide: Parameters<Change>[1],
   ): ReturnType<Change> {
+    // The ring of a claim and its order never change, so they are read before the locks.
+    const { ring } = await requireClaim(this.prisma, input);
     const { refusal, ...answer } = await this.prisma.$transaction(
       async (tx) => {
+        const { payments } = await lockOrder(tx, ring.orderId);
         await lockClaim(tx, { id: input.claimId });
         const claim = await requireClaim(tx, input);
-        if (isSentAgain(claim, input.request)) return { claim, isNew: false };
+        if (isSentAgain(claim, input.request)) {
+          return { claim, isNew: false, shortOrders: [] };
+        }
+        const { actorUserId } = input;
         const now = input.clock();
         const change = await decide(claim, {
           now,
           offers: (serviceWarrantyDays) =>
             readOffers(tx, claim.ring, { now, serviceWarrantyDays }),
+          refundMoney: () => readRefundMoney(tx, claim.ring),
         });
-        await save(tx, claim, change, now);
+        const refundId =
+          change.starts === 'REFUND'
+            ? await openMoneyBack(tx, claim, change, payments, {
+                actorUserId,
+                now,
+              })
+            : undefined;
+        await save(tx, claim, change, now, refundId);
         await writeEvents(tx, claim, change, {
-          actorUserId: input.actorUserId,
+          actorUserId,
           // A refused step can be sent again: it was not done.
           request: change.refusal ? undefined : hashOf(input.request),
+          now,
+        });
+        const shortOrders = await moveParts(tx, claim, change, {
+          actorUserId,
           now,
         });
         return {
           claim: await requireClaim(tx, { claimId: claim.id }),
           isNew: true,
+          shortOrders,
           refusal: change.refusal,
         };
       },
@@ -152,11 +172,24 @@ export class PrismaClaimStore implements ClaimStore {
     return readOffers(this.prisma, ring, at);
   }
 
-  async issuedParts(workOrderId: string): Promise<IssuedPart[]> {
+  refundMoney(ring: StoredRing): Promise<RefundMoney> {
+    return readRefundMoney(this.prisma, ring);
+  }
+
+  async issuedParts({
+    resolution,
+    ring,
+    work,
+  }: StoredClaim): Promise<IssuedPart[]> {
+    if (!work) return [];
+    // Of the old ring nothing is left: what is issued is for the new one.
+    if (resolution === 'EXCHANGE') {
+      return issuedOfRings(this.prisma, { id: ring.id });
+    }
     return issuedForWork(
       this.prisma,
       await this.prisma.work_orders.findUniqueOrThrow({
-        where: { id: workOrderId },
+        where: { id: work.id },
       }),
     );
   }
@@ -196,14 +229,23 @@ export class PrismaClaimStore implements ClaimStore {
   }
 }
 
+async function findClaim(
+  client: V3Client,
+  { claimId, claimantId }: ClaimTarget,
+): Promise<StoredClaim | undefined> {
+  const claim = await readClaim(client, { id: claimId });
+  const isTheirs =
+    !claimantId ||
+    claim?.requester.userId === claimantId ||
+    (claim?.ring.owner.userId === claimantId && isShownToOwner(claim));
+  return isTheirs ? claim : undefined;
+}
+
 async function requireClaim(
-  tx: Prisma.TransactionClient,
-  { claimId, requesterId }: ClaimTarget,
+  client: V3Client,
+  target: ClaimTarget,
 ): Promise<StoredClaim> {
-  const claim = await readClaim(tx, {
-    id: claimId,
-    requester_user_id: requesterId,
-  });
+  const claim = await findClaim(client, target);
   if (!claim) throw new Refusal(CLAIM_REASONS.NOT_FOUND);
   return claim;
 }
@@ -213,6 +255,7 @@ async function save(
   claim: StoredClaim,
   change: ClaimChange,
   now: Date,
+  refundId: string | undefined,
 ): Promise<void> {
   const { status, dueAt, received, proposal, unitPrices } = change;
   const acceptedAt =
@@ -256,6 +299,7 @@ async function save(
       }),
       accepted_at: acceptedAt ?? null,
       ...toPlan(claim, change, Boolean(isKept)),
+      ...(refundId && { payment_id: refundId }),
       ...(isOver({ status }) && { closed_at: now }),
       updated_at: now,
     },
@@ -272,7 +316,7 @@ function toPlan(
     return {
       resolution: proposal.resolution,
       resolution_note: proposal.note,
-      amount_vnd: amountOf(proposal.lines),
+      amount_vnd: amountOfProposal(proposal),
     };
   }
   if (!isKept) {

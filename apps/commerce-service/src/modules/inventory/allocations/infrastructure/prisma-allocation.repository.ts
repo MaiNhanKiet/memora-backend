@@ -7,6 +7,7 @@ import {
 } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { recordAudit } from '../../../shared/audit-trail/record-audit';
+import { isExchangeWork } from '../../../shared/claims/exchange-in-work';
 import { lockOrder } from '../../../shared/orders/lock-order';
 import { Refusal } from '../../../shared/refusal';
 import { OPEN_WORK } from '../../../shared/ring-production/end-production';
@@ -63,7 +64,9 @@ export class PrismaAllocationRepository implements AllocationRepository {
         await scrapSomeIssued(tx, held, quantity, input.now);
       }
       await record(tx, order, held, 'ORDER_PART_SCRAPPED', input, quantity);
-      if (isRepair(work)) await replace(tx, held, quantity, input.now);
+      if (await isRepair(tx, work)) {
+        await replace(tx, held, quantity, input.now);
+      }
       return serveWaitingRings(tx, input.now);
     });
   }
@@ -79,8 +82,9 @@ export class PrismaAllocationRepository implements AllocationRepository {
           throw new Refusal(ALLOCATION_REASONS.STATE_CHANGED);
         }
         const work = await requireOpenRing(tx, order, held);
+        const isRepaired = await isRepair(tx, work);
         // The parts the ring was made of belong to the customer.
-        if (isRepair(work) && held.created_at < work.created_at) {
+        if (isRepaired && work && held.created_at < work.created_at) {
           throw new Refusal(ALLOCATION_REASONS.STATE_CHANGED);
         }
         await returnIssued(tx, [held], input);
@@ -92,7 +96,7 @@ export class PrismaAllocationRepository implements AllocationRepository {
           input,
           held.quantity,
         );
-        if (isRepair(work)) {
+        if (isRepaired) {
           await replace(tx, held, held.quantity, input.now);
         }
         return serveWaitingRings(tx, input.now);
@@ -113,7 +117,7 @@ export class PrismaAllocationRepository implements AllocationRepository {
         { ...input, damagedQuantity },
         held.quantity,
       );
-      if (isRepair(await openWorkOf(tx, held))) {
+      if (await isRepair(tx, await openWorkOf(tx, held))) {
         await replace(
           tx,
           held,
@@ -205,8 +209,12 @@ function openWorkOf(
   });
 }
 
-function isRepair(work: work_orders | null): work is work_orders {
-  return work?.work_type === 'WARRANTY';
+/** Not a ring that is made again: that one waits for its parts like any other new ring. */
+async function isRepair(
+  tx: Transaction,
+  work: work_orders | null,
+): Promise<boolean> {
+  return work?.work_type === 'WARRANTY' && !(await isExchangeWork(tx, work.id));
 }
 
 /**

@@ -31,6 +31,7 @@ import type { PayoutOutcome } from '../domain/payout';
 import type { PayoutRecord } from '../domain/payment-record';
 import { refundLimit } from '../domain/refund-limit';
 import { payoutJson } from './payout-json';
+import { closeReturn, readReturns, renewReturn } from './returned-rings';
 
 type Transaction = Prisma.TransactionClient;
 type PaidByHand = ReturnType<RefundRepository['payByHand']>;
@@ -53,6 +54,23 @@ export class PrismaRefundRepository implements RefundRepository {
     return this.prisma.$transaction(async (tx) => {
       const { order, payments } = await lockOrder(tx, input.orderId);
       const source = payments.find(({ id }) => id === input.sourcePaymentId);
+      const { returnedVnd, failed } = await readReturns(tx, order.id, payments);
+      const owed =
+        source?.payment_type === 'SERVICE_FEE'
+          ? undefined
+          : failed.find(({ amount_vnd }) => amount_vnd === input.amountVnd);
+      if (owed) {
+        const leftVnd = refundableOf(toStored(payments));
+        const opened = await openRefund(tx, {
+          ...input,
+          payments,
+          limitVnd: owed.amount_vnd < leftVnd ? owed.amount_vnd : leftVnd,
+        });
+        if ('refundId' in opened) {
+          await renewReturn(tx, owed, opened.refundId, input);
+        }
+        return opened;
+      }
       // Money for a fee is no money of the order: only what is too much of that one payment goes back.
       const limitVnd =
         source?.payment_type === 'SERVICE_FEE'
@@ -61,6 +79,7 @@ export class PrismaRefundRepository implements RefundRepository {
               status: order.status as OrderStatus,
               totalVnd: await totalOf(tx, order),
               payments: toStored(payments),
+              returnedVnd,
             });
       return openRefund(tx, { ...input, payments, limitVnd });
     });
@@ -202,7 +221,7 @@ export class PrismaRefundRepository implements RefundRepository {
   }
 }
 
-/** The money is back. Of an order that is being cancelled this can be the end. */
+/** The money is back. Of an order that is being cancelled this can be the end, and so it is of a claim. */
 async function succeed(
   { tx, order, payments, refund }: Locked,
   data: Pick<
@@ -245,9 +264,15 @@ async function succeed(
       ...(isOver && { status: [order.status, 'CANCELLED'] }),
     },
   });
+  const returned = await closeReturn(tx, refund.id, { now, actorUserId });
   return {
     kind: 'SUCCEEDED',
     refund: await noticed({ tx, order, payments, refund }),
+    closedClaim: returned && {
+      id: returned.id,
+      code: returned.claim_code,
+      requesterId: returned.requester_user_id,
+    },
   };
 }
 
@@ -260,15 +285,19 @@ async function isAllBack(
   orderId: string,
   payments: readonly payments[],
 ): Promise<boolean> {
-  if (refundableOf(toStored(payments)) === 0n) return true;
+  const stored = toStored(payments);
+  if (refundableOf(stored) === 0n) return true;
   const agreedId = await agreedRefundId(tx, orderId);
   const agreed = payments.find(({ id }) => id === agreedId);
   if (!agreed) return false;
   const paid = payments.filter(({ status }) => status === 'SUCCEEDED');
   const backVnd = sumOf(
     paid.filter(
-      ({ payment_type, created_at }) =>
-        payment_type === 'REFUND' && created_at >= agreed.created_at,
+      // What goes back of a fee is no money of the order.
+      ({ id, payment_type, created_at }) =>
+        payment_type === 'REFUND' &&
+        created_at >= agreed.created_at &&
+        stored.find((item) => item.id === id)?.refundOf !== 'SERVICE_FEE',
     ),
   );
   const lateVnd = sumOf(

@@ -28,6 +28,7 @@ import { readContents } from './ring-contents';
 import {
   dateOf,
   dayOf,
+  isExchange,
   personOf,
   WITH_RING,
   type WorkOrderRow,
@@ -80,7 +81,10 @@ export class PrismaWorkOrderReader implements WorkOrderReader {
       reworkNote: noteFor(row, reworkNotes)?.note,
       pictures,
       ringStatus: ring.status as RingItemStatus,
-      serialNo: ring.serial_no ?? undefined,
+      // The old number does not belong in the new ring.
+      serialNo:
+        (isExchange(row) ? row.claims[0]?.new_serial_no : ring.serial_no) ??
+        undefined,
       spec: readStoredSpec(ring.quotes?.quote_requests.technical_spec ?? null),
       parts: contents.get(ring.id)?.parts ?? [],
       engravings: contents.get(ring.id)?.engravings ?? [],

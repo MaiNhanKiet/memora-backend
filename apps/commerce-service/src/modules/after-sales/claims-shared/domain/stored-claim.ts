@@ -3,10 +3,12 @@ import type {
   ClaimResolution,
   ClaimState,
   ClaimWish,
+  OrderPaymentStatus,
   WorkOrderState,
 } from '@app/contracts';
 import { CLAIM_ACTION } from '../../../shared/claims/claim-log';
 import type { OrderedDesign } from '../../../shared/orders/design-snapshot';
+import type { PlanDetails } from './claim-change';
 
 export {
   CLAIM_ACTION,
@@ -52,7 +54,7 @@ export interface ClaimHistoryEntry {
   readonly changes: Readonly<Record<string, unknown>>;
 }
 
-export interface StoredClaim {
+export interface StoredClaim extends PlanDetails {
   readonly id: string;
   readonly code: string;
   readonly status: ClaimState;
@@ -60,6 +62,8 @@ export interface StoredClaim {
   readonly description: string;
   /** When the claim was sent; the ring can have another one now. */
   readonly serialNo: string;
+  /** Of the ring that was made again. The ring itself gets it when it is handed back. */
+  readonly newSerialNo?: string;
   readonly requester: Person;
   readonly relation?: string;
   readonly pictureIds: readonly string[];
@@ -76,8 +80,13 @@ export interface StoredClaim {
   readonly dueAt?: Date;
   /** Of the last repair, also when it is over. */
   readonly work?: ClaimWork;
-  /** Its fee when that was asked for. */
-  readonly payment?: { readonly id: string; readonly paidAt?: Date };
+  /** Its fee when that was asked for, or the last refund of a REFUND. */
+  readonly payment?: {
+    readonly id: string;
+    readonly amountVnd: bigint;
+    readonly status: OrderPaymentStatus;
+    readonly paidAt?: Date;
+  };
   readonly closedAt?: Date;
   readonly createdAt: Date;
   readonly updatedAt: Date;
@@ -117,6 +126,28 @@ export function lastOf(
   ...actions: readonly string[]
 ): ClaimHistoryEntry | undefined {
   return history.findLast(({ action }) => actions.includes(action));
+}
+
+/** An exchange was agreed: the old ring is scrap and never goes back to anybody. */
+export function isWrittenOff(claim: Pick<StoredClaim, 'history'>): boolean {
+  return lastOf(claim, CLAIM_ACTION.RING_WRITTEN_OFF) !== undefined;
+}
+
+export function isOwnClaim({
+  requester,
+  ring,
+}: Pick<StoredClaim, 'requester' | 'ring'>): boolean {
+  return requester.userId === ring.owner.userId;
+}
+
+/** Money back is for the buyer: once it was proposed they see the claim, whoever sent it (AFT-15). */
+export function isShownToOwner({
+  history,
+}: Pick<StoredClaim, 'history'>): boolean {
+  return history.some(
+    ({ action, changes }) =>
+      action === CLAIM_ACTION.PROPOSED && changes.resolution === 'REFUND',
+  );
 }
 
 export function isEscalated(claim: Pick<StoredClaim, 'history'>): boolean {

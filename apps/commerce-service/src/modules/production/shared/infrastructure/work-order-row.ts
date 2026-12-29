@@ -1,7 +1,7 @@
 import type { Prisma } from '../../../../../generated/prisma/client';
 import type { Person } from '../domain/stored-work-order';
 
-/** A work order with its ring, its order, the quote of the ring and the claim it repairs. */
+/** A work order with its ring, its order, the quote of the ring and the claim it is for. */
 export const WITH_RING = {
   users_work_orders_jeweler_user_idTousers: {
     select: { id: true, full_name: true },
@@ -11,6 +11,8 @@ export const WITH_RING = {
       id: true,
       claim_code: true,
       requester_user_id: true,
+      resolution: true,
+      new_serial_no: true,
       evidence_asset_ids: true,
     },
   },
@@ -30,6 +32,11 @@ export const WITH_RING = {
 export type WorkOrderRow = Prisma.work_ordersGetPayload<{
   include: typeof WITH_RING;
 }>;
+
+/** WARRANTY, but the whole ring is made again: its parts count as for a new one. */
+export function isExchange({ claims: [claim] }: WorkOrderRow): boolean {
+  return claim?.resolution === 'EXCHANGE';
+}
 
 /** A DATE is midnight UTC here. */
 export function dayOf(date: Date | null | undefined): string | undefined {

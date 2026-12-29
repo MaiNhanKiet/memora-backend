@@ -3,6 +3,7 @@ import type {
   ClaimableRing,
   ClaimDetail,
   ClaimedRing,
+  ClaimFee,
   ClaimLine,
   ClaimListItem,
   ClaimPickupCode,
@@ -13,6 +14,7 @@ import type {
   ClaimableRingDto,
   ClaimDto,
   ClaimedRingDto,
+  ClaimFeeDto,
   ClaimLineDto,
   ClaimPickupCodeDto,
   ClaimSummaryDto,
@@ -87,18 +89,21 @@ export function toClaimDto(claim: ClaimDetail): ClaimDto {
     proposal: claim.proposal
       ? toProposalDto(claim.proposal, toClaimLineDto)
       : null,
-    fee: claim.fee
-      ? {
-          amountVnd: toSafeInt64(claim.fee.amountVnd),
-          paidAt: claim.fee.paidAt ?? null,
-        }
-      : null,
+    ownerDecides: claim.ownerDecides ?? false,
+    newSerialNo: claim.newSerialNo ?? null,
+    fee: toFeeDto(claim.fee),
     pictures: (claim.pictures ?? []).map(toFileDto),
     timeline: (claim.timeline ?? []).map(({ code, at }) => ({ code, at })),
     createdAt: claim.createdAt,
     updatedAt: claim.updatedAt,
     closedAt: claim.closedAt ?? null,
   };
+}
+
+export function toFeeDto(fee: ClaimFee | undefined): ClaimFeeDto | null {
+  return fee
+    ? { amountVnd: toSafeInt64(fee.amountVnd), paidAt: fee.paidAt ?? null }
+    : null;
 }
 
 export function toClaimPickupCodeDto({

@@ -1,23 +1,32 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type {
-  ClaimDetail,
-  ClaimProposal,
-  ClaimServiceOption,
-  ClaimStaffDetail,
+import {
+  CLAIM_RESOLUTIONS,
+  type ClaimDetail,
+  type ClaimProposal,
+  type ClaimServiceOption,
+  type ClaimStaffDetail,
 } from '@app/contracts';
 import { workingDayAfter } from '../../../shared/claims/working-days';
 import { AssetFiles } from '../../../shared/experience-grpc/asset-files';
 import { AssetLinks } from '../../../shared/experience-grpc/asset-links';
 import type { IssuedPart } from '../../../shared/stock-levels/issued-parts';
 import { vietnamDate } from '../../../shared/vietnam-day';
-import { amountOf, daysOf } from '../domain/claim-change';
+import { amountOfProposal, daysOf } from '../domain/claim-change';
 import {
   canDo,
+  handoverOf,
   isOverdue,
   isReadyToStart,
+  needsPickupCode,
+  proposalRefusal,
   staffActions,
   startBlockOf,
 } from '../domain/claim-steps';
+import {
+  directReturnUntil,
+  returnOf,
+  type RefundMoney,
+} from '../domain/money-back';
 import { readProposalJson } from '../domain/proposal-json';
 import {
   coveragesOf,
@@ -25,7 +34,12 @@ import {
   type OfferedService,
   type RepairOffers,
 } from '../domain/repair-offers';
-import { CLAIM_ACTION, lastOf, type StoredClaim } from '../domain/stored-claim';
+import {
+  CLAIM_ACTION,
+  isWrittenOff,
+  lastOf,
+  type StoredClaim,
+} from '../domain/stored-claim';
 import { ClaimPictures } from './claim-pictures';
 import { ClaimSettings } from './claim-settings';
 import { CLAIM_STORE, type ClaimStore } from './claim-store.port';
@@ -36,6 +50,7 @@ import {
   toDetail,
   toPerson,
   withParts,
+  type ClaimViewer,
 } from './claim-view';
 
 /** A claim with its files and what can be done with it now. */
@@ -48,33 +63,42 @@ export class ClaimViews {
     private readonly files: AssetFiles,
   ) {}
 
-  /** For its requester. */
-  forClaimant(claim: StoredClaim, now: Date): Promise<ClaimDetail> {
-    const isOwner = claim.requester.userId === claim.ring.owner.userId;
-    return this.detail(claim, isOwner, now);
+  /** For its requester, or for the buyer of the ring. */
+  forClaimant(
+    claim: StoredClaim,
+    userId: string,
+    now: Date,
+  ): Promise<ClaimDetail> {
+    const viewer = {
+      isRequester: claim.requester.userId === userId,
+      isOwner: claim.ring.owner.userId === userId,
+    };
+    return this.detail(claim, viewer, now);
   }
 
   async forStaff(claim: StoredClaim, now: Date): Promise<ClaimStaffDetail> {
-    const [detail, offers, issuedParts] = await Promise.all([
-      this.detail(claim, true, now),
+    const isOpenToProposals = canDo('PROPOSE', claim);
+    const [detail, offers, issuedParts, money, returnDays] = await Promise.all([
+      this.detail(claim, { isRequester: true, isOwner: true }, now),
       this.settings
         .serviceWarrantyDays()
         .then((serviceWarrantyDays) =>
           this.claims.offers(claim.ring, { now, serviceWarrantyDays }),
         ),
       claim.work && canDo('STOP_REPAIR', claim)
-        ? this.claims.issuedParts(claim.work.id)
+        ? this.claims.issuedParts(claim)
         : ([] as IssuedPart[]),
+      isOpenToProposals ? this.claims.refundMoney(claim.ring) : undefined,
+      isOpenToProposals ? this.settings.directReturnDays() : 0,
     ]);
     const { requester, ring, received } = claim;
     const escalation = lastOf(claim, CLAIM_ACTION.ESCALATED);
-    const isOpenToProposals = canDo('PROPOSE', claim);
+    const canRepair = isOpenToProposals && !isWrittenOff(claim);
     return {
       claim: {
         ...detail,
         proposal:
-          detail.proposal &&
-          withParts(detail.proposal, claim.lines, offers.stones),
+          detail.proposal && withParts(detail.proposal, claim, offers.stones),
       },
       ringItemId: ring.id,
       currentSerialNo:
@@ -95,8 +119,12 @@ export class ClaimViews {
       },
       readyToStart: isReadyToStart(claim),
       staffActions: staffActions(claim),
+      needsPickupCode:
+        canDo('HAND_BACK', claim) && needsPickupCode(handoverOf(claim)),
       underWarranty: isUnderWarranty(offers, claim.createdAt),
-      ...(isOpenToProposals && {
+      ...(money && toPossiblePlans(claim, money, returnDays)),
+      refund: toRefund(claim),
+      ...(canRepair && {
         services: toServiceOptions(offers, claim.createdAt),
         metal: offers.metal && {
           materialName: offers.metal.name,
@@ -128,31 +156,39 @@ export class ClaimViews {
 
   private async detail(
     claim: StoredClaim,
-    isOwner: boolean,
+    viewer: ClaimViewer,
     now: Date,
   ): Promise<ClaimDetail> {
     const links = new AssetLinks();
-    const ring = toClaimedRing(claim.ring, claim.serialNo, isOwner, links);
+    const ring = toClaimedRing(
+      claim.ring,
+      claim.serialNo,
+      viewer.isOwner,
+      links,
+    );
     const [pictures, expectedDate] = await Promise.all([
       this.pictures.links(claim.pictureIds),
       this.expectedDate(claim, now),
       this.files.attachPrivateUrls(links.all),
     ]);
-    return toDetail(claim, { ring, pictures, expectedDate });
+    return toDetail(claim, { ring, pictures, expectedDate, viewer });
   }
 
   /** The day of the work order, or as if the work began today. Without the ring nobody knows. */
   private async expectedDate(
-    { status, received, resolution, lines, work }: StoredClaim,
+    claim: StoredClaim,
     now: Date,
   ): Promise<string | undefined> {
+    const { status, received, resolution, work } = claim;
     if (status === 'IN_PROCESS') return work?.dueDate;
     const isWaiting =
       status === 'WAITING_CONFIRMATION' || status === 'UNDER_REVIEW';
     if (!isWaiting || !received || !resolution) return undefined;
+    // Nobody works for a refund: a Manager sends it.
+    if (resolution === 'REFUND') return undefined;
     try {
       const holidays = await this.settings.holidays();
-      return workingDayAfter(vietnamDate(now), daysOf(lines), holidays);
+      return workingDayAfter(vietnamDate(now), daysOf(claim), holidays);
     } catch {
       // Logged by the settings. The claim is worth showing without it.
       return undefined;
@@ -179,6 +215,37 @@ export function toServiceOptions(
     }));
 }
 
+/** What can be proposed, whoever may do it, and how much can go back. */
+function toPossiblePlans(
+  claim: StoredClaim,
+  { mostVnd }: RefundMoney,
+  directReturnDays: number,
+): Pick<ClaimStaffDetail, 'proposals' | 'refundOffer'> {
+  const way = mostVnd > 0n ? returnOf(claim, directReturnDays) : undefined;
+  return {
+    proposals: CLAIM_RESOLUTIONS.filter(
+      (resolution) =>
+        !proposalRefusal(claim, resolution, false) &&
+        (resolution !== 'REFUND' || way),
+    ),
+    refundOffer: way && {
+      maxAmountVnd: String(mostVnd),
+      directReturnUntil: directReturnUntil(claim.ring, directReturnDays),
+      needsNotRepairable: way === 'NOT_REPAIRABLE',
+    },
+  };
+}
+
+function toRefund({ resolution, payment }: StoredClaim) {
+  return resolution === 'REFUND' && payment
+    ? {
+        paymentId: payment.id,
+        amountVnd: String(payment.amountVnd),
+        status: payment.status,
+      }
+    : undefined;
+}
+
 /** From the audit log, so the staff can send it again. */
 function lastProposal(
   claim: StoredClaim,
@@ -187,15 +254,17 @@ function lastProposal(
   if (claim.resolution) return undefined;
   const last = lastOf(claim, CLAIM_ACTION.PROPOSED, CLAIM_ACTION.AGREED);
   if (last?.action !== CLAIM_ACTION.PROPOSED) return undefined;
-  const { resolution, note, lines } = readProposalJson(last.changes);
+  const proposal = readProposalJson(last.changes);
+  const { resolution, note, lines, days } = proposal;
   return withParts(
     {
       resolution,
       note,
       lines: lines.map(toClaimLine),
-      amountVnd: String(amountOf(lines)),
+      amountVnd: String(amountOfProposal(proposal)),
+      durationDays: days,
     },
-    lines,
+    proposal,
     stones,
   );
 }

@@ -21,6 +21,6 @@ import { StartRepairsTimer } from './infrastructure/start-repairs.timer';
     ShortageNotices,
     { provide: REPAIRS, useClass: PrismaRepairs },
   ],
-  exports: [StartRepairsUseCase, StopRepairUseCase],
+  exports: [ShortageNotices, StartRepairsUseCase, StopRepairUseCase],
 })
 export class ClaimsRepairsModule {}

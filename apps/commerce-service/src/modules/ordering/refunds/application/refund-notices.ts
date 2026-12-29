@@ -8,7 +8,7 @@ import type { NoticedRefund, RefundChange } from './refund.repository';
 export class RefundNotices {
   constructor(private readonly notices: Notices) {}
 
-  changed({ kind, refund }: RefundChange): void {
+  changed({ kind, refund, closedClaim }: RefundChange): void {
     if (kind !== 'SUCCEEDED') {
       this.needsReview(refund, kind);
       return;
@@ -22,6 +22,16 @@ export class RefundNotices {
         ...(claim ? { claimNo: claim.code } : { orderCode: refund.orderCode }),
         amount: vnd(refund.amountVnd),
         actionPath: claim ? `/claims/${claim.id}` : `/orders/${refund.orderId}`,
+      },
+    });
+    if (!closedClaim) return;
+    void this.notices.send({
+      eventKey: `refund:${refund.refundId}:claim-closed`,
+      notificationType: 'CLAIM_CLOSED',
+      userId: closedClaim.requesterId,
+      variables: {
+        claimNo: closedClaim.code,
+        actionPath: `/claims/${closedClaim.id}`,
       },
     });
   }

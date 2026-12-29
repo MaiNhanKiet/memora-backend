@@ -11,15 +11,8 @@ import { isStoreOnly } from '../../../shared/deliveries/customer-failures';
 import { readLostParcels } from '../../../shared/deliveries/lost-parcels';
 import { DELIVERY_PLAN_TRANSACTION } from '../../../shared/deliveries/lock-delivery-plan';
 import { DELIVERY_FAILURE_DECIDED } from '../../../shared/ring-production/rework-notes';
-import {
-  lockStock,
-  serveWaitingRings,
-} from '../../../shared/stock-levels/hold-stock';
-import {
-  describePart,
-  issuedPartsOf,
-} from '../../../shared/stock-levels/issued-parts';
-import { scrapIssued } from '../../../shared/stock-levels/move-stock';
+import { serveWaitingRings } from '../../../shared/stock-levels/hold-stock';
+import { writeOffRings } from '../../../shared/stock-levels/write-off-rings';
 import { lockOrder } from '../../shared/infrastructure/lock-order';
 import type {
   DeliveryFailureDecision,
@@ -123,13 +116,15 @@ async function decide(
   { delivery, isLost }: Failed,
   rings: readonly string[],
 ): Promise<Resolved> {
-  const { action, faultParty, maxFailures, actorUserId, now } = decision;
+  const { action, faultParty, note, maxFailures, actorUserId, now } = decision;
   if (!delivery?.returned_at) return { refused: ORDER_REASONS.PARCEL_NOT_BACK };
   await tx.deliveries.update({
     where: { id: delivery.id },
     data: { fault_party: faultParty, updated_at: now },
   });
-  const lostRings = isLost ? await writeOffRings(tx, decision) : undefined;
+  const lostRings = isLost
+    ? await writeOffRings(tx, { order_id: order.id }, { reason: note, now })
+    : undefined;
   if (rings.length > 0) {
     // They keep their parts and their serial number: Production gives them out once more. Those that are
     // made again get another number at the quality check.
@@ -185,36 +180,6 @@ async function decide(
       deliveryId: delivery.id,
       isStoreOnly: await isStoreOnly(tx, order.id, maxFailures),
     },
-  };
-}
-
-/**
- * Nothing of the lost rings comes back into the stock: their parts and the blanks of the workshop are
- * SCRAPPED, once and for all. Their price and engravings stay, so the customer pays nothing.
- */
-async function writeOffRings(
-  tx: Transaction,
-  { orderId, note, now }: DeliveryFailureDecision,
-) {
-  await lockStock(tx);
-  const issued = await issuedPartsOf(tx, orderId);
-  await scrapIssued(tx, issued, now);
-  const blanks = await tx.custom_blank_orders.updateMany({
-    where: {
-      status: 'ISSUED',
-      ring_item_components: { ring_items: { order_id: orderId } },
-    },
-    data: { status: 'SCRAPPED', reason: note, updated_at: now },
-  });
-  const rings = await tx.ring_items.findMany({
-    where: { order_id: orderId },
-    select: { serial_no: true },
-    orderBy: { item_no: 'asc' },
-  });
-  return {
-    serial_nos: rings.map(({ serial_no }) => serial_no),
-    parts_scrapped: issued.map(describePart),
-    workshop_blanks_scrapped: blanks.count,
   };
 }
 

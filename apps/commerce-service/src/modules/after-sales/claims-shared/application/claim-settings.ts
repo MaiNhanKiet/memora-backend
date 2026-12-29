@@ -23,6 +23,10 @@ export class ClaimSettings {
     return this.settings.get('claim_pickup_qr_days');
   }
 
+  directReturnDays(): Promise<number> {
+    return this.settings.get('direct_return_days');
+  }
+
   serviceWarrantyDays(): Promise<number> {
     return this.settings.get('service_warranty_days');
   }

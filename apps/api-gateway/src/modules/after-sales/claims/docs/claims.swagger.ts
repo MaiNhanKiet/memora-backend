@@ -129,13 +129,17 @@ export function ApiAnswerOwnProposalDocs() {
   return applyDecorators(
     ApiClaimantRoute(
       'Accept or decline what the store proposes',
-      'Only in WAITING_CONFIRMATION. After a yes the price never changes. After a no the store looks at it again. Repeated: the same answer.',
+      'Only in WAITING_CONFIRMATION. After a yes the price never changes. After a no the store looks at it again. Money back is answered by the buyer only, also when somebody else sent the claim. Repeated: the same answer.',
     ),
+    ApiForbiddenResponse({
+      description:
+        '`CLAIM_OWNER_DECIDES`: the store proposes money back, and only the buyer answers. `CLAIM_CUSTOMER_ONLY`',
+    }),
     ApiSuccessResponse({ type: ClaimDto }),
     INVALID(),
     NOT_FOUND(),
     ApiConflictResponse({
-      description: `\`CLAIM_PRICE_CHANGED\`: the price list changed. \`details\` has \`CURRENT_AMOUNT_VND\` with the new amount in \`message\`; show it and ask again. ${STATE_CHANGED}`,
+      description: `\`CLAIM_PRICE_CHANGED\`: the price list changed. \`details\` has \`CURRENT_AMOUNT_VND\` with the new amount in \`message\`; show it and ask again. \`ORDER_REFUND_OPEN\`, \`ORDER_REFUND_TOO_MUCH\`: the store has to look at the refund first. ${STATE_CHANGED}`,
     }),
     UNAVAILABLE(),
   );

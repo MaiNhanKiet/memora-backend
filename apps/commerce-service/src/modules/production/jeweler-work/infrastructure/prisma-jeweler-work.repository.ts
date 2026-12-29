@@ -19,7 +19,10 @@ import {
   toChangedWork,
 } from '../../shared/infrastructure/change-work-order';
 import { readContents } from '../../shared/infrastructure/ring-contents';
-import type { WorkOrderRow } from '../../shared/infrastructure/work-order-row';
+import {
+  isExchange,
+  type WorkOrderRow,
+} from '../../shared/infrastructure/work-order-row';
 import type { JewelerWorkRepository } from '../application/jeweler-work.repository';
 
 type Input<K extends keyof JewelerWorkRepository> = Parameters<
@@ -151,11 +154,12 @@ function requireNoIssue(work: WorkOrderRow): void {
 }
 
 function requireParts(
-  { work_type }: WorkOrderRow,
+  work: WorkOrderRow,
   parts: readonly RingPart[],
   mustBeReceived: boolean,
 ): void {
-  const blocksOf = work_type === 'WARRANTY' ? repairBlocks : partBlocks;
+  const isRepair = work.work_type === 'WARRANTY' && !isExchange(work);
+  const blocksOf = isRepair ? repairBlocks : partBlocks;
   const blocks = blocksOf(parts, { mustBeReceived });
   if (blocks.length > 0) {
     throw new Refusal(WORK_ORDER_REASONS.PARTS_MISSING, blocks);

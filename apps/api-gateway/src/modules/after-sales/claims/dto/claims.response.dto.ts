@@ -128,7 +128,8 @@ export class ClaimLineDto {
 export class ClaimProposalDto {
   @ApiProperty({
     enum: CLAIM_RESOLUTIONS,
-    description: 'RETURN_AS_IS: the ring comes back without any work',
+    description:
+      'RETURN_AS_IS: the ring comes back without any work. EXCHANGE: the same ring is made again, and the old one does not come back. REFUND: the store keeps the ring and `amountVnd` goes back to the buyer.',
   })
   resolution!: ClaimResolution;
 
@@ -140,11 +141,12 @@ export class ClaimProposalDto {
 
   @ApiProperty({
     example: 350000,
-    description: 'At the price list of now until the customer agrees',
+    description:
+      'What the customer pays, at the price list of now until the customer agrees. For REFUND what the buyer gets.',
   })
   amountVnd!: number;
 
-  @ApiProperty({ example: 3, description: 'Working days of all services' })
+  @ApiProperty({ example: 3, description: 'Working days of the work' })
   durationDays!: number;
 
   @ApiProperty({
@@ -237,6 +239,21 @@ export class ClaimDto {
 
   @ApiProperty({ type: ClaimProposalDto, nullable: true })
   proposal!: ClaimProposalDto | null;
+
+  @ApiProperty({
+    description:
+      'The store proposes money back. Only the buyer sees how much and answers; `proposal` is null for anybody else.',
+  })
+  ownerDecides!: boolean;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'MR-9D4TK2WC',
+    description:
+      'The number in the ring that was made again, once it passed its check. The ring of `ring` does not come back.',
+  })
+  newSerialNo!: string | null;
 
   @ApiProperty({
     type: ClaimFeeDto,

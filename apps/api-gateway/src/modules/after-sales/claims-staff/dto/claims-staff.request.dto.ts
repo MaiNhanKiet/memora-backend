@@ -29,13 +29,13 @@ import {
 import {
   CLAIM_COVERAGES,
   CLAIM_LIMITS,
-  CLAIM_PROPOSALS,
+  CLAIM_RESOLUTIONS,
   CLAIM_STATES,
   CLAIM_TRIAGE_ACTIONS,
   CLAIM_WAITS,
   CLAIM_WISHES,
   type ClaimCoverage,
-  type ClaimProposalKind,
+  type ClaimResolution,
   type ClaimState,
   type ClaimTriageAction,
   type ClaimWait,
@@ -53,6 +53,7 @@ import {
 } from '../../claims/dto/claims.request.dto';
 
 const {
+  EXCHANGE_DAYS,
   METAL_GRAMS,
   NOTE_LENGTH,
   QUANTITY,
@@ -325,12 +326,12 @@ export class ProposedServiceBodyDto {
 
 export class ProposeResolutionBodyDto {
   @ApiProperty({
-    enum: CLAIM_PROPOSALS,
+    enum: CLAIM_RESOLUTIONS,
     description:
-      'RETURN_AS_IS: give the ring back without any work; only with the ring in the store',
+      'One of `proposals` of the claim. RETURN_AS_IS: give the ring back without any work. EXCHANGE: make the same ring again; the old one is written off. REFUND: the ring stays here and the buyer gets money back. The last two need `claim.manage`, and all three the ring in the store.',
   })
-  @IsIn(CLAIM_PROPOSALS)
-  resolution!: ClaimProposalKind;
+  @IsIn(CLAIM_RESOLUTIONS)
+  resolution!: ClaimResolution;
 
   @ApiProperty({ maxLength: NOTE_LENGTH, description: 'The customer reads it' })
   @Trim()
@@ -356,12 +357,62 @@ export class ProposeResolutionBodyDto {
   @ApiPropertyOptional({
     default: false,
     description:
-      'The customer stands at the counter and says yes at once. Only with the ring in the store.',
+      'The customer stands at the counter and says yes at once. Only with the ring in the store, and for a REFUND only when the buyer sent the claim.',
   })
   @Transform(({ value }: { value: unknown }) => value ?? undefined)
   @IsOptional()
   @IsBoolean()
   customerAgreed?: boolean;
+
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    example: 12,
+    minimum: 1,
+    maximum: EXCHANGE_DAYS,
+    description:
+      'Needed for EXCHANGE and only there: working days to make the ring',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(EXCHANGE_DAYS)
+  days?: number | null;
+
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    example: 690000,
+    minimum: 1,
+    description:
+      'Needed for REFUND and only there. At most `refundOffer.maxAmountVnd`.',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(Number.MAX_SAFE_INTEGER)
+  amountVnd?: number | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description:
+      'Only for REFUND: the payment of the order whose bank account gets the money. Absent: the last one that came in.',
+  })
+  @IsOptional()
+  @IsUUID()
+  sourcePaymentId?: string | null;
+
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      'Only for REFUND: the ring cannot be repaired. Needed when `refundOffer.needsNotRepairable`.',
+  })
+  @Transform(({ value }: { value: unknown }) => value ?? undefined)
+  @IsOptional()
+  @IsBoolean()
+  notRepairable?: boolean;
 }
 
 export class RecordAnswerBodyDto extends ClaimAnswerBodyDto {

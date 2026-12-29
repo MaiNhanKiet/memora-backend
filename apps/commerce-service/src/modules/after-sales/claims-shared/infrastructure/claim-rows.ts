@@ -3,6 +3,7 @@ import type {
   ClaimResolution,
   ClaimState,
   ClaimWish,
+  OrderPaymentStatus,
   WorkOrderState,
 } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
@@ -19,6 +20,7 @@ import {
   type StoredLine,
   type StoredRing,
 } from '../domain/stored-claim';
+import type { NewProposal } from '../domain/claim-change';
 import { readProposalJson } from '../domain/proposal-json';
 
 const PERSON = {
@@ -45,7 +47,9 @@ const WITH_ALL = {
       users_work_orders_jeweler_user_idTousers: { select: { full_name: true } },
     },
   },
-  payments: { select: { id: true, status: true, paid_at: true } },
+  payments: {
+    select: { id: true, amount_vnd: true, status: true, paid_at: true },
+  },
 } satisfies Prisma.claimsInclude;
 
 type ClaimRow = Prisma.claimsGetPayload<{ include: typeof WITH_ALL }>;
@@ -97,6 +101,7 @@ function toClaim(
   history: readonly ClaimHistoryEntry[],
 ): StoredClaim {
   const receiver = row.users_claims_received_by_user_idTousers;
+  const proposed = readProposed(history);
   return {
     id: row.id,
     code: row.claim_code,
@@ -104,6 +109,7 @@ function toClaim(
     requestedType: row.requested_type as ClaimWish,
     description: row.description,
     serialNo: row.serial_no,
+    newSerialNo: row.new_serial_no ?? undefined,
     requester: toPerson(row.users_claims_requester_user_idTousers),
     relation: row.requester_relation ?? undefined,
     pictureIds: row.evidence_asset_ids,
@@ -118,13 +124,23 @@ function toClaim(
     resolution: (row.resolution as ClaimResolution | null) ?? undefined,
     note: row.resolution_note ?? undefined,
     amountVnd: row.amount_vnd,
-    lines: toLines(row, history),
+    lines: toLines(row, proposed?.lines ?? []),
+    // The amount of the column counts, the rest is only in the proposal.
+    ...(row.resolution && {
+      days: proposed?.days,
+      refund: proposed?.refund && {
+        ...proposed.refund,
+        amountVnd: row.amount_vnd,
+      },
+    }),
     acceptedAt: row.accepted_at ?? undefined,
     dueAt: row.due_at ?? undefined,
     work: row.work_orders ? toWork(row.work_orders) : undefined,
     payment: row.payments
       ? {
           id: row.payments.id,
+          amountVnd: row.payments.amount_vnd,
+          status: row.payments.status as OrderPaymentStatus,
           paidAt:
             row.payments.status === 'SUCCEEDED'
               ? (row.payments.paid_at ?? undefined)
@@ -159,15 +175,18 @@ function toPerson(row: PersonRow): Person {
   };
 }
 
-/** In the order they were proposed. A service is in a proposal once. */
-function toLines(
-  row: ClaimRow,
+/** The last one, also when nobody agreed to it. */
+function readProposed(
   history: readonly ClaimHistoryEntry[],
-): StoredLine[] {
+): NewProposal | undefined {
   const proposed = history.findLast(
     ({ action }) => action === CLAIM_ACTION.PROPOSED,
   );
-  const lines = proposed ? readProposalJson(proposed.changes).lines : [];
+  return proposed && readProposalJson(proposed.changes);
+}
+
+/** In the order they were proposed. A service is in a proposal once. */
+function toLines(row: ClaimRow, lines: NewProposal['lines']): StoredLine[] {
   const placeOf = (serviceId: string) =>
     lines.findIndex((line) => line.serviceId === serviceId);
   return row.claim_services

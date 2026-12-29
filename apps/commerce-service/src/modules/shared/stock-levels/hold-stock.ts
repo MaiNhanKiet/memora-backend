@@ -1,4 +1,5 @@
 import { Prisma } from '../../../../generated/prisma/client';
+import { RINGS_TO_MAKE } from '../claims/exchange-in-work';
 import type { V3Client } from '../v3-client';
 import { availableStock } from './available-stock';
 import { releaseHeld, sumBy } from './move-stock';
@@ -34,8 +35,8 @@ export async function lockStock(tx: Transaction): Promise<void> {
 
 /**
  * Call it after everything that changes the stock or what paid rings need; the stock must be locked.
- * Every ring of a paid order that waits gets what it needs, the earliest deposit first: the blank and
- * all stones, or nothing of that ring. The oldest lot is used first. Then `material_shortages` says
+ * Every ring of a paid order or of an agreed exchange that waits gets what it needs, the one that waits
+ * longest first: the blank and all stones, or nothing of that ring. The oldest lot is used first. Then `material_shortages` says
  * what is still missing. Gives the orders with something newly missing, for `ShortageNotices`.
  *
  * `except`: a part of a ring does not get its pieces from this lot again.
@@ -63,15 +64,24 @@ export async function serveWaitingRings(
  * What is held for an order and not issued yet is free again. The stock must be locked, and
  * `serveWaitingRings` follows.
  */
-export async function releaseStock(
+export function releaseStock(
   tx: Transaction,
   orderId: string,
+  now: Date,
+): Promise<void> {
+  return releaseRings(tx, { order_id: orderId }, now);
+}
+
+/** The same for these rings only. */
+export async function releaseRings(
+  tx: Transaction,
+  rings: Prisma.ring_itemsWhereInput,
   now: Date,
 ): Promise<void> {
   const held = await tx.stock_allocations.findMany({
     where: {
       status: 'RESERVED',
-      ring_item_components: { ring_items: { order_id: orderId } },
+      ring_item_components: { ring_items: rings },
     },
   });
   await releaseHeld(tx, held, now);
@@ -79,7 +89,7 @@ export async function releaseStock(
 
 /**
  * All of these stones for the repair of one ring, or nothing: false. A stone that a paid ring waits for is
- * not free. A ring of a completed order is never one of the waiting ones, so nobody else holds them for it.
+ * not free. A ring that is repaired is never one of the waiting ones, so nobody else holds them for it.
  * The stock must be locked.
  */
 export async function holdStones(
@@ -113,17 +123,16 @@ export async function unclaimedStones(
   return left;
 }
 
-/** What the rings of paid orders still need, the earliest deposit first. */
+/** What the rings to make still need, the one that waits longest first (`RINGS_TO_MAKE`). */
 async function waitingRings(client: V3Client): Promise<PartNeed[][]> {
   const rings = await client.$queryRaw<{ id: string }[]>`
     SELECT r.id FROM ordering.ring_items r
-    JOIN ordering.orders o ON o.id = r.order_id AND o.status = 'PROCESSING'
-    JOIN ordering.payments p
-      ON p.order_id = o.id AND p.payment_type = 'DEPOSIT' AND p.status = 'SUCCEEDED'
+    JOIN ordering.orders o ON o.id = r.order_id
+    ${RINGS_TO_MAKE}
     WHERE EXISTS (
       SELECT 1 FROM ordering.ring_item_components c
       WHERE c.ring_item_id = r.id AND ${MISSING_STOCK})
-    ORDER BY p.paid_at, o.id, r.item_no`;
+    ORDER BY made.since, o.id, r.item_no`;
   const needs = await missingParts(
     client,
     rings.map(({ id }) => id),

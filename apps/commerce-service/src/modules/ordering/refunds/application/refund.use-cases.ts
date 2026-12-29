@@ -40,7 +40,10 @@ import {
   PAYMENT_LINKS,
   type PaymentLinks,
 } from '../../shared/application/payment-links.port';
-import type { StoredPayment } from '../../shared/domain/stored-order';
+import {
+  returnedOf,
+  type StoredPayment,
+} from '../../shared/domain/stored-order';
 import {
   isRefund,
   type PaymentRecord,
@@ -89,11 +92,16 @@ export class RefundUseCases {
     );
     return {
       refundableVnd: String(
-        refundLimit({
-          status,
-          totalVnd: BigInt(amountsOf(order).totalVnd),
-          payments,
-        }),
+        // A refund for a returned ring that failed is opened again with the same amount.
+        payments.find(
+          ({ isForReturn, status: state }) => isForReturn && state === 'FAILED',
+        )?.amountVnd ??
+          refundLimit({
+            status,
+            totalVnd: BigInt(amountsOf(order).totalVnd),
+            payments,
+            returnedVnd: returnedOf(payments, ['SUCCEEDED', 'PENDING']),
+          }),
       ),
       openRefundId: payments.find(
         ({ type, status: state }) => type === 'REFUND' && state === 'PENDING',

@@ -7,7 +7,12 @@ import { assignedNotice } from '../../../shared/ring-production/assigned-notice'
 import type { EndedWork } from '../../../shared/ring-production/end-production';
 import { vietnamDate } from '../../../shared/vietnam-day';
 import { amountOf, daysOf } from '../domain/claim-change';
-import { isEscalated, type StoredClaim } from '../domain/stored-claim';
+import {
+  isEscalated,
+  isOwnClaim,
+  type Person,
+  type StoredClaim,
+} from '../domain/stored-claim';
 
 /** A list of services longer than this is counted instead. A variable holds 500 characters. */
 const SOLUTION_LENGTH = 200;
@@ -49,8 +54,12 @@ export class ClaimNotices {
   }
 
   proposed(claim: StoredClaim, holidays: readonly string[]): void {
+    if (claim.resolution === 'REFUND') {
+      this.refundProposed(claim);
+      return;
+    }
     const { lines, received, updatedAt } = claim;
-    const days = daysOf(lines);
+    const days = daysOf(claim);
     this.toRequester(claim, 'CLAIM_DECISION_READY', 'proposed', {
       decision: 'PROPOSED',
       solution: solutionOf(claim),
@@ -62,6 +71,23 @@ export class ClaimNotices {
             ),
           }
         : { workingDays: String(days) }),
+    });
+  }
+
+  /** The buyer agreed, and nobody but a Manager sends the money. */
+  refundToSend({ id, code, ring, payment, amountVnd }: StoredClaim): void {
+    if (!payment) return;
+    void this.notices.send({
+      eventKey: `claim:${id}:refund:${payment.id}`,
+      notificationType: 'REFUND_NEEDS_REVIEW',
+      roleCode: 'MANAGER',
+      variables: {
+        orderCode: ring.orderCode,
+        claimNo: code,
+        amount: vnd(amountVnd),
+        cause: 'RING_RETURNED',
+        actionPath: `/admin/orders/${ring.orderId}`,
+      },
     });
   }
 
@@ -134,16 +160,44 @@ export class ClaimNotices {
     );
   }
 
+  /** The buyer decides. Somebody else who brought the ring only hears that (AFT-15). */
+  private refundProposed(claim: StoredClaim): void {
+    this.toPerson(
+      claim.ring.owner,
+      claim,
+      'CLAIM_DECISION_READY',
+      'refund-proposed',
+      {
+        decision: 'REFUND_PROPOSED',
+        refundAmount: vnd(claim.amountVnd),
+      },
+    );
+    if (isOwnClaim(claim)) return;
+    this.toRequester(claim, 'CLAIM_DECISION_READY', 'owner-decides', {
+      decision: 'OWNER_DECIDES',
+    });
+  }
+
   private toRequester(
     claim: StoredClaim,
     notificationType: NotificationType,
     what: string,
     variables: Record<string, string> = {},
   ): void {
+    this.toPerson(claim.requester, claim, notificationType, what, variables);
+  }
+
+  private toPerson(
+    { userId }: Pick<Person, 'userId'>,
+    claim: StoredClaim,
+    notificationType: NotificationType,
+    what: string,
+    variables: Record<string, string>,
+  ): void {
     void this.notices.send({
       eventKey: keyOf(claim, what),
       notificationType,
-      userId: claim.requester.userId,
+      userId,
       variables: {
         claimNo: claim.code,
         ...variables,
@@ -182,6 +236,9 @@ function keyOf(
 
 function solutionOf({ resolution, lines }: StoredClaim): string {
   if (resolution === 'RETURN_AS_IS') return 'trả lại nhẫn như hiện trạng';
+  if (resolution === 'EXCHANGE') {
+    return 'làm lại nhẫn mới đúng thiết kế đã chốt';
+  }
   const names = lines.map(({ serviceName }) => serviceName).join(', ');
   return names.length > SOLUTION_LENGTH ? `${lines.length} dịch vụ` : names;
 }

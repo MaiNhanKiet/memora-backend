@@ -12,12 +12,15 @@ export function orderAmounts({
   extraFeeVnd = 0n,
   depositVnd,
   paidVnd = 0n,
+  returnedVnd = 0n,
 }: {
   readonly ringsVnd: bigint;
   readonly deliveryFeeVnd: bigint;
   readonly extraFeeVnd?: bigint;
   readonly depositVnd: bigint;
   readonly paidVnd?: bigint;
+  /** Went back for rings that were given back after the handover: nobody has to pay it again. */
+  readonly returnedVnd?: bigint;
 }): OrderAmounts {
   const totalVnd = ringsVnd + deliveryFeeVnd + extraFeeVnd;
   return {
@@ -27,6 +30,6 @@ export function orderAmounts({
     totalVnd: String(totalVnd),
     depositVnd: String(depositVnd),
     paidVnd: String(paidVnd),
-    remainingVnd: String(totalVnd - paidVnd),
+    remainingVnd: String(totalVnd - returnedVnd - paidVnd),
   };
 }

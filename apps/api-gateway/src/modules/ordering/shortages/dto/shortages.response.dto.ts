@@ -89,7 +89,8 @@ export class MissingRingPartDto extends ShortageStateDto {
 
   @ApiProperty({
     format: 'date-time',
-    description: 'The earliest deposit gets the part first',
+    description:
+      'The earliest gets the part first. For a ring that is made again: when that was agreed.',
   })
   depositPaidAt!: string;
 

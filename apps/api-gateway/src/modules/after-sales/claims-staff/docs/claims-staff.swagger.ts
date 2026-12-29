@@ -62,12 +62,16 @@ function ApiStaffRoute(
 }
 
 /** A step only a Manager takes once the claim was handed over. */
-function ApiDecisionRoute(summary: string, description: string) {
+function ApiDecisionRoute(
+  summary: string,
+  description: string,
+  forbidden = '',
+) {
   return applyDecorators(
     ApiStaffRoute(
       summary,
       `${description} After an escalation it also needs \`claim.manage\`. Repeated: the same answer.`,
-      '`CLAIM_NEEDS_MANAGER`: the claim was handed to a Manager',
+      `\`CLAIM_NEEDS_MANAGER\`: the claim was handed to a Manager${forbidden}`,
     ),
     ApiSuccessResponse({ type: StaffClaimDto }),
     INVALID(),
@@ -194,10 +198,11 @@ export function ApiProposeResolutionDocs() {
   return applyDecorators(
     ApiDecisionRoute(
       'Propose what is done and what it costs',
-      'The server takes the prices from the price list and from Pricing. Again, also after a yes: it takes the place of the first one and the customer is asked again.',
+      'The server takes the prices from the price list and from Pricing. Again, also after a yes: it takes the place of the first one and the customer is asked again. EXCHANGE and REFUND always need `claim.manage`. Money back is agreed by the buyer, also when somebody else brought the ring: then write the answer down with `POST .../consent`. After a yes to EXCHANGE the old ring is written off and the work starts by itself, after a yes to REFUND the refund of the order is open.',
+      ', or only a Manager proposes this. `CLAIM_OWNER_DECIDES`: `customerAgreed` for a REFUND of a claim that the buyer did not send',
     ),
     ApiConflictResponse({
-      description: `\`CLAIM_SERVICE_NOT_POSSIBLE\`: \`details\` has one entry for each service, with \`SERVICE_NOT_ACTIVE\`, \`COVERAGE_OTHER_TYPE\`, \`WARRANTY_ENDED\`, \`SERVICE_NOT_DONE_BEFORE\` or \`SERVICE_WARRANTY_ENDED\`. \`MATERIAL_PRICE_MISSING\`: \`details\` has the metal or the stones without a price. \`CLAIM_RING_NOT_IN_STORE\`: take the ring first. ${STATE_CHANGED}`,
+      description: `\`RETURN_NOT_POSSIBLE\`: sent too late for money back, see \`refundOffer\`. \`ORDER_REFUND_TOO_MUCH\`: \`details\` has \`REFUND_LIMIT_VND\` with the most in \`message\`. \`ORDER_REFUND_SOURCE_INVALID\`. \`ORDER_REFUND_OPEN\`: the order has a refund that is not finished; only when the buyer agrees at once. \`CLAIM_RING_WRITTEN_OFF\`: the old ring is gone, only EXCHANGE and REFUND are left. \`CLAIM_SERVICE_NOT_POSSIBLE\`: \`details\` has one entry for each service, with \`SERVICE_NOT_ACTIVE\`, \`COVERAGE_OTHER_TYPE\`, \`WARRANTY_ENDED\`, \`SERVICE_NOT_DONE_BEFORE\` or \`SERVICE_WARRANTY_ENDED\`. \`MATERIAL_PRICE_MISSING\`: \`details\` has the metal or the stones without a price. \`CLAIM_RING_NOT_IN_STORE\`: take the ring first. ${STATE_CHANGED}`,
     }),
   );
 }
@@ -206,10 +211,10 @@ export function ApiRecordAnswerDocs() {
   return applyDecorators(
     ApiDecisionRoute(
       'Write down what the customer said in the store',
-      'Only in WAITING_CONFIRMATION.',
+      'Only in WAITING_CONFIRMATION. For a REFUND it is what the buyer said, also when somebody else sent the claim.',
     ),
     ApiConflictResponse({
-      description: `\`CLAIM_PRICE_CHANGED\`: \`details\` has \`CURRENT_AMOUNT_VND\` with the new amount in \`message\`; ask the customer again. ${STATE_CHANGED}`,
+      description: `\`CLAIM_PRICE_CHANGED\`: \`details\` has \`CURRENT_AMOUNT_VND\` with the new amount in \`message\`; ask the customer again. \`ORDER_REFUND_OPEN\`: the order has another refund that is not finished; finish it first. \`ORDER_REFUND_TOO_MUCH\`: another refund was paid meanwhile, propose again. ${STATE_CHANGED}`,
     }),
   );
 }
@@ -297,9 +302,9 @@ export function ApiStopRepairDocs() {
   return applyDecorators(
     ApiBearerAuth('bearer'),
     ApiOperation({
-      summary: 'The repair cannot be done',
+      summary: 'The repair, or the new ring, cannot be made',
       description:
-        'Requires `claim.manage`. While the Jeweler has not finished: the work order is CANCELLED, the parts that are held go back, and the claim waits for another proposal, which the customer has to agree to. Repeated: the same answer.',
+        'Requires `claim.manage`. While the Jeweler has not finished: the work order is CANCELLED, the parts that are held go back, and the claim waits for another proposal, which the customer has to agree to. After an EXCHANGE the old ring stays written off: `proposals` has only EXCHANGE and REFUND. Repeated: the same answer.',
     }),
     ApiUnauthorizedResponse(),
     ApiForbiddenResponse(),
