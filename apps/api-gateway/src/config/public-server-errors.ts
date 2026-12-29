@@ -5,6 +5,7 @@ import {
   BLANK_REASONS,
   CATALOG_REASONS,
   CONSULTATION_ERROR_CODES,
+  DELIVERY_REASONS,
   ENGRAVING_REASONS,
   IAM_ERROR,
   ORDER_REASONS,
@@ -17,8 +18,9 @@ import { MOBILE_LOGIN_UNAVAILABLE } from '../modules/iam/auth/mobile/google-mobi
 /**
  * 503/504 of the consultation chat and 503 of address lookups, mobile login, the AR scan, phone
  * verification, file storage, catalog file checks, the settings a price needs, the styles of a sound
- * wave, the blanks made by AI, PayOS, its payouts, the road distance and who is a Jeweler keep their
- * stable code so clients can retry or fall back. Every other 5xx is masked by `HttpExceptionFilter`.
+ * wave, the blanks made by AI, PayOS, its payouts, the road distance, the driving times and who is a
+ * Jeweler or a shipper keep their stable code so clients can retry or fall back. Every other 5xx is
+ * masked by `HttpExceptionFilter`.
  */
 export const PUBLIC_SERVER_ERROR_MESSAGES: readonly string[] = [
   ...CONSULTATION_ERROR_CODES,
@@ -36,4 +38,5 @@ export const PUBLIC_SERVER_ERROR_MESSAGES: readonly string[] = [
   ORDER_REASONS.ROUTING_UNAVAILABLE,
   REFUND_REASONS.PAYOUT_UNAVAILABLE,
   WORK_ORDER_REASONS.STAFF_UNAVAILABLE,
+  DELIVERY_REASONS.ROUTE_UNAVAILABLE,
 ];

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { RedisModule } from '../../../persistence/redis/redis.module';
+import { AddressesModule } from '../../shared/addresses/addresses.module';
 import { ExperienceGrpcModule } from '../../shared/experience-grpc/experience-grpc.module';
 import { WithdrawnWorkNotices } from '../../shared/ring-production/withdrawn-work-notices';
 import { ShortageNotices } from '../../shared/stock-levels/shortage-notices';
@@ -17,7 +18,7 @@ import { RedisDepositLinks } from './infrastructure/redis-deposit-links';
 
 /** What placing, paying and showing an order have in common. */
 @Module({
-  imports: [ExperienceGrpcModule, RedisModule],
+  imports: [AddressesModule, ExperienceGrpcModule, RedisModule],
   providers: [
     DeliveryFees,
     DepositLinks,

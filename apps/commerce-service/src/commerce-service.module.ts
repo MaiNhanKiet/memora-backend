@@ -11,6 +11,7 @@ import { ObservabilityModule } from '@app/observability';
 import { HealthModule } from './health/health.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { DesignModule } from './modules/design/design.module';
+import { FulfillmentModule } from './modules/fulfillment/fulfillment.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
 import { OrderingModule } from './modules/ordering/ordering.module';
 import { PersonalizationModule } from './modules/personalization/personalization.module';
@@ -41,6 +42,7 @@ import { PrismaModule } from './persistence/prisma/prisma.module';
     PersonalizationModule,
     OrderingModule,
     ProductionModule,
+    FulfillmentModule,
   ],
   providers: [
     {

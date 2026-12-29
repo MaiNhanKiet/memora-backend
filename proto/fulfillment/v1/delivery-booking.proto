@@ -1,0 +1,53 @@
+syntax = "proto3";
+
+package memora.fulfillment.v1;
+
+import "common/v1/actor.proto";
+import "fulfillment/v1/order-delivery.proto";
+
+// Picking a delivery day (docs/plans/active/fulfillment-v3.md, section 3.3). Moments are ISO 8601, days
+// YYYY-MM-DD, weekdays go from 1 (Monday) to 7 (Sunday).
+// Errors carry a stable code as the message: DELIVERY_REASONS in
+// libs/contracts/src/fulfillment/delivery-booking.grpc.ts.
+
+// Only the order of the caller: the order of somebody else is not found.
+service DeliveryBookingService {
+  // Every day that can be chosen now, for the address of the order.
+  rpc ListDeliverySlots (DeliverySlotListRequest) returns (DeliverySlotListResponse);
+  // Keeps the place while the customer pays, or books it at once when the order is paid in full. It takes
+  // the place of the earlier choice.
+  rpc ChooseDeliveryDay (DeliveryDayChooseRequest) returns (OrderDelivery);
+}
+
+message DeliverySlotListRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+}
+
+message DeliverySlotShift {
+  // MORNING, AFTERNOON, ALL_DAY.
+  string shift = 1;
+  bool is_free = 2;
+  // Only when it is not free: NO_SHIPPER, FULL.
+  optional string blocked_by = 3;
+}
+
+message DeliverySlotDay {
+  string date = 1;
+  int32 weekday = 2;
+  repeated DeliverySlotShift shifts = 3;
+}
+
+message DeliverySlotListResponse {
+  repeated DeliverySlotDay days = 1;
+  // The hold or the booking of the order.
+  optional OrderDelivery current = 2;
+}
+
+message DeliveryDayChooseRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string delivery_date = 3;
+  // MORNING, AFTERNOON, ALL_DAY.
+  string shift = 4;
+}

@@ -2,6 +2,7 @@ import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ClientGrpc } from '@nestjs/microservices';
 import {
+  ADDRESS_LOOKUP_UNAVAILABLE,
   ASSET_REASONS,
   ENGRAVING_REASONS,
   ORDER_PAYMENT_SERVICE_NAME,
@@ -80,6 +81,7 @@ export class OrdersGrpcClient extends DomainGrpcClient implements OnModuleInit {
       outageReasons: [
         ORDER_REASONS.PAYMENT_UNAVAILABLE,
         ORDER_REASONS.ROUTING_UNAVAILABLE,
+        ADDRESS_LOOKUP_UNAVAILABLE,
         SETTING_REASONS.UNAVAILABLE,
         ASSET_REASONS.STORAGE_UNAVAILABLE,
         ENGRAVING_REASONS.WORKER_UNAVAILABLE,

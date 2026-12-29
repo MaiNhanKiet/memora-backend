@@ -1,53 +1,44 @@
 import { Module } from '@nestjs/common';
-import { IamClientsModule } from '../iam/clients/iam-clients.module';
-import { IamGrpcPermissionResolver } from '../iam/authorization/iam-grpc-permission.resolver';
-import { PickupCustomerAccess } from './handover/services/pickup-customer-access.service';
 import { ClientsModule } from '@nestjs/microservices';
-import { FULFILLMENT_PACKAGE } from '@app/contracts';
-import { domainGrpcClientOptions } from '../../common/grpc/domain-grpc';
-import { DeliveryGrpcClient } from './clients/delivery-grpc.client';
-import { DeliveryAreaGrpcClient } from './clients/delivery-area-grpc.client';
-import { DeliveryAreasController } from './delivery-areas/controllers/delivery-areas.controller';
-import { DeliveryController } from './delivery/controllers/delivery.controller';
-import { DeliveryTripController } from './delivery/controllers/delivery-trip.controller';
-import { DeliveryCouriersController } from './delivery/controllers/delivery-couriers.controller';
-import { DeliverySchedulingController } from './delivery/controllers/delivery-scheduling.controller';
+import { IamGrpcPermissionResolver } from '../iam/authorization/iam-grpc-permission.resolver';
+import { IamClientsModule } from '../iam/clients/iam-clients.module';
+import { OrderBuyers } from '../ordering/shared/order-buyers';
 import {
-  PICKUP_HANDOVER_GRPC_CLIENT,
-  PickupHandoverGrpcClient,
-} from './clients/pickup-handover-grpc.client';
-import { PickupAppointmentsController } from './appointments/controllers/pickup-appointments.controller';
-import { PickupHandoverController } from './handover/controllers/pickup-handover.controller';
+  DeliveryAreaGrpcClient,
+  deliveryAreaGrpcClientOptions,
+} from './clients/delivery-area-grpc.client';
+import {
+  DeliveryBookingGrpcClient,
+  deliveryBookingGrpcClientOptions,
+} from './clients/delivery-booking-grpc.client';
+import {
+  ShipperSchedulesGrpcClient,
+  shipperSchedulesGrpcClientOptions,
+} from './clients/shipper-schedules-grpc.client';
+import { DeliveryAreasController } from './delivery-areas/controllers/delivery-areas.controller';
+import { DeliveryBookingController } from './delivery-booking/controllers/delivery-booking.controller';
+import { ShipperSchedulesController } from './shipper-schedules/controllers/shipper-schedules.controller';
 
 @Module({
   imports: [
     IamClientsModule,
     ClientsModule.registerAsync([
-      domainGrpcClientOptions({
-        name: PICKUP_HANDOVER_GRPC_CLIENT,
-        urlConfigKey: 'apiGateway.commerceGrpcUrl',
-        protoPackage: FULFILLMENT_PACKAGE,
-        protoFile: 'operations/v1/fulfillment.proto',
-        optional: true,
-      }),
+      deliveryAreaGrpcClientOptions(),
+      deliveryBookingGrpcClientOptions(),
+      shipperSchedulesGrpcClientOptions(),
     ]),
   ],
   controllers: [
-    PickupHandoverController,
-    PickupAppointmentsController,
-    DeliveryController,
-    DeliveryTripController,
-    DeliveryCouriersController,
-    DeliverySchedulingController,
     DeliveryAreasController,
+    DeliveryBookingController,
+    ShipperSchedulesController,
   ],
   providers: [
-    PickupHandoverGrpcClient,
-    DeliveryGrpcClient,
     DeliveryAreaGrpcClient,
+    DeliveryBookingGrpcClient,
+    ShipperSchedulesGrpcClient,
+    OrderBuyers,
     IamGrpcPermissionResolver,
-    PickupCustomerAccess,
   ],
-  exports: [PickupHandoverGrpcClient],
 })
 export class FulfillmentModule {}

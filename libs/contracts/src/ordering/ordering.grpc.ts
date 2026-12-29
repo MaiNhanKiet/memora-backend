@@ -177,6 +177,8 @@ export const DELIVERY_ISSUES = {
   TOO_FAR: 'DELIVERY_POINT_TOO_FAR',
   /** The chosen point is too far from any road. */
   OFF_ROAD: 'DELIVERY_POINT_OFF_ROAD',
+  /** Not in Ho Chi Minh City (FUL-01). */
+  OUTSIDE_CITY: 'DELIVERY_OUTSIDE_CITY',
 } as const;
 
 export interface OrderAddress {
