@@ -178,4 +178,16 @@ Gone from the Gateway in 7a: the appointment routes A319 to A322, A324 to A326, 
 
 ## 7. Checks
 
-Filled in per part.
+### 7a
+
+- [x] `tsc` for commerce-service, api-gateway, experience-service and the root: PASS
+- [x] `eslint` on the changed files, `proto:check`, boundaries (2116 files, 0 findings), guardrails: PASS
+- [x] Jest for commerce-service, libs, api-gateway and experience-service: PASS, except `legacy/fulfillment/.../pickup-holiday.spec.ts`, which failed before this step
+- [x] Booking, schedules, balance and handover against a real PostgreSQL 17, with two calls at once: PASS
+- [x] `nest build` of the four apps: PASS
+- [x] Live on the local stack with two instances of commerce-service and stand-ins for PayOS, VietMap and OSRM: address, schedules, booking, room of a day, late money, change of the way, cancelling, failed deliveries: PASS
+- [x] Live checks of ordering (5b, 5c) and production (6b) again: 253 of 253 PASS
+- [ ] Real PayOS, VietMap and OSRM: NOT RUN
+- [ ] The hourly reminders on a running service: NOT RUN, only in tests
+
+To set up before the first use: `OPERATIONS_VIETMAP_API_KEY` on the server, and a weekly schedule for every shipper. Without a schedule no day can be chosen.
