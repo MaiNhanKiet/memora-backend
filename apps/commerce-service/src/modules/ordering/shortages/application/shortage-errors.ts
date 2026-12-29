@@ -20,7 +20,7 @@ const MESSAGES: Readonly<Record<string, string>> = {
   [CHOICE_NOT_POSSIBLE]:
     'Không dùng được cách này cho phần đang thiếu. Mời bạn chọn cách khác.',
   [SUBSTITUTE_NOT_AVAILABLE]:
-    'Viên đá này vừa hết hoặc không dùng được cho nhẫn. Mời bạn chọn viên khác.',
+    'Viên đá này vừa hết hoặc không dùng được cho nhẫn. Mời bạn tải lại đơn để chọn viên cùng màu khác nếu còn, hoặc chọn cách xử lý khác.',
   [ORDER_REASONS.REFUND_OPEN]:
     'Đơn đang có một khoản hoàn tiền chưa xong. Mời bạn liên hệ cửa hàng để hủy đơn.',
 };

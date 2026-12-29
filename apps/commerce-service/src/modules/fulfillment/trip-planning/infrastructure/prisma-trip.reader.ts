@@ -9,7 +9,11 @@ import type {
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { dayOf, toDateColumn } from '../../../shared/deliveries/delivery-days';
-import type { DeliveryRecord } from '../../shared/domain/delivery-record';
+import {
+  isLost,
+  parcelIssueOf,
+  type DeliveryRecord,
+} from '../../shared/domain/delivery-record';
 import { readDeliveryRecords } from '../../shared/infrastructure/delivery-records';
 import {
   readAddress,
@@ -149,16 +153,16 @@ export class PrismaTripReader implements TripReader {
   }
 }
 
-/** An issue of an earlier trip was put right, or it would not be on this one. */
 function said(
   tripId: string,
   record: DeliveryRecord | undefined,
-): Pick<StoredStop, 'failureNote' | 'evidence' | 'parcelIssue'> {
-  const { failure, parcelIssue: issue } = record ?? {};
+): Partial<StoredStop> & Pick<StoredStop, 'isLost'> {
   return {
-    failureNote: failure?.note,
-    evidence: failure?.evidence,
-    parcelIssue: issue?.tripId === tripId ? issue.note : undefined,
+    failureNote: record?.failure?.note,
+    evidence: record?.failure?.evidence,
+    isLost: isLost(record),
+    ...parcelIssueOf(record, tripId),
+    arrivingToldAt: record?.arrivingToldAt,
   };
 }
 

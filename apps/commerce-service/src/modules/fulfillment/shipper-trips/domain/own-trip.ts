@@ -39,6 +39,10 @@ export interface OwnStop {
   readonly status: DeliveryState;
   readonly deliveredAt?: Date;
   readonly failureReason?: string;
+  /** When the Manager settled the parcel: back, or lost. */
   readonly returnedAt?: Date;
+  readonly isLost: boolean;
   readonly parcelIssue?: string;
+  readonly parcelIssueAt?: Date;
+  readonly arrivingToldAt?: Date;
 }

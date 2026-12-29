@@ -79,6 +79,8 @@ export interface ListedWorkOrder {
 
 export interface StoredWorkOrder extends ListedWorkOrder {
   readonly instructions?: string;
+  /** REWORK: what the Manager wrote when the ring came back. */
+  readonly reworkNote?: string;
   readonly ringStatus: RingItemStatus;
   readonly serialNo?: string;
   /** Only of a ring with a quote. */

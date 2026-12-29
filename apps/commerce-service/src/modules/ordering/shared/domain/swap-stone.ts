@@ -1,4 +1,21 @@
-import type { PriceEstimateLine } from '@app/contracts';
+import type { GemstoneOrigin, PriceEstimateLine } from '@app/contracts';
+
+/** A stone that can take the place of the missing one. */
+export interface Substitute {
+  readonly gemstoneId: string;
+  readonly sku: string;
+  readonly name: string;
+  readonly gemstoneType: string;
+  readonly origin: GemstoneOrigin;
+  readonly shape: string;
+  readonly lengthMm: number;
+  readonly widthMm: number;
+  readonly color: string;
+  readonly glbAssetId?: string;
+  /** 0 or less. */
+  readonly differenceVnd: bigint;
+  readonly ringPriceVnd: bigint;
+}
 
 /** The missing stones of one position of a ring. */
 export interface MissingStone {

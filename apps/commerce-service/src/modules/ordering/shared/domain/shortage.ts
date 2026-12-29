@@ -29,14 +29,20 @@ export function isAnswered({
   return isUnavailable || expectedAt !== undefined;
 }
 
-/** Cancelling is always possible: the shop cannot deliver what was paid for. */
+/**
+ * Cancelling is always possible: the shop cannot deliver what was paid for. `hasSubstitute`: another stone
+ * can take the place of the missing one now.
+ */
 export function choicesFor(
   shortage: ManagerAnswer & Pick<StoredShortage, 'kind'>,
+  hasSubstitute: boolean,
 ): ShortageChoice[] {
   if (!isAnswered(shortage)) return ['CANCEL'];
   return [
     ...(shortage.isUnavailable ? [] : (['WAIT'] as const)),
-    ...(shortage.kind === 'GEMSTONE' ? (['SUBSTITUTE'] as const) : []),
+    ...(shortage.kind === 'GEMSTONE' && hasSubstitute
+      ? (['SUBSTITUTE'] as const)
+      : []),
     'CANCEL',
   ];
 }

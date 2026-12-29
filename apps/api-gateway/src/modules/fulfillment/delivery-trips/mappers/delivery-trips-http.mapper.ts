@@ -70,7 +70,11 @@ function toStopDto(stop: TripStop): DeliveryTripStopDto {
     failureNote: stop.failureNote ?? null,
     evidenceUrl: stop.evidenceUrl ?? null,
     returnedAt: stop.returnedAt ?? null,
+    lostAt: stop.lostAt ?? null,
     parcelIssue: stop.parcelIssue ?? null,
+    parcelIssueAt: stop.parcelIssueAt ?? null,
+    arrivingToldAt: stop.arrivingToldAt ?? null,
+    isCodeLocked: stop.isCodeLocked ?? null,
   };
 }
 

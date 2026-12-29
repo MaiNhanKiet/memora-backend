@@ -53,7 +53,7 @@ export function ApiOrderWorkshopBlankDocs() {
   return applyDecorators(
     ApiWorkshopBlankRoute(
       'Order a blank from a workshop',
-      'Records what was agreed with the workshop; nothing is sent to it. `quoted` of `status=TO_ORDER` is what to start from.',
+      'Records what was agreed with the workshop; nothing is sent to it. Also for a ring that a Jeweler works on, once its blank is QC_FAILED or SCRAPPED. `quoted` of `status=TO_ORDER` is what to start from.',
     ),
     ApiSuccessResponse({ type: WorkshopBlankDto, status: 201 }),
     ApiNotFoundResponse({ description: '`WORKSHOP_BLANK_PART_NOT_FOUND`' }),
@@ -91,11 +91,14 @@ export function ApiCheckWorkshopBlankDocs() {
 export function ApiCancelWorkshopBlankDocs() {
   return applyDecorators(
     ApiWorkshopBlankRoute(
-      'Cancel a blank',
-      'ORDERED or QC_PASSED: not once a Jeweler has it. Another one can be ordered.',
+      'Cancel a blank, or write off a broken one',
+      'ORDERED or QC_PASSED: it is CANCELLED. ISSUED: it broke at the Jeweler and is SCRAPPED, only while the ring is worked on. Another one can be ordered; the Jeweler receives it with `POST /production/work-orders/:workOrderId/start` once it has passed its check.',
     ),
     ApiSuccessResponse({ type: WorkshopBlankDto }),
     notFound(),
-    stateChanged(),
+    ApiConflictResponse({
+      description:
+        '`WORKSHOP_BLANK_STATE_CHANGED`: read it again. `WORKSHOP_BLANK_RING_NOT_IN_WORK`: the Jeweler has the blank and the ring is not in progress.',
+    }),
   );
 }

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ExperienceGrpcModule } from '../../shared/experience-grpc/experience-grpc.module';
 import { IamGrpcModule } from '../../shared/iam-grpc/iam-grpc.module';
 import { RoadsModule } from '../../shared/roads/roads.module';
+import { HandoverCodesModule } from '../handover-codes/handover-codes.module';
 import { ArrivalNotices } from '../shared/application/arrival-notices';
 import { DAY_PLAN_REPOSITORY } from './application/day-plan.repository';
 import { DayPlansUseCases } from './application/day-plans.use-cases';
@@ -22,7 +23,12 @@ import { TripPlanningGrpcController } from './presentation/trip-planning.grpc.co
 
 /** The trips of the shippers as the Manager sees them, from the plan of a day until they are closed. */
 @Module({
-  imports: [ExperienceGrpcModule, IamGrpcModule, RoadsModule],
+  imports: [
+    ExperienceGrpcModule,
+    IamGrpcModule,
+    RoadsModule,
+    HandoverCodesModule,
+  ],
   controllers: [TripPlanningGrpcController],
   providers: [
     TripsUseCases,

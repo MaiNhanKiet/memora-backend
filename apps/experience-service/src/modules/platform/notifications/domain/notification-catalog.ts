@@ -479,14 +479,25 @@ export const NOTIFICATION_CATALOG: Readonly<
       `Đơn ${v.orderCode} chưa được thanh toán đặt cọc trong thời hạn nên đã hết hiệu lực.`,
     ],
   },
+  // `cause`: the rings are made a second time.
   ORDER_IN_PRODUCTION: {
     required: ['orderCode', 'actionPath'],
+    choices: { cause: ['PARCEL_LOST'] },
     email: false,
-    title: (v) => `Đơn ${v.orderCode} đã bắt đầu chế tác`,
-    body: (v) => [
-      `Nhẫn của đơn ${v.orderCode} đã được chuyển sang chế tác.`,
-      'Bạn có thể theo dõi tiến độ trong đơn hàng.',
-    ],
+    title: (v) =>
+      v.cause === 'PARCEL_LOST'
+        ? `Nhẫn của đơn ${v.orderCode} được làm lại`
+        : `Đơn ${v.orderCode} đã bắt đầu chế tác`,
+    body: (v) =>
+      v.cause === 'PARCEL_LOST'
+        ? [
+            `Kiện hàng của đơn ${v.orderCode} bị thất lạc khi giao. Cửa hàng đang làm lại nhẫn cho bạn và bạn không phải trả thêm.`,
+            'Chúng tôi sẽ báo bạn khi nhẫn xong.',
+          ]
+        : [
+            `Nhẫn của đơn ${v.orderCode} đã được chuyển sang chế tác.`,
+            'Bạn có thể theo dõi tiến độ trong đơn hàng.',
+          ],
   },
   PRODUCTION_DELAYED: {
     required: ['orderCode', 'expectedDate', 'actionPath'],

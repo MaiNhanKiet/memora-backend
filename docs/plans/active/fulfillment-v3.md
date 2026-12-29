@@ -1,6 +1,6 @@
 # Fulfillment V3: delivery days, the balance, trips, handover and requests on `memora_v3`
 
-- Branches, each from local `dev`: `refactor/fulfillment-v3-booking` and `refactor/ordering-v3-balance` (7a), `refactor/fulfillment-v3-trips` (7b), `refactor/fulfillment-v3-delivery` (7c), `feat/fulfillment-v3-requests` (7d)
+- Branches, each from local `dev`: `refactor/fulfillment-v3-booking` and `refactor/ordering-v3-balance` (7a), `refactor/fulfillment-v3-trips` (7b), `refactor/fulfillment-v3-delivery` (7c), `feat/fulfillment-v3-requests` (7d), `feat/fulfillment-v3-lost-parcel` (7e)
 - Domains: `fulfillment` (new V3 domain), `ordering`; small parts in `production` (Commerce service, contracts, Gateway) and the notice texts of Experience
 - Sources: `MEMORA_V3_FULFILLMENT_FINAL.md`, `MEMORA_V3_ORDERING_FINAL.md` sections 4 to 5.2, MF03, `docs/V3_API_AUDIT.md` section 4.14
 - Status: APPROVED 2026-12-29 with points A to D. The tables `deliveries`, `delivery_trips`, `shipper_schedules` and `delivery_requests` are in the V3 schema already; one column is new, approved the same day: `delivery_requests.delivery_address` (section 6).
@@ -149,16 +149,21 @@ Gone from the Gateway in 7a: the appointment routes A319 to A322, A324 to A326, 
 | J7 | `POST /fulfillment/deliveries/:deliveryId/failed` | `delivery.execute` | `{ result, reason, note?, evidenceAssetId? }` |
 | H1 | `GET /orders/:orderId/handover` | Buyer | The code, only while it is out for delivery |
 | R1 | `POST /admin/fulfillment/deliveries/:deliveryId/new-code` | `delivery.manage` | After 5 wrong tries; the Manager does not see it |
-| R2 | `POST /admin/fulfillment/deliveries/:deliveryId/return` | `delivery.manage` | `{ condition, faultParty?, note? }` |
+| R2 | `POST /admin/fulfillment/deliveries/:deliveryId/return` | `delivery.manage` | `{ condition: INTACT, DAMAGED or LOST, faultParty?, note? }`; `note` is needed for LOST |
 | R3 | `POST /admin/fulfillment/delivery-trips/:tripId/close` | `delivery.manage` | FUL-11 |
-| R4 | `POST /admin/orders/:orderId/delivery-failure/resolve` | `order.manage` | `{ action: REDELIVER or REWORK, faultParty, note, ringItemIds? }`: the rings to make again, needed when the order has several |
+| R4 | `POST /admin/orders/:orderId/delivery-failure/resolve` | `order.manage` | `{ action: REDELIVER or REWORK, faultParty, note, ringItemIds? }`: the rings to make again, needed when the order has several. A lost parcel: REWORK only, always all rings |
 
 - J3: today, the shipper's own PUBLISHED trip, no other trip IN_PROGRESS, all parcels named. Trip IN_PROGRESS, deliveries OUT_FOR_DELIVERY, one 6-digit code per delivery in Redis (FUL-07). `DELIVERY_DEPARTED`. Again: the same answer, no new code. A code Redis has lost is made again when the customer looks.
 - J6: the right code only. DELIVERED and the order COMPLETED in one transaction (FUL-08), `completeOrder`. Wrong: counted in Redis, 5 times then locked. No connection: nothing counted, nothing changed. Again after success: the same answer.
 - J7: the reason decides the fault: CUSTOMER, MEMORA, or nobody yet, which the Manager says in R2. The code is gone. FAILED keeps the order READY_FOR_FULFILLMENT; REJECTED makes it DELIVERY_FAILED (FUL-10). `DELIVERY_FAILED` to the customer, `DELIVERY_EXCEPTION` to the Manager.
 - R2: a FAILED row without a fault needs one. INTACT: the customer can pick a day again, `DELIVERY_REBOOK`, or is asked to the store after the last allowed failure. DAMAGED: the order becomes DELIVERY_FAILED and the Manager decides.
+- R2 `LOST` (7e): a FAILED or REJECTED parcel that is not settled yet. The fault is always MEMORA, `CUSTOMER` is 400. The order becomes DELIVERY_FAILED; of an order that is over only the parcel is settled. `returned_at` is filled, so R3 and the next trip are free; that it is lost is in the audit log (`DELIVERY_RETURNED`, `condition: LOST`), there is no column for it. Everything that shows a delivery then has `lostAt`, and `returnedAt` stays empty. The timeline says `PARCEL_LOST`. The same words again: the same answer; other words: 409 `DELIVERY_ALREADY_BACK`. A parcel that the recipient refused can get lost on the way back too; the fault is MEMORA from then on.
 - R3: every stop DELIVERED or back at the store. Not closed at 12:00 or 18:00: `DELIVERY_TRIP_LATE` once.
 - R4: DELIVERY_FAILED and the parcel is back. REDELIVER: READY_FOR_FULFILLMENT; after the last allowed failure only the store. REWORK: a work order of type REWORK can be given out, order PROCESSING. Cancelling is C1.
+- R4 of a lost parcel (7e): REDELIVER, or a fault of the customer, is 409 `ORDER_PARCEL_LOST`. REWORK makes all rings again, whatever `ringItemIds` says: every ISSUED part and workshop blank becomes SCRAPPED, new ones are held in the same transaction, or a shortage opens as after a deposit. `serial_no` is empty until the new ring passes its check; engravings and what was paid stay. The customer is told in the app (`ORDER_IN_PRODUCTION`, `cause: PARCEL_LOST`), without an email. The order has no open booking or request and takes none until every new ring has passed.
+- C1 of a lost parcel (7e): every part has to be SCRAP. RETURN is 412 `CANCEL_NEEDS_PARTS_DECISION` with `PART_LOST`.
+- J2 and T2 per stop (7e): `parcelIssueAt`, `arrivingToldAt`. T2 also `isCodeLocked` while the parcel is out: the Manager makes a new code (R1). It is absent when Redis cannot be asked; the code itself is never shown.
+- A parcel that is found after its rings were made again has no place in the system: the old rings are written off.
 
 ## 6. Part 7d: requests
 
@@ -216,7 +221,7 @@ Gone from the Gateway in 7a: the appointment routes A319 to A322, A324 to A326, 
 - [x] Live on the local stack with two instances: start, wrong and locked codes, ten guesses at once, a new code, delivered, not delivered, back in the store, made again, delivered again, closing, a late trip; no code in a log, a notice or the audit log: 105 of 105 PASS
 - [x] Live checks of 7a, 7b, ordering (5b, 5c) and production (6b) again: 423 of 423 PASS
 - [ ] Real OSRM and VietMap: NOT RUN
-- [ ] A lost parcel: the order can be cancelled with a full refund (C1), but its trip cannot be closed and the shipper cannot start another one. Needs a decision
+- [x] A lost parcel: R2 with `LOST`, built in 7e. The trip can be closed, and the rings are made again (R4) or the order is cancelled (C1)
 
 ### 7d
 
@@ -232,6 +237,22 @@ Gone from the Gateway in 7a: the appointment routes A319 to A322, A324 to A326, 
 - [x] Live on the local stack with two instances and stand-ins for PayOS, OSRM and VietMap: 85 of 85 PASS. Before 10:00, the decision, one request too many, delivered the same day, nobody decides until 11:00, a proposal declined, accepted, paid and not paid, an address beyond the fees, a QR that is open, paid in the same moment or while PayOS is down
 - [x] The live checks of 5b, 5c, 6b, 7a, 7b and 7c again: 528 of 528 PASS
 - [x] No address, phone number or code in the logs: PASS
+- [ ] Real OSRM, VietMap and PayOS: NOT RUN
+
+### 7e
+
+- [x] `tsc` for commerce-service, api-gateway, experience-service and the root: PASS
+- [x] `eslint` on the changed files, `proto:check`, boundaries (2288 files, 0 findings), guardrails (16 of 16): PASS
+- [x] Jest for commerce-service, libs, api-gateway and experience-service: PASS, except the known `pickup-holiday.spec.ts`
+- [x] The delivery, shortage, cancel and production specs that touch it, against a real PostgreSQL 17 and Redis, each with an empty database: 904 of 904 PASS
+- [x] Two instances at the same moment, 5 cases of ten rounds each: R2 `LOST` twice while the trip is closed, R4 twice, R4 and C1, two orders for the last stone, a broken blank written off and ordered twice: 50 of 50 PASS
+- [x] From the lost parcel to COMPLETED with new parts, for no money, also with sold-out parts and with a blank of the workshop: PASS
+- [x] No booking and no request while the new rings are not ready: PASS
+- [x] commerce-service and the Gateway started once with stand-in settings: every method answers, the routes ask for a login: PASS
+- [x] `nest build` of commerce-service, api-gateway and experience-service: PASS
+- [x] Live on the local stack with two instances and stand-ins for PayOS, OSRM and VietMap: 89 of 89 PASS. A blank that breaks, five parcels lost (one of them refused by the recipient), the trip closed and the next one started, rings made again up to COMPLETED with a new serial number, a sold-out stone and a white one instead, C1 with everything back, R4 and C1 at once, a ring with a workshop blank; the books of the stock agree after each part
+- [x] The live checks of 5b, 5c, 6b, 7a, 7b, 7c and 7d again: 613 of 613 PASS
+- [ ] T2 while Redis is stopped, on the local stack: NOT RUN (covered by a spec)
 - [ ] Real OSRM, VietMap and PayOS: NOT RUN
 
 To set up before the first use: `OPERATIONS_VIETMAP_API_KEY` on the server, and a weekly schedule for every shipper. Without a schedule no day can be chosen.

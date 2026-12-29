@@ -187,6 +187,7 @@ export function toOrderDeliveryDto(delivery: OrderDelivery): OrderDeliveryDto {
     deliveredAt: delivery.deliveredAt ?? null,
     failureReason: delivery.failureReason ?? null,
     returnedAt: delivery.returnedAt ?? null,
+    lostAt: delivery.lostAt ?? null,
     changeableUntil: delivery.changeableUntil ?? null,
     nextStep: delivery.nextStep ?? null,
   };

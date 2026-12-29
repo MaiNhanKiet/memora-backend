@@ -56,6 +56,12 @@ type BlankRow = Prisma.custom_blank_ordersGetPayload<{
   include: typeof WITH_RING;
 }>;
 
+interface Change {
+  readonly action: string;
+  readonly data: Prisma.custom_blank_ordersUncheckedUpdateManyInput;
+  readonly changes: Record<string, [Prisma.JsonValue, Prisma.JsonValue]>;
+}
+
 @Injectable()
 export class PrismaWorkshopBlankRepository implements WorkshopBlankRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -141,7 +147,7 @@ export class PrismaWorkshopBlankRepository implements WorkshopBlankRepository {
     terms: { supplierName, unitCostVnd, cadReference, expectedAt },
     ...input
   }: Input<'change'>): Promise<StoredWorkshopBlank> {
-    return this.update(input, ['ORDERED'], (row) => {
+    return this.update(input, ['ORDERED'], (_tx, row) => {
       const data = {
         supplier_name: supplierName ?? row.supplier_name,
         unit_cost_vnd: unitCostVnd ?? row.unit_cost_vnd,
@@ -170,7 +176,7 @@ export class PrismaWorkshopBlankRepository implements WorkshopBlankRepository {
     reason,
     ...input
   }: Input<'check'>): Promise<StoredWorkshopBlank> {
-    return this.update(input, ['ORDERED'], (row) => {
+    return this.update(input, ['ORDERED'], (_tx, row) => {
       const status = result === 'PASSED' ? 'QC_PASSED' : 'QC_FAILED';
       return {
         action: 'WORKSHOP_BLANK_CHECKED',
@@ -189,14 +195,17 @@ export class PrismaWorkshopBlankRepository implements WorkshopBlankRepository {
   }
 
   cancel({ reason, ...input }: Input<'cancel'>): Promise<StoredWorkshopBlank> {
-    return this.update(input, ['ORDERED', 'QC_PASSED'], (row) => ({
-      action: 'WORKSHOP_BLANK_CANCELLED',
-      data: { status: 'CANCELLED', reason },
-      changes: {
-        status: [row.status, 'CANCELLED'],
-        reason: [null, reason],
-      },
-    }));
+    const possibleIn = ['ORDERED', 'QC_PASSED', 'ISSUED'];
+    return this.update(input, possibleIn, async (tx, row) => {
+      const isIssued = row.status === 'ISSUED';
+      if (isIssued) await requireRingInWork(tx, row);
+      const status = isIssued ? 'SCRAPPED' : 'CANCELLED';
+      return {
+        action: `WORKSHOP_BLANK_${status}`,
+        data: { status, reason },
+        changes: { status: [row.status, status], reason: [null, reason] },
+      };
+    });
   }
 
   /** Writes nothing when `change` leaves everything as it is. */
@@ -207,11 +216,7 @@ export class PrismaWorkshopBlankRepository implements WorkshopBlankRepository {
       now,
     }: { blankId: string; actorUserId: string; now: Date },
     possibleIn: readonly string[],
-    change: (row: BlankRow) => {
-      action: string;
-      data: Prisma.custom_blank_ordersUncheckedUpdateManyInput;
-      changes: Record<string, [Prisma.JsonValue, Prisma.JsonValue]>;
-    },
+    change: (tx: Transaction, row: BlankRow) => Change | Promise<Change>,
   ): Promise<StoredWorkshopBlank> {
     const found = await this.prisma.custom_blank_orders.findUnique({
       where: { id: blankId },
@@ -232,7 +237,7 @@ export class PrismaWorkshopBlankRepository implements WorkshopBlankRepository {
       if (!possibleIn.includes(row.status)) {
         throw new Refusal(WORKSHOP_BLANK_REASONS.STATE_CHANGED);
       }
-      const { action, data, changes } = change(row);
+      const { action, data, changes } = await change(tx, row);
       const changed = Object.fromEntries(
         Object.entries(changes).filter(
           ([, [before, after]]) => before !== after,
@@ -288,6 +293,17 @@ export class PrismaWorkshopBlankRepository implements WorkshopBlankRepository {
     });
     return { items, total };
   }
+}
+
+/** As for the other parts a Jeweler has: a ring that is checked or finished keeps what it is made of. */
+async function requireRingInWork(tx: Transaction, row: BlankRow) {
+  const work = await tx.work_orders.findFirst({
+    where: {
+      ring_item_id: row.ring_item_components.ring_item_id,
+      status: 'IN_PROGRESS',
+    },
+  });
+  if (!work) throw new Refusal(WORKSHOP_BLANK_REASONS.RING_NOT_IN_WORK);
 }
 
 async function readBlank(

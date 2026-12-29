@@ -1,0 +1,36 @@
+import type { V3Client } from '../v3-client';
+
+/** What a Manager decided about an order whose delivery failed; Ordering writes it. */
+export const DELIVERY_FAILURE_DECIDED = 'ORDER_DELIVERY_FAILURE_RESOLVED';
+
+export interface ReworkNote {
+  readonly ringItemIds: readonly string[];
+  readonly note: string;
+  readonly decidedAt: Date;
+}
+
+/** Why rings of these orders are worked on again, the last decision first. */
+export async function readReworkNotes(
+  db: V3Client,
+  orderIds: readonly string[],
+): Promise<ReworkNote[]> {
+  if (!orderIds.length) return [];
+  const rows = await db.audit_events.findMany({
+    where: {
+      entity_type: 'orders',
+      entity_id: { in: [...orderIds] },
+      action: DELIVERY_FAILURE_DECIDED,
+      changes: { path: ['resolved_as'], equals: 'REWORK' },
+    },
+    select: { changes: true, created_at: true },
+    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+  });
+  return rows.map(({ changes, created_at }) => {
+    const said = changes as { ring_item_ids: string[]; note: string };
+    return {
+      ringItemIds: said.ring_item_ids,
+      note: said.note,
+      decidedAt: created_at,
+    };
+  });
+}

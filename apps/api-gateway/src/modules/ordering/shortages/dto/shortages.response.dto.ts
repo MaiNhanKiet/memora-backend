@@ -66,7 +66,8 @@ export class OrderShortageDto extends ShortageStateDto {
   @ApiProperty({
     enum: SHORTAGE_CHOICES,
     isArray: true,
-    description: 'What the customer can choose now',
+    description:
+      'What the customer can choose now. SUBSTITUTE only while there is another stone.',
   })
   choices!: ShortageChoice[];
 }

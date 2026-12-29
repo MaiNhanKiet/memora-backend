@@ -1,5 +1,6 @@
 import type { ShipperStop, ShipperTrip } from '@app/contracts';
 import { arrivalWindow } from '../../../shared/deliveries/arrival-window';
+import { settledTimes } from '../../../shared/deliveries/lost-parcels';
 import { backBy, leavesAt } from '../../shared/domain/trip-times';
 import type { OwnStop, OwnTrip } from '../domain/own-trip';
 
@@ -42,7 +43,9 @@ export function toShipperStop(stop: OwnStop, isClosed: boolean): ShipperStop {
     status: stop.status,
     deliveredAt: stop.deliveredAt?.toISOString(),
     failureReason: stop.failureReason,
-    returnedAt: stop.returnedAt?.toISOString(),
+    ...settledTimes(stop.returnedAt, stop.isLost),
     parcelIssue: stop.parcelIssue,
+    parcelIssueAt: stop.parcelIssueAt?.toISOString(),
+    arrivingToldAt: stop.arrivingToldAt?.toISOString(),
   };
 }

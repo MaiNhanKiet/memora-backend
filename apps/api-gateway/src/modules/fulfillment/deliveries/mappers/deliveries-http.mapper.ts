@@ -21,6 +21,7 @@ export function toStaffDeliveryDto(delivery: StaffDelivery): StaffDeliveryDto {
     failureReason: delivery.failureReason ?? null,
     faultParty: delivery.faultParty ?? null,
     returnedAt: delivery.returnedAt ?? null,
+    lostAt: delivery.lostAt ?? null,
     failureNote: delivery.failureNote ?? null,
     evidenceUrl: delivery.evidenceUrl ?? null,
     returnCondition: delivery.returnCondition ?? null,

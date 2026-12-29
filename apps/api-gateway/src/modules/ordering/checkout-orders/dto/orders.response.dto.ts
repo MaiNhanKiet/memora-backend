@@ -418,6 +418,15 @@ export class OrderDeliveryDto {
   returnedAt!: string | null;
 
   @ApiProperty({
+    format: 'date-time',
+    nullable: true,
+    type: String,
+    description:
+      'FAILED, REJECTED: when the store wrote down that the parcel is lost, instead of `returnedAt`',
+  })
+  lostAt!: string | null;
+
+  @ApiProperty({
     type: String,
     format: 'date-time',
     nullable: true,
@@ -430,7 +439,7 @@ export class OrderDeliveryDto {
     enum: DELIVERY_NEXT_STEPS,
     nullable: true,
     description:
-      'After the last delivery failed. WAIT_FOR_RETURN: the rings are on their way back. STORE_DECIDES: the store checks them. REWORK: a Jeweler works on them. CHOOSE_DATE, COLLECT_AT_STORE: the customer.',
+      'After the last delivery failed. WAIT_FOR_RETURN: the rings are on their way back. STORE_DECIDES: the store checks them, or with `lostAt` decides whether they are made again. REWORK: a Jeweler works on them, or with `lostAt` makes them again. CHOOSE_DATE, COLLECT_AT_STORE: the customer.',
   })
   nextStep!: DeliveryNextStep | null;
 }

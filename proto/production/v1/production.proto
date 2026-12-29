@@ -68,6 +68,9 @@ message RingToMake {
   bool ready = 8;
   // Empty exactly when it is ready.
   repeated RingBlock blocks = 9;
+  // It was finished once and came back, and what the Manager wrote then.
+  bool is_rework = 10;
+  optional string rework_note = 11;
 }
 
 message RingToMakeListResponse {
@@ -272,6 +275,8 @@ message WorkOrderDetail {
   repeated QcCheck checks = 8;
   // Staff only. Absent: the system.
   optional ProductionPerson assigned_by = 9;
+  // REWORK: what the Manager wrote when the ring came back.
+  optional string rework_note = 10;
 }
 
 message QcCheckRequest {

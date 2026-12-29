@@ -80,7 +80,7 @@ Confirmation (E1 to E5):
 | B2 | `POST /admin/inventory/custom-blank-orders` | `inventory.manage` | `{ ringItemComponentId, supplierName, unitCostVnd, cadReference?, expectedAt? }` |
 | B3 | `PATCH /admin/inventory/custom-blank-orders/:id` | `inventory.manage` | ORDERED only: supplier, cost, CAD, date |
 | B4 | `POST /admin/inventory/custom-blank-orders/:id/qc` | `inventory.manage` | `{ result: PASSED or FAILED, reason? }`; FAILED allows a new order |
-| B5 | `POST /admin/inventory/custom-blank-orders/:id/cancel` | `inventory.manage` | `{ reason }`, ORDERED or QC_PASSED |
+| B5 | `POST /admin/inventory/custom-blank-orders/:id/cancel` | `inventory.manage` | `{ reason }`, ORDERED or QC_PASSED. ISSUED while its work order is IN_PROGRESS: it broke and is SCRAPPED (7e) |
 | B6 | `POST /admin/inventory/allocations/:allocationId/scrap` | `inventory.manage` | `{ quantity, reason }`, ISSUED only; what is missing is held again, or opens a shortage (5b) |
 | B7 | `POST /admin/inventory/allocations/:allocationId/release` | `inventory.manage` | RESERVED: back to free stock and held again from another lot; ISSUED: returned with a movement |
 
@@ -88,11 +88,11 @@ Confirmation (E1 to E5):
 
 | # | API | Who | Notes |
 |---|---|---|---|
-| W1 | `GET /admin/production/rings` | `production.assign` | Rings of PROCESSING orders without an open work order: ready, or what blocks them (parts, workshop blank, engraving) |
+| W1 | `GET /admin/production/rings` | `production.assign` | Rings of PROCESSING orders without an open work order: ready, or what blocks them (parts, workshop blank, engraving). `isRework` and `reworkNote`: made again after a delivery that failed, and what the Manager wrote (7e) |
 | W2 | `GET /admin/production/jewelers` | `production.assign` | Active Jewelers with their open work |
 | W3 | `POST /admin/production/work-orders` | `production.assign` | `{ ringItemId, jewelerUserId, dueDate?, instructions? }` |
 | W4 | `GET /admin/production/work-orders` | `production.assign` or `production.qc` | `status`, `jewelerUserId`, `overdue`, `search`, `page`, `limit` |
-| W5 | `GET /admin/production/work-orders/:id` | same | Ring, parts, artwork, checks |
+| W5 | `GET /admin/production/work-orders/:id` | same | Ring, parts, artwork, checks, `reworkNote` of a REWORK |
 | W6 | `PATCH /admin/production/work-orders/:id` | `production.assign` | Jeweler (before the check), date, instructions. `delayReason` when the date moves later: `PRODUCTION_DELAYED` to the customer |
 | W7 | `POST /admin/production/work-orders/:id/issue/resolve` | `production.assign` | Clears `issue_note`, `note?` for the Jeweler |
 | W8 | `POST /admin/production/work-orders/:id/qc-checks` | `production.qc` | `{ result, checklist, note? }` |
@@ -123,7 +123,7 @@ Workshop blanks and parts (B1 to B7):
   - without: the ring gets nothing of this lot. No other lot has enough: 409 `ALLOCATION_NO_OTHER_LOT` and nothing changes. A BLOCKED lot is always given up, the ring then waits with a shortage.
 - B6 and B7 on ISSUED: only while the work order is IN_PROGRESS (409 `ALLOCATION_RING_NOT_IN_WORK`), or when the order is over and only its parts are left to settle.
 - B6 also takes a part of the quantity. It is not repeatable: sent twice, it scraps twice. The answer shows what the ring has then.
-- Not possible yet: another blank when the one of the workshop breaks in the hands of the Jeweler. The plan has no route for it; the order can only be cancelled.
+- A blank that breaks in the hands of the Jeweler (7e): B5 writes it off, B2 orders another one for the same ring, B4 checks it and the Jeweler presses J3 again. The work order stays open, the price of the customer does not change. B5 when nobody works on the ring: 409 `WORKSHOP_BLANK_RING_NOT_IN_WORK`.
 
 Work orders and checks (W1 to W9, J1 to J5):
 

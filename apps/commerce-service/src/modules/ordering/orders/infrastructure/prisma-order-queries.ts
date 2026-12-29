@@ -8,6 +8,7 @@ import type {
 } from '@app/contracts';
 import { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import { readLostParcels } from '../../../shared/deliveries/lost-parcels';
 import { RING_IS_READY } from '../../../shared/ring-readiness/ring-readiness';
 import { MISSING_STOCK } from '../../../shared/stock-levels/hold-stock';
 import { deliveryProgress } from '../../shared/domain/delivery-progress';
@@ -195,6 +196,10 @@ export class PrismaOrderQueries implements OrderQueries {
         delivery_trips: { select: { started_at: true } },
       },
     });
+    const lost = await readLostParcels(
+      this.prisma,
+      rows.filter((row) => row.returned_at).map(({ id }) => id),
+    );
     const written = await this.prisma.audit_events.findMany({
       where: {
         entity_type: 'deliveries',
@@ -220,7 +225,10 @@ export class PrismaOrderQueries implements OrderQueries {
       ...rows.flatMap((row) => [
         ...step('OUT_FOR_DELIVERY', row.delivery_trips?.started_at),
         ...step('DELIVERED', row.delivered_at),
-        ...step('BACK_AT_STORE', row.returned_at),
+        ...step(
+          lost.has(row.id) ? 'PARCEL_LOST' : 'BACK_AT_STORE',
+          row.returned_at,
+        ),
       ]),
     ];
   }

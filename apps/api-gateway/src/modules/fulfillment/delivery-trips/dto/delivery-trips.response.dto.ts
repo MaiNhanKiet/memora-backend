@@ -224,11 +224,39 @@ export class DeliveryTripStopDto {
   returnedAt!: string | null;
 
   @ApiProperty({
+    format: 'date-time',
+    nullable: true,
+    type: String,
+    description:
+      'The parcel is lost: when it was written down, instead of `returnedAt`',
+  })
+  lostAt!: string | null;
+
+  @ApiProperty({
     nullable: true,
     type: String,
     description: 'What the shipper last said about the parcel before the start',
   })
   parcelIssue!: string | null;
+
+  @ApiProperty({ format: 'date-time', nullable: true, type: String })
+  parcelIssueAt!: string | null;
+
+  @ApiProperty({
+    format: 'date-time',
+    nullable: true,
+    type: String,
+    description: 'When the customer was told that the shipper is nearly there',
+  })
+  arrivingToldAt!: string | null;
+
+  @ApiProperty({
+    type: Boolean,
+    nullable: true,
+    description:
+      'OUT_FOR_DELIVERY: too many wrong codes, the customer needs a new one. `null` in another state and while the codes cannot be read.',
+  })
+  isCodeLocked!: boolean | null;
 }
 
 export class TripCandidateDto {

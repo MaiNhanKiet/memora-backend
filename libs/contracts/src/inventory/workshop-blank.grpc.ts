@@ -50,6 +50,8 @@ export const WORKSHOP_BLANK_REASONS = {
   ALREADY_ORDERED: 'WORKSHOP_BLANK_ALREADY_ORDERED',
   /** 409: not possible in the state it is in. */
   STATE_CHANGED: 'WORKSHOP_BLANK_STATE_CHANGED',
+  /** 409: the Jeweler has the blank and does not work on the ring now, so it stays in it. */
+  RING_NOT_IN_WORK: 'WORKSHOP_BLANK_RING_NOT_IN_WORK',
 } as const;
 
 export const ALLOCATION_REASONS = {

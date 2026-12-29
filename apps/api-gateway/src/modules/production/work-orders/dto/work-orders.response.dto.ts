@@ -113,6 +113,17 @@ export class RingToMakeDto {
     description: 'Everything it still waits for. Empty when `ready`.',
   })
   blocks!: RingBlockDto[];
+
+  @ApiProperty({ description: 'It was finished once and came back' })
+  isRework!: boolean;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'Đánh bóng lại mặt đá',
+    description: 'What the Manager wrote when the ring came back',
+  })
+  reworkNote!: string | null;
 }
 
 export class JewelerLoadDto extends ProductionPersonDto {
@@ -407,6 +418,14 @@ export class WorkOrderDto extends WorkOrderSummaryDto {
     example: 'Đánh bóng mờ mặt ngoài',
   })
   instructions!: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'Đánh bóng lại mặt đá',
+    description: 'REWORK: what the Manager wrote when the ring came back',
+  })
+  reworkNote!: string | null;
 
   @ApiProperty({ enum: RING_ITEM_STATUSES })
   ringStatus!: RingItemStatus;

@@ -7,6 +7,7 @@ import {
   type UnassignedDelivery,
 } from '@app/contracts';
 import { arrivalWindow } from '../../../shared/deliveries/arrival-window';
+import { settledTimes } from '../../../shared/deliveries/lost-parcels';
 import { backBy, leavesAt, shiftsToCome } from '../../shared/domain/trip-times';
 import { isTooLate, takesShift } from '../domain/day-trips';
 import type {
@@ -79,10 +80,16 @@ export function toTripStop(
     arrivesAt,
     deliveredAt,
     returnedAt,
+    isLost,
+    parcelIssueAt,
+    arrivingToldAt,
     evidence: _evidence,
     ...stop
   }: StoredStop,
-  evidenceUrl: string | undefined,
+  {
+    evidenceUrl,
+    isCodeLocked,
+  }: { readonly evidenceUrl?: string; readonly isCodeLocked?: boolean },
 ): TripStop {
   const arrival = arrivesAt && arrivalWindow(arrivesAt);
   return {
@@ -91,7 +98,10 @@ export function toTripStop(
     estimatedFrom: arrival?.from.toISOString(),
     estimatedTo: arrival?.to.toISOString(),
     deliveredAt: deliveredAt?.toISOString(),
-    returnedAt: returnedAt?.toISOString(),
+    ...settledTimes(returnedAt, isLost),
+    parcelIssueAt: parcelIssueAt?.toISOString(),
+    arrivingToldAt: arrivingToldAt?.toISOString(),
     evidenceUrl,
+    isCodeLocked,
   };
 }

@@ -87,6 +87,13 @@ message TripStop {
   optional string returned_at = 21;
   // What the shipper last said about the parcel before the start.
   optional string parcel_issue = 22;
+  optional string parcel_issue_at = 23;
+  // The Manager wrote down that the rings are lost. Instead of returned_at.
+  optional string lost_at = 24;
+  // When the customer was told that the shipper is nearly there.
+  optional string arriving_told_at = 25;
+  // OUT_FOR_DELIVERY: too many wrong codes. Absent when the codes cannot be read now.
+  optional bool is_code_locked = 26;
 }
 
 message TripCandidate {

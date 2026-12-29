@@ -20,8 +20,20 @@ import {
   isAnswered,
   type StoredShortage,
 } from '../../shared/domain/shortage';
+import {
+  swapLines,
+  swapSnapshotStone,
+  type Substitute,
+} from '../../shared/domain/swap-stone';
 import { cancelPaidOrder } from '../../shared/infrastructure/cancel-paid-order';
 import { lockOrder } from '../../shared/infrastructure/lock-order';
+import {
+  findSubstitutes,
+  linesOf,
+  missingStoneOf,
+  PART_OF_RING,
+  type RingPart,
+} from '../../shared/infrastructure/find-substitutes';
 import { toStored } from '../../shared/infrastructure/open-refund';
 import { toStoredShortage } from '../../shared/infrastructure/shortage-row';
 import type { StoredSnapshot } from '../../shared/infrastructure/stored-order-json';
@@ -31,17 +43,8 @@ import type {
   Refused,
   ShortageKey,
   ShortageRepository,
-  Substitute,
 } from '../application/shortage.repository';
 import { asksAgain, isSameAnswer } from '../domain/manager-answer';
-import { swapLines, swapSnapshotStone } from '../domain/swap-stone';
-import {
-  findSubstitutes,
-  linesOf,
-  missingStoneOf,
-  PART_OF_RING,
-  type RingPart,
-} from './find-substitutes';
 
 type Transaction = Prisma.TransactionClient;
 type Locked = Awaited<ReturnType<typeof lockOrder>>;
@@ -148,7 +151,8 @@ export class PrismaShortageRepository implements ShortageRepository {
       const open = await openShortage(tx, key);
       if ('refused' in open) return open;
       const { shortage } = open;
-      if (!choicesFor(shortage).includes(choice.kind)) {
+      // Whether a stone is left is found out below, with the one that was chosen.
+      if (!choicesFor(shortage, true).includes(choice.kind)) {
         return {
           refused: isAnswered(shortage)
             ? SHORTAGE_REASONS.CHOICE_NOT_POSSIBLE

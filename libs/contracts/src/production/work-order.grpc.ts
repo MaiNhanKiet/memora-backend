@@ -117,6 +117,10 @@ export interface RingToMake {
   /** `YYYY-MM-DD`: the day the customer was told. Only for a ring with a quote. */
   promisedDate?: string;
   ready?: boolean;
+  /** It was finished once and came back. */
+  isRework?: boolean;
+  /** What the Manager wrote then. */
+  reworkNote?: string;
   blocks?: CatalogIssue[];
 }
 
@@ -263,6 +267,8 @@ export interface QcCheck {
 export interface WorkOrderDetail {
   summary: WorkOrderSummary;
   instructions?: string;
+  /** REWORK: what the Manager wrote when the ring came back. */
+  reworkNote?: string;
   ringStatus: RingItemStatus;
   serialNo?: string;
   approvedSpec?: ApprovedSpec;

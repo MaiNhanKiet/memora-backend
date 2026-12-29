@@ -24,7 +24,7 @@ export class ResolveDeliveryFailureBodyDto {
   @ApiProperty({
     enum: DELIVERY_FAILURE_ACTIONS,
     description:
-      'REDELIVER: the rings are fine and are delivered once more. REWORK: a Jeweler works on them first.',
+      'REDELIVER: the rings are fine and are delivered once more. REWORK: a Jeweler works on them first. Of a lost parcel only REWORK: all rings are made again from new parts.',
   })
   @IsIn(DELIVERY_FAILURE_ACTIONS)
   action!: DeliveryFailureAction;
@@ -32,7 +32,7 @@ export class ResolveDeliveryFailureBodyDto {
   @ApiProperty({
     enum: FAULT_PARTIES,
     description:
-      'The final word: it replaces what the delivery says until now. After too many failures by the customer the rings are only collected.',
+      'The final word: it replaces what the delivery says until now. After too many failures by the customer the rings are only collected. A lost parcel is the fault of MEMORA.',
   })
   @IsIn(FAULT_PARTIES)
   faultParty!: FaultParty;
@@ -55,7 +55,7 @@ export class ResolveDeliveryFailureBodyDto {
     format: 'uuid',
     isArray: true,
     description:
-      'Only with REWORK: the rings to work on. Needed when the order has more than one.',
+      'Only with REWORK: the rings to work on. Needed when the order has more than one, and not when the parcel is lost.',
   })
   @IsOptional()
   @IsArray()

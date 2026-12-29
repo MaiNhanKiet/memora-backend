@@ -1,11 +1,8 @@
-import type {
-  GemstoneOrigin,
-  ShortageChoice,
-  StockLotKind,
-} from '@app/contracts';
+import type { ShortageChoice, StockLotKind } from '@app/contracts';
 import type { EndedWork } from '../../../shared/ring-production/end-production';
 import type { ShortOrder } from '../../../shared/stock-levels/write-shortages';
 import type { ManagerAnswer } from '../../shared/domain/shortage';
+import type { Substitute } from '../../shared/domain/swap-stone';
 
 export const SHORTAGE_REPOSITORY = Symbol('SHORTAGE_REPOSITORY');
 export const SHORTAGE_QUERIES = Symbol('SHORTAGE_QUERIES');
@@ -34,23 +31,6 @@ export interface MissingPartRow {
   readonly totalMissing: number;
   /** The earliest deposit first. */
   readonly shortages: readonly MissingRingPartRow[];
-}
-
-/** A stone that can take the place of the missing one. */
-export interface Substitute {
-  readonly gemstoneId: string;
-  readonly sku: string;
-  readonly name: string;
-  readonly gemstoneType: string;
-  readonly origin: GemstoneOrigin;
-  readonly shape: string;
-  readonly lengthMm: number;
-  readonly widthMm: number;
-  readonly color: string;
-  readonly glbAssetId?: string;
-  /** 0 or less. */
-  readonly differenceVnd: bigint;
-  readonly ringPriceVnd: bigint;
 }
 
 /** What the notices about a shortage say. */

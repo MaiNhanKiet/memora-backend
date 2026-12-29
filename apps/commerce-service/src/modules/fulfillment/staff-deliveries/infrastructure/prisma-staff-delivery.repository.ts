@@ -191,7 +191,7 @@ export class PrismaStaffDeliveryRepository implements StaffDeliveryRepository {
       const delivery = await requireDelivery(tx, deliveryId);
       // Rejected rings wait for a decision already; a cancelled order waits for nothing.
       if (order.status !== 'READY_FOR_FULFILLMENT') return { delivery };
-      if (condition === 'DAMAGED') {
+      if (condition !== 'INTACT') {
         await failOrder(tx, order, { actorUserId, now });
         return { delivery };
       }

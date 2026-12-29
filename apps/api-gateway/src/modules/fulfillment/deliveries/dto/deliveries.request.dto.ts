@@ -79,7 +79,10 @@ export class CancelDeliveryBodyDto {
 }
 
 export class ReturnDeliveryBodyDto {
-  @ApiProperty({ enum: PARCEL_CONDITIONS })
+  @ApiProperty({
+    enum: PARCEL_CONDITIONS,
+    description: 'LOST: the rings do not come back; needs a `note`',
+  })
   @IsIn(PARCEL_CONDITIONS)
   condition!: ParcelCondition;
 
@@ -87,7 +90,7 @@ export class ReturnDeliveryBodyDto {
     enum: FAULT_PARTIES,
     nullable: true,
     description:
-      'Needed while `faultParty` of the delivery is `null`; otherwise it corrects it',
+      'Needed while `faultParty` of the delivery is `null`; otherwise it corrects it. LOST is always MEMORA: leave it out.',
   })
   @IsOptional()
   @IsIn(FAULT_PARTIES)
@@ -97,7 +100,7 @@ export class ReturnDeliveryBodyDto {
     type: String,
     nullable: true,
     maxLength: NOTE_LENGTH,
-    description: 'Only the shop reads it',
+    description: 'Only the shop reads it. Needed for LOST.',
   })
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,

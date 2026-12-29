@@ -70,7 +70,7 @@ export const TRIP_REASONS = {
   ORDER_NOT_READY: 'TRIP_ORDER_NOT_READY',
   /** 409: only a trip that has started is closed. */
   NOT_STARTED: 'TRIP_NOT_STARTED',
-  /** 409 with details, one for each order that is still out or not back in the store: `field` is its code. */
+  /** 409 with details, one for each order that is still out, or neither back nor lost: `field` is its code. */
   PARCELS_OPEN: 'TRIP_PARCELS_OPEN',
   /** 409: bookings changed all the time meanwhile. */
   TRY_AGAIN: 'TRIP_TRY_AGAIN',
@@ -131,8 +131,18 @@ export interface TripStop {
   evidenceUrl?: string;
   /** The rings are back in the store. */
   returnedAt?: string;
-  /** What the shipper last said about the parcel before the start. */
+  /** They are lost: the Manager wrote it down then. Instead of `returnedAt`. */
+  lostAt?: string;
+  /** What the shipper last said about the parcel before the start, and when. */
   parcelIssue?: string;
+  parcelIssueAt?: string;
+  /** When the customer was told that the shipper is nearly there. */
+  arrivingToldAt?: string;
+  /**
+   * OUT_FOR_DELIVERY: too many wrong codes, so it needs a new one. Absent when the codes cannot be read
+   * now.
+   */
+  isCodeLocked?: boolean;
 }
 
 export interface TripCandidate {

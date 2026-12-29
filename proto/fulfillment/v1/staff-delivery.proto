@@ -45,14 +45,17 @@ message StaffDelivery {
   optional string failure_reason = 16;
   // CUSTOMER, MEMORA; absent while nobody has said it.
   optional string fault_party = 17;
+  // The rings are back in the store. A parcel has this one or lost_at.
   optional string returned_at = 18;
   string created_at = 19;
   // What the shipper wrote about a delivery that failed, and their photo (the link ends after ten minutes).
   optional string failure_note = 20;
   optional string evidence_url = 21;
-  // INTACT, DAMAGED: how the rings came back.
+  // INTACT, DAMAGED: how the rings came back. LOST: they do not come back.
   optional string return_condition = 22;
   optional string return_note = 23;
+  // When the Manager wrote down that the parcel is lost.
+  optional string lost_at = 24;
 }
 
 message StaffDeliveryListRequest {
@@ -79,10 +82,11 @@ message StaffDeliveryRequest {
 message StaffDeliveryReturnRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string delivery_id = 2;
-  // INTACT, DAMAGED.
+  // INTACT, DAMAGED, LOST.
   string condition = 3;
-  // CUSTOMER, MEMORA. Needed while nobody has said it.
+  // CUSTOMER, MEMORA. Needed while nobody has said it. LOST is always MEMORA.
   optional string fault_party = 4;
+  // Needed for LOST.
   optional string note = 5;
 }
 
