@@ -292,6 +292,7 @@ Only a Manager proposes these two (AFT-14). Both use A10 with a new `resolution`
 - A6 has `proposals` (what can be proposed), `refundOffer` (the most, the last day, whether `notRepairable` is needed), `refund` and `needsPickupCode` for A14. A4 has `fee` as A6 does. `newSerialNo` is in C4, A6 and R6.
 - Reading a claim that is open to proposals needs the setting `direct_return_days`.
 - The new number is not found by A1 before A14; the search of A4 finds it.
+- What belongs to an exchange says so in the lists of the staff: `claimId` and `claimCode` of a missing part (`GET /admin/inventory/shortages`) and of a workshop blank while the ring is made again, `isExchange` of a work order, also for the Jeweler, and `resolution` in A4. The customer of such a missing part has nothing to choose.
 
 ## 6. Part 8d
 

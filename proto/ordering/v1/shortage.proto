@@ -96,6 +96,9 @@ message MissingRingPart {
   optional string customer_choice = 12;
   optional string chosen_at = 13;
   string created_at = 14;
+  // Both only for a ring that is made again (EXCHANGE): the customer has nothing to choose.
+  optional string claim_id = 15;
+  optional string claim_code = 16;
 }
 
 message MissingPart {

@@ -173,6 +173,8 @@ message ClaimListStaffPart {
   bool needs_manager = 6;
   // As in the claim itself. Absent: there is no fee, or its ring is not ready yet.
   optional ClaimFee fee = 7;
+  // What was proposed last, answered or not. Absent: nothing yet.
+  optional string resolution = 8;
 }
 
 message ClaimListItem {

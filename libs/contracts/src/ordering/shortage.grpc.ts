@@ -122,6 +122,9 @@ export interface MissingRingPart {
   customerChoice?: ShortageChoice;
   chosenAt?: string;
   createdAt: string;
+  /** Both only for a ring that is made again (EXCHANGE): the customer has nothing to choose. */
+  claimId?: string;
+  claimCode?: string;
 }
 
 export interface MissingPart {

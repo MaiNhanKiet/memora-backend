@@ -300,10 +300,21 @@ export class PrismaWorkshopBlankRepository implements WorkshopBlankRepository {
       where: { id: { in: ids.map(({ id }) => id) } },
       include: PART_OF_RING,
     });
+    const exchanges = await exchangesInWork(
+      this.prisma,
+      parts.map(({ ring_item_id }) => ring_item_id),
+    );
     const items = ids.flatMap(({ id }): StoredWorkshopBlank[] => {
       const part = parts.find((row) => row.id === id);
       return part
-        ? [{ status: 'TO_ORDER', isRingInWork: false, ...toRing(part) }]
+        ? [
+            {
+              status: 'TO_ORDER',
+              isRingInWork: false,
+              exchange: exchanges.get(part.ring_item_id),
+              ...toRing(part),
+            },
+          ]
         : [];
     });
     return { items, total };
@@ -340,24 +351,25 @@ async function toStoredBlanks(
   client: V3Client,
   rows: readonly BlankRow[],
 ): Promise<StoredWorkshopBlank[]> {
+  const ringIds = rows.map((row) => row.ring_item_components.ring_item_id);
+  const exchanges = await exchangesInWork(client, ringIds);
   const work = await client.work_orders.findMany({
-    where: {
-      ring_item_id: {
-        in: rows.map((row) => row.ring_item_components.ring_item_id),
-      },
-      ...BEING_MADE,
-    },
+    where: { ring_item_id: { in: ringIds }, ...BEING_MADE },
     select: { ring_item_id: true },
   });
   const inWork = new Set(work.map(({ ring_item_id }) => ring_item_id));
-  return rows.map((row) =>
-    toStoredBlank(row, inWork.has(row.ring_item_components.ring_item_id)),
-  );
+  return rows.map((row, index) => ({
+    ...toStoredBlank(row, inWork.has(ringIds[index])),
+    exchange: exchanges.get(ringIds[index]),
+  }));
 }
 
 function toRing(
   part: PartRow,
-): Omit<StoredWorkshopBlank, 'status' | 'ordered' | 'isRingInWork'> {
+): Omit<
+  StoredWorkshopBlank,
+  'status' | 'ordered' | 'isRingInWork' | 'exchange'
+> {
   const { ring_items: ring } = part;
   const { orders: order, quotes: quote } = ring;
   const workshop = readStoredWorkshop(quote?.workshop_quote ?? null);

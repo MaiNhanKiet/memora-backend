@@ -41,6 +41,8 @@ interface RingPartRow {
   customer_choice: string | null;
   chosen_at: Date | null;
   created_at: Date;
+  claim_id: string | null;
+  claim_code: string | null;
 }
 
 @Injectable()
@@ -164,7 +166,8 @@ export class PrismaShortageQueries implements ShortageQueries {
       SELECT ${SKU_ID} AS sku_id, s.id, o.id AS order_id, o.order_code,
         r.id AS ring_item_id, r.item_no, c.position_code, s.missing_quantity,
         made.since, to_char(s.expected_at, 'YYYY-MM-DD') AS expected_at,
-        s.unavailable, s.manager_note, s.customer_choice, s.chosen_at, s.created_at
+        s.unavailable, s.manager_note, s.customer_choice, s.chosen_at, s.created_at,
+        made.claim_id, made.claim_code
       FROM ${SHORTAGES}
       WHERE ${where}
       ORDER BY made.since, o.id, r.item_no, c.position_code, s.id`;
@@ -187,5 +190,9 @@ function toRingPart(row: RingPartRow): MissingRingPartRow {
     choice: (row.customer_choice ?? undefined) as ShortageChoice | undefined,
     chosenAt: row.chosen_at ?? undefined,
     createdAt: row.created_at,
+    claim:
+      row.claim_id && row.claim_code
+        ? { id: row.claim_id, code: row.claim_code }
+        : undefined,
   };
 }

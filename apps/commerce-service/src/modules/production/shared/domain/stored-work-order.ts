@@ -79,6 +79,8 @@ export interface ListedWorkOrder {
   readonly failedChecks: number;
   /** WARRANTY: the claim it is for. */
   readonly claim?: { readonly id: string; readonly code: string };
+  /** WARRANTY: the ring is made again, not repaired. */
+  readonly isExchange: boolean;
   /** The open one of the ring. */
   readonly workshopBlankId?: string;
   /** REWORK after a delivery that failed. */

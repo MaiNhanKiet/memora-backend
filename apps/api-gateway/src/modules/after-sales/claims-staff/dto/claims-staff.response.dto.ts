@@ -75,6 +75,13 @@ export class StaffClaimListItemDto extends ClaimSummaryDto {
       'As in the claim itself. Null: there is no fee, or the ring is not ready yet.',
   })
   fee!: ClaimFeeDto | null;
+
+  @ApiProperty({
+    enum: CLAIM_RESOLUTIONS,
+    nullable: true,
+    description: 'What was proposed last, answered or not. Null: nothing yet.',
+  })
+  resolution!: ClaimResolution | null;
 }
 
 export class ClaimServiceOptionDto {

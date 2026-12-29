@@ -354,6 +354,8 @@ export interface ClaimListStaffPart {
   needsManager?: boolean;
   /** As in the claim itself. Absent: there is no fee, or its ring is not ready yet. */
   fee?: ClaimFee;
+  /** What was proposed last, answered or not. Absent: nothing yet. */
+  resolution?: ClaimResolution;
 }
 
 export interface ClaimPerson {

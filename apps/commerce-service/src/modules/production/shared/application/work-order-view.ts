@@ -46,6 +46,7 @@ export function toWorkOrderSummary(
     completedAt: work.completedAt?.toISOString(),
     updatedAt: work.updatedAt.toISOString(),
     claimCode: work.claim?.code,
+    isExchange: work.isExchange,
     reworkReason: work.reworkReason,
     ...(isStaff && {
       orderId: work.orderId,

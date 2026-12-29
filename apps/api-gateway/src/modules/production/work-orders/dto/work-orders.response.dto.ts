@@ -159,9 +159,14 @@ export class WorkOrderSummaryDto {
     type: String,
     nullable: true,
     example: 'BH7K2M9PAB',
-    description: 'WARRANTY: the after-sales claim it repairs',
+    description: 'WARRANTY: the after-sales claim it is for',
   })
   claimCode!: string | null;
+
+  @ApiProperty({
+    description: 'WARRANTY: the ring is made again, not repaired',
+  })
+  isExchange!: boolean;
 
   @ApiProperty({
     enum: REWORK_REASONS,

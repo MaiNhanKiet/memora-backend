@@ -54,6 +54,8 @@ export function toMissingRingPartDto(
     missingQuantity: shortage.missingQuantity,
     depositPaidAt: shortage.depositPaidAt,
     chosenAt: shortage.chosenAt ?? null,
+    claimId: shortage.claimId ?? null,
+    claimCode: shortage.claimCode ?? null,
   };
 }
 

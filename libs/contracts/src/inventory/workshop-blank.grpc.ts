@@ -113,6 +113,9 @@ export interface WorkshopBlank {
   updatedAt?: string;
   /** A Jeweler is making the ring now: only then an issued blank can be reported as broken. */
   ringInWork?: boolean;
+  /** Both only while the ring is made again (EXCHANGE). */
+  claimId?: string;
+  claimCode?: string;
 }
 
 export interface WorkshopBlankListRequest {

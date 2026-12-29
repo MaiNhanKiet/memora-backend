@@ -77,6 +77,9 @@ message WorkshopBlank {
   optional string updated_at = 22;
   // A Jeweler is making the ring now: only then an issued blank can be reported as broken.
   bool ring_in_work = 23;
+  // Both only while the ring is made again (EXCHANGE).
+  optional string claim_id = 24;
+  optional string claim_code = 25;
 }
 
 message WorkshopBlankListRequest {

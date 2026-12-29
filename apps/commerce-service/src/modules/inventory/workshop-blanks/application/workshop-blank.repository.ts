@@ -31,6 +31,8 @@ export interface StoredWorkshopBlank {
   readonly status: WorkshopBlankFilter;
   /** A Jeweler is making the ring now: only then an issued blank can be reported as broken. */
   readonly isRingInWork: boolean;
+  /** The ring is made again for it now. */
+  readonly exchange?: { readonly claimId: string; readonly claimCode: string };
   readonly componentId: string;
   readonly orderId: string;
   readonly orderCode: string;
