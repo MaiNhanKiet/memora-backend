@@ -44,8 +44,12 @@ export interface StoredStop {
   readonly faultParty?: string;
   readonly failureNote?: string;
   readonly evidence?: Evidence;
+  /** When the Manager settled the parcel: back, or lost. */
   readonly returnedAt?: Date;
+  readonly isLost: boolean;
   readonly parcelIssue?: string;
+  readonly parcelIssueAt?: Date;
+  readonly arrivingToldAt?: Date;
 }
 
 /** A booking without a trip. */

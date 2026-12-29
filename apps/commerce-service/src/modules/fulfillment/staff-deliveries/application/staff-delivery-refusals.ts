@@ -21,7 +21,8 @@ const TEXTS: RefusalTexts = {
   },
   [STAFF_DELIVERY_REASONS.ALREADY_BACK]: {
     status: HttpStatus.CONFLICT,
-    message: 'Nhẫn của lần giao này đã được nhận lại với thông tin khác.',
+    message:
+      'Kiện của lần giao này đã được ghi nhận trước đó với thông tin khác.',
   },
 };
 

@@ -72,6 +72,25 @@ export function undecidedParts(
     }));
 }
 
+/** The decisions that would put a lost part back into the stock: it can only be written off. */
+export function returnedParts(
+  issued: readonly IssuedPart[],
+  decisions: readonly IssuedPartDecision[],
+): ErrorReason[] {
+  const returned = new Set(
+    decisions
+      .filter(({ action }) => action === 'RETURN')
+      .map(({ allocationId }) => allocationId),
+  );
+  return issued
+    .filter(({ id }) => returned.has(id))
+    .map((part) => ({
+      code: 'PART_LOST',
+      message: `${describePart(part)}: đã thất lạc cùng kiện hàng nên không nhập lại kho được, hãy chọn hủy bỏ`,
+      field: part.id,
+    }));
+}
+
 /** `Nhẫn 1: 2 × CZ tròn 5 mm (MAIN), lô CZ-01` */
 export function describePart(part: IssuedPart): string {
   const position = part.positionCode ? ` (${part.positionCode})` : '';

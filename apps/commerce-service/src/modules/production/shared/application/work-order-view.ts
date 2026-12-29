@@ -65,6 +65,7 @@ export function toWorkOrderDetail(
       },
     },
     instructions: work.instructions,
+    reworkNote: work.reworkNote,
     ringStatus: work.ringStatus,
     serialNo: work.serialNo,
     approvedSpec: work.spec && {

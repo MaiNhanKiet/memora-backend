@@ -20,6 +20,7 @@ import {
 } from '@app/contracts';
 import { arrivalWindow } from '../../../shared/deliveries/arrival-window';
 import { DeliveryNotices } from '../../../shared/deliveries/delivery-notices';
+import { settledTimes } from '../../../shared/deliveries/lost-parcels';
 import { rebookNotice } from '../../../shared/deliveries/rebook-notice';
 import { EvidenceFiles } from '../../../shared/experience-grpc/evidence-files';
 import { dayMonthYear } from '../../../shared/experience-grpc/notice-text';
@@ -36,6 +37,7 @@ import {
   requireId,
   requireReason,
 } from '../../shared/application/fulfillment-input';
+import { isLost } from '../../shared/domain/delivery-record';
 import { answerStaffDelivery } from './staff-delivery-refusals';
 import {
   STAFF_DELIVERY_REPOSITORY,
@@ -135,7 +137,7 @@ export class StaffDeliveriesUseCases {
     });
   }
 
-  /** The rings are in the store again (FUL-10). The same words again: the same answer. */
+  /** The rings are in the store again, or lost (FUL-10). The same words again: the same answer. */
   async takeBack(
     request: StaffDeliveryReturnRequest,
     now = new Date(),
@@ -143,7 +145,8 @@ export class StaffDeliveriesUseCases {
     const { userId: actorUserId } = requireUserActor(
       parseVerifiedActor(request.actor),
     );
-    const { condition, faultParty } = request;
+    const { condition } = request;
+    let { faultParty } = request;
     if (!PARCEL_CONDITIONS.includes(condition)) {
       const conditions = PARCEL_CONDITIONS.join(', ');
       throw refused('condition', `phải là ${conditions}`, DATA_INVALID);
@@ -153,6 +156,20 @@ export class StaffDeliveriesUseCases {
       throw refused('faultParty', `phải là ${parties}`, DATA_INVALID);
     }
     const note = readNote(request.note, NOTE_LENGTH, DATA_INVALID);
+    if (condition === 'LOST') {
+      if (!note) {
+        throw refused(
+          'note',
+          'cần ghi rõ kiện bị thất lạc thế nào',
+          DATA_INVALID,
+        );
+      }
+      if (faultParty === 'CUSTOMER') {
+        const text = 'kiện thất lạc luôn là lỗi của MEMORA';
+        throw refused('faultParty', text, DATA_INVALID);
+      }
+      faultParty = 'MEMORA';
+    }
     return answerStaffDelivery(async () => {
       const { delivery, ringsBack } = await this.deliveries.takeBack({
         deliveryId: requireId(request.deliveryId, NOT_FOUND),
@@ -211,7 +228,7 @@ function toStaffDelivery(delivery: ListedDelivery): StaffDelivery {
     deliveredAt: delivery.deliveredAt?.toISOString(),
     failureReason: delivery.failureReason,
     faultParty: delivery.faultParty,
-    returnedAt: delivery.returnedAt?.toISOString(),
+    ...settledTimes(delivery.returnedAt, isLost(record)),
     createdAt: delivery.createdAt.toISOString(),
     failureNote: record?.failure?.note,
     returnCondition: record?.back?.condition,

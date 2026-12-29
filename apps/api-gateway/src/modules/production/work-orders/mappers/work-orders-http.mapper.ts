@@ -40,6 +40,8 @@ export function toRingToMakeDto(ring: RingToMake): RingToMakeDto {
     promisedDate: ring.promisedDate ?? null,
     ready: ring.ready ?? false,
     blocks: (ring.blocks ?? []).map(toIssueDto),
+    isRework: ring.isRework ?? false,
+    reworkNote: ring.reworkNote ?? null,
   };
 }
 
@@ -93,6 +95,7 @@ export function toWorkOrderDto(work: WorkOrderDetail): WorkOrderDto {
   return {
     ...toWorkOrderSummaryDto(work.summary),
     instructions: work.instructions ?? null,
+    reworkNote: work.reworkNote ?? null,
     ringStatus: work.ringStatus,
     serialNo: work.serialNo ?? null,
     approvedSpec: approvedSpec

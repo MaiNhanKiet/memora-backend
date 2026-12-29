@@ -10,6 +10,10 @@ import { EvidenceFiles } from '../../../shared/experience-grpc/evidence-files';
 import { PlatformSettings } from '../../../shared/experience-grpc/platform-settings';
 import { Refusal } from '../../../shared/refusal';
 import { DrivingTimes } from '../../../shared/roads/driving-times';
+import {
+  DELIVERY_CODES,
+  type DeliveryCodes,
+} from '../../handover-codes/application/delivery-codes.port';
 import { timeRoute } from '../../shared/domain/plan-day';
 import type { StoredTrip } from '../domain/stored-trip';
 import {
@@ -29,6 +33,7 @@ export class TripViews {
     private readonly settings: PlatformSettings,
     private readonly drivingTimes: DrivingTimes,
     private readonly evidence: EvidenceFiles,
+    @Inject(DELIVERY_CODES) private readonly codes: DeliveryCodes,
   ) {}
 
   async day(
@@ -72,10 +77,14 @@ export class TripViews {
       isOpen ? this.trips.candidates(trip, shipperUserIds) : [],
       Promise.all(
         trip.stops.map(async (stop) =>
-          toTripStop(
-            stop,
-            stop.evidence && (await this.evidence.link(stop.evidence)),
-          ),
+          toTripStop(stop, {
+            evidenceUrl:
+              stop.evidence && (await this.evidence.link(stop.evidence)),
+            isCodeLocked:
+              stop.status === 'OUT_FOR_DELIVERY'
+                ? await this.codes.isLocked(stop.deliveryId)
+                : undefined,
+          }),
         ),
       ),
     ]);

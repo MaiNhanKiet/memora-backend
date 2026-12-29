@@ -18,6 +18,8 @@ export interface DeliveryCodes {
   renew(deliveryId: string, now: Date): Promise<void>;
   /** One step: tries at the same time are counted one after the other. */
   check(deliveryId: string, code: string, maxTries: number): Promise<CodeCheck>;
+  /** Never rejects: undefined when it cannot be asked now. */
+  isLocked(deliveryId: string): Promise<boolean | undefined>;
   /** Never rejects: without its delivery on the way a code opens nothing. */
   drop(deliveryId: string): Promise<void>;
 }

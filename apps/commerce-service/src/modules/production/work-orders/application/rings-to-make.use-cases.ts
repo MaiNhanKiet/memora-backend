@@ -96,6 +96,8 @@ function toRingToMake(ring: WaitingRing): RingToMake {
     depositPaidAt: ring.depositPaidAt.toISOString(),
     ring: toMadeRing(ring.design),
     promisedDate: ring.quotedDate,
+    isRework: ring.isRework,
+    reworkNote: ring.reworkNote,
     ready: blocks.length === 0,
     blocks,
   };

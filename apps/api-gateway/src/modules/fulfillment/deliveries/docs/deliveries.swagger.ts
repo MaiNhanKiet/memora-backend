@@ -71,8 +71,8 @@ export function ApiRenewDeliveryCodeDocs() {
 export function ApiReturnDeliveryDocs() {
   return applyDecorators(
     ApiDeliveryRoute(
-      'The rings are back in the store',
-      'After FAILED with INTACT rings the customer picks another day, or collects them after too many failures. REJECTED or DAMAGED: the order is DELIVERY_FAILED until `POST /admin/orders/:orderId/delivery-failure/resolve`. Repeated with the same body: the same answer.',
+      'The rings are back in the store, or lost',
+      'After FAILED with INTACT rings the customer picks another day, or collects them after too many failures. LOST: they do not come back, `faultParty` is MEMORA and the trip can be closed. REJECTED, DAMAGED or LOST: the order is DELIVERY_FAILED until `POST /admin/orders/:orderId/delivery-failure/resolve`. Repeated with the same body: the same answer.',
     ),
     ApiSuccessResponse({ type: StaffDeliveryDto }),
     ApiNotFoundResponse({ description: '`DELIVERY_NOT_FOUND`' }),

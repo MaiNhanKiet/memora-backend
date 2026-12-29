@@ -80,6 +80,7 @@ export interface WorkshopBlankRepository {
       readonly reason?: string;
     },
   ): Promise<StoredWorkshopBlank>;
+  /** SCRAPPED when a Jeweler has it: only while they work on the ring. */
   cancel(
     input: Change & { readonly reason: string },
   ): Promise<StoredWorkshopBlank>;

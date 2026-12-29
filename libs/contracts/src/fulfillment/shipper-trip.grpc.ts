@@ -110,8 +110,13 @@ export interface ShipperStop {
   failureReason?: string;
   /** The Manager has the rings back. */
   returnedAt?: string;
-  /** What this shipper said about the parcel before the start. */
+  /** The Manager wrote down that they are lost. Instead of `returnedAt`. */
+  lostAt?: string;
+  /** What this shipper said about the parcel before the start, and when. */
   parcelIssue?: string;
+  parcelIssueAt?: string;
+  /** When the customer was told that the shipper is nearly there. */
+  arrivingToldAt?: string;
 }
 
 export interface ShipperTripDetail {

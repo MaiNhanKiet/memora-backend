@@ -5,6 +5,7 @@ export interface DeliveryTry {
   readonly status: DeliveryState;
   readonly holdExpiresAt?: Date;
   readonly faultParty?: string;
+  /** When a Manager settled the parcel. */
   readonly returnedAt?: Date;
 }
 
@@ -15,7 +16,7 @@ export interface DeliveryProgress {
   readonly hasProposal: boolean;
   /** Until when the day that is held can be paid. */
   readonly holdExpiresAt?: Date;
-  /** Of deliveries that failed: whether the rings are in the store again. */
+  /** Of deliveries that failed: whether the store has the rings again, or knows that they are lost. */
   readonly failedParcel?: 'AWAY' | 'BACK';
   /** Those that count against the customer (FUL-09). */
   readonly customerFailures: number;

@@ -23,8 +23,8 @@ export type FaultParty = (typeof FAULT_PARTIES)[number];
 
 /**
  * What follows a delivery that failed. WAIT_FOR_RETURN: the rings are on their way to the store.
- * STORE_DECIDES: they are back, the store checks them. REWORK: a Jeweler works on them again. CHOOSE_DATE,
- * COLLECT_AT_STORE: the customer.
+ * STORE_DECIDES: they are back or lost, the store decides. REWORK: a Jeweler works on them or makes them
+ * again. CHOOSE_DATE, COLLECT_AT_STORE: the customer.
  */
 export const DELIVERY_NEXT_STEPS = [
   'WAIT_FOR_RETURN',
@@ -51,6 +51,8 @@ export interface OrderDelivery {
   failureReason?: string;
   /** The rings are back in the store. */
   returnedAt?: string;
+  /** They are lost: the store wrote it down then. Instead of `returnedAt`. */
+  lostAt?: string;
   /** BOOKED, only in OrderDetail: until then the customer can pick another day. Absent when it is fixed. */
   changeableUntil?: string;
   /** Only of the last one, when it is FAILED or REJECTED and the order still waits for it. */

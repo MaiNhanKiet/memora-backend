@@ -51,6 +51,9 @@ function toShipperStopDto(stop: ShipperStop): ShipperStopDto {
     deliveredAt: stop.deliveredAt ?? null,
     failureReason: stop.failureReason ?? null,
     returnedAt: stop.returnedAt ?? null,
+    lostAt: stop.lostAt ?? null,
     parcelIssue: stop.parcelIssue ?? null,
+    parcelIssueAt: stop.parcelIssueAt ?? null,
+    arrivingToldAt: stop.arrivingToldAt ?? null,
   };
 }

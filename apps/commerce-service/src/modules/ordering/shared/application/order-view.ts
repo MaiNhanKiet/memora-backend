@@ -10,15 +10,12 @@ import type {
 } from '@app/contracts';
 import { arrivalWindow } from '../../../shared/deliveries/arrival-window';
 import { cutoffOf } from '../../../shared/deliveries/delivery-days';
+import { settledTimes } from '../../../shared/deliveries/lost-parcels';
 import type { AssetLinks } from '../../../shared/experience-grpc/asset-links';
 import { customerActions, type OrderTodo } from '../domain/customer-actions';
 import { deliveryProgress, isStoreOnly } from '../domain/delivery-progress';
 import { orderAmounts } from '../domain/order-amounts';
-import {
-  choicesFor,
-  isAnswered,
-  type StoredShortage,
-} from '../domain/shortage';
+import { choicesFor, isAnswered } from '../domain/shortage';
 import {
   depositOfOrder,
   heldOf,
@@ -176,7 +173,7 @@ export function toOrderPayment(
 }
 
 function toOrderShortage(
-  shortage: StoredShortage,
+  shortage: StoredOrder['shortages'][number],
   isStaff: boolean,
 ): OrderShortage {
   return {
@@ -190,7 +187,7 @@ function toOrderShortage(
     unavailable: shortage.isUnavailable,
     managerNote: shortage.note,
     customerChoice: shortage.choice,
-    choices: choicesFor(shortage),
+    choices: choicesFor(shortage, shortage.hasSubstitute),
     createdAt: shortage.createdAt.toISOString(),
     missingQuantity: isStaff ? shortage.missingQuantity : undefined,
   };
@@ -212,7 +209,7 @@ function toOrderDelivery(
     estimatedTo: arrival?.to.toISOString(),
     deliveredAt: delivery.deliveredAt?.toISOString(),
     failureReason: delivery.failureReason,
-    returnedAt: delivery.returnedAt?.toISOString(),
+    ...settledTimes(delivery.returnedAt, delivery.isLost),
     tripId: isStaff ? delivery.trip?.id : undefined,
     tripCode: isStaff ? delivery.trip?.code : undefined,
   };

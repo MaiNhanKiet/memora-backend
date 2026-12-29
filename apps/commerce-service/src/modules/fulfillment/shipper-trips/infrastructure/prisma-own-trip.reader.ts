@@ -14,6 +14,7 @@ import {
   toDateColumn,
 } from '../../../shared/deliveries/delivery-days';
 import { vietnamDate } from '../../../shared/vietnam-day';
+import { isLost, parcelIssueOf } from '../../shared/domain/delivery-record';
 import { readDeliveryRecords } from '../../shared/infrastructure/delivery-records';
 import {
   readAddress,
@@ -97,7 +98,7 @@ export class PrismaOwnTripReader implements OwnTripReader {
     return {
       ...toOwn(trip),
       stops: deliveries.map(({ orders: order, ...stop }) => {
-        const issue = records.get(stop.id)?.parcelIssue;
+        const record = records.get(stop.id);
         return {
           stopNo: stop.stop_no ?? 0,
           deliveryId: stop.id,
@@ -113,7 +114,9 @@ export class PrismaOwnTripReader implements OwnTripReader {
           deliveredAt: stop.delivered_at ?? undefined,
           failureReason: stop.failure_reason ?? undefined,
           returnedAt: stop.returned_at ?? undefined,
-          parcelIssue: issue?.tripId === tripId ? issue.note : undefined,
+          isLost: isLost(record),
+          ...parcelIssueOf(record, tripId),
+          arrivingToldAt: record?.arrivingToldAt,
         };
       }),
     };

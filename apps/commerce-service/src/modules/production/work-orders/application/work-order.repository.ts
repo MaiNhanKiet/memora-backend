@@ -58,6 +58,10 @@ export interface WaitingRing {
   readonly depositPaidAt: Date;
   readonly design: OrderedDesign;
   readonly quotedDate?: string;
+  /** It was finished once. */
+  readonly isRework: boolean;
+  /** What the Manager wrote when it came back. */
+  readonly reworkNote?: string;
   readonly parts: readonly RingPart[];
   readonly engravings: readonly RingEngraving[];
 }

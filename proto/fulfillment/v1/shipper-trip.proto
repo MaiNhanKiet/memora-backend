@@ -65,6 +65,11 @@ message ShipperStop {
   optional string returned_at = 17;
   // What this shipper said about the parcel before the start.
   optional string parcel_issue = 18;
+  optional string parcel_issue_at = 19;
+  // The Manager wrote down that the rings are lost. Instead of returned_at.
+  optional string lost_at = 20;
+  // When the customer was told that the shipper is nearly there.
+  optional string arriving_told_at = 21;
 }
 
 message ShipperTripDetail {

@@ -10,13 +10,13 @@ import { readStoredLines } from '../../../shared/ring-designs/price-lines-json';
 import { PART_NAMES } from '../../../shared/stock-levels/part-name';
 import { unclaimedStones } from '../../../shared/stock-levels/hold-stock';
 import type { V3Client } from '../../../shared/v3-client';
-import { readSnapshot } from '../../shared/infrastructure/stored-order-json';
-import type { Substitute } from '../application/shortage.repository';
 import {
   priceDifference,
   type MissingStone,
   type PricedStone,
+  type Substitute,
 } from '../domain/swap-stone';
+import { readSnapshot } from './stored-order-json';
 
 /** A part of a ring, with the ring. */
 export const PART_OF_RING = {
@@ -45,8 +45,8 @@ export function linesOf({ ring_items: ring }: RingPart) {
 }
 
 /**
- * Stones of the same shape and size that can take the place of all stones of this part: on sale, with a
- * price, allowed there, and enough of them that no other paid ring needs. The dearest first.
+ * Stones of the same shape, size and colour that can take the place of all stones of this part: on sale,
+ * with a price, allowed there, and enough of them that no other paid ring needs. The dearest first.
  */
 export async function findSubstitutes(
   client: V3Client,
@@ -72,6 +72,7 @@ export async function findSubstitutes(
       shape: old.shape,
       length_mm: old.length_mm,
       width_mm: old.width_mm,
+      color: old.color,
       is_active: true,
       gemstone_types: { is_active: true },
     },

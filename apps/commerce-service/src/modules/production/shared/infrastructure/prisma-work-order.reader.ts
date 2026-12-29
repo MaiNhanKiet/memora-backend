@@ -10,6 +10,7 @@ import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { readSnapshot } from '../../../shared/orders/design-snapshot';
 import { readStoredSpec } from '../../../shared/ring-designs/quote-figures-json';
+import { readReworkNotes } from '../../../shared/ring-production/rework-notes';
 import { OPEN_WORK } from '../../../shared/ring-production/end-production';
 import type {
   WorkOrderFilter,
@@ -48,13 +49,17 @@ export class PrismaWorkOrderReader implements WorkOrderReader {
     });
     if (!row) return undefined;
     const ring = row.ring_items;
-    const [contents, checks] = await Promise.all([
+    const [contents, checks, reworkNotes] = await Promise.all([
       readContents(this.prisma, [ring.id]),
       this.prisma.qc_checks.findMany({
         where: { work_order_id: id },
         include: { users: PERSON },
         orderBy: [{ checked_at: 'asc' }, { id: 'asc' }],
       }),
+      readReworkNotes(
+        this.prisma,
+        row.work_type === 'REWORK' ? [ring.order_id] : [],
+      ),
     ]);
     const assignedBy = row.users_work_orders_assigned_by_user_idTousers;
     return {
@@ -63,6 +68,11 @@ export class PrismaWorkOrderReader implements WorkOrderReader {
         checks.filter(({ result }) => result === 'FAILED').length,
       ),
       instructions: row.instructions ?? undefined,
+      // It can come back once more afterwards.
+      reworkNote: reworkNotes.find(
+        ({ ringItemIds, decidedAt }) =>
+          ringItemIds.includes(ring.id) && decidedAt <= row.created_at,
+      )?.note,
       ringStatus: ring.status as RingItemStatus,
       serialNo: ring.serial_no ?? undefined,
       spec: readStoredSpec(ring.quotes?.quote_requests.technical_spec ?? null),

@@ -116,6 +116,7 @@ export const ORDER_TIMELINE_CODES = [
   'DELIVERED',
   'DELIVERY_FAILED',
   'BACK_AT_STORE',
+  'PARCEL_LOST',
   'ORDER_CANCELLED',
   'ORDER_COMPLETED',
 ] as const;
@@ -180,7 +181,12 @@ export const ORDER_REASONS = {
   NOT_DELIVERY_FAILED: 'ORDER_NOT_DELIVERY_FAILED',
   /** 409: the shipper has not brought the rings back. */
   PARCEL_NOT_BACK: 'ORDER_PARCEL_NOT_BACK',
-  /** 412: which of the rings are worked on again. */
+  /**
+   * 409 with details: the parcel is lost, so there is nothing to deliver and it is not the fault of the
+   * customer. The rings are made again, or the order is cancelled.
+   */
+  PARCEL_LOST: 'ORDER_PARCEL_LOST',
+  /** 412: which of the rings are worked on again. Not asked for a lost parcel: all of them. */
   REWORK_RINGS_REQUIRED: 'ORDER_REWORK_RINGS_REQUIRED',
   /** 409: the balance is paid, a delivery is booked, or the order is over. */
   FULFILLMENT_LOCKED: 'ORDER_FULFILLMENT_LOCKED',

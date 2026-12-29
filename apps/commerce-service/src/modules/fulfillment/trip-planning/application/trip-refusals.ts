@@ -66,7 +66,8 @@ const TEXTS: RefusalTexts = {
   },
   [TRIP_REASONS.PARCELS_OPEN]: {
     status: CONFLICT,
-    message: 'Còn đơn chưa giao xong hoặc nhẫn chưa về cửa hàng.',
+    message:
+      'Còn đơn chưa giao xong hoặc nhẫn chưa về cửa hàng. Hãy nhận lại kiện trước, hoặc ghi thất lạc nếu không tìm thấy.',
   },
   [TRIP_REASONS.TRY_AGAIN]: {
     status: CONFLICT,

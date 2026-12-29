@@ -5,7 +5,7 @@ import { ResolveDeliveryFailureUseCase } from './application/resolve-delivery-fa
 import { PrismaDeliveryFailureRepository } from './infrastructure/prisma-delivery-failure.repository';
 import { DeliveryFailureGrpcController } from './presentation/delivery-failure.grpc.controller';
 
-/** Rings that came back refused or damaged: delivered once more, or repaired first. */
+/** Rings that came back refused or damaged, or are lost: delivered once more, repaired or made again. */
 @Module({
   imports: [OrderingSharedModule],
   controllers: [DeliveryFailureGrpcController],

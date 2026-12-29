@@ -142,7 +142,7 @@ export function ApiCloseDeliveryTripDocs() {
     'Every parcel is delivered or back in the store. Only then the shipper can start another trip. Repeated: the same answer.',
     {
       conflicts:
-        '`TRIP_NOT_STARTED`. `TRIP_PARCELS_OPEN`: `details` has one entry for each order that is still out or not back, `field` is its code.',
+        '`TRIP_NOT_STARTED`. `TRIP_PARCELS_OPEN`: `details` has one entry for each order that is still out, or neither back nor lost, `field` is its code.',
     },
   );
 }

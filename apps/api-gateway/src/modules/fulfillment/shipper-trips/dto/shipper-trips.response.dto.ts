@@ -114,11 +114,31 @@ export class ShipperStopDto {
   returnedAt!: string | null;
 
   @ApiProperty({
+    format: 'date-time',
+    nullable: true,
+    type: String,
+    description:
+      'The Manager wrote down that the parcel is lost, instead of `returnedAt`',
+  })
+  lostAt!: string | null;
+
+  @ApiProperty({
     nullable: true,
     type: String,
     description: 'What the shipper said about the parcel before the start',
   })
   parcelIssue!: string | null;
+
+  @ApiProperty({ format: 'date-time', nullable: true, type: String })
+  parcelIssueAt!: string | null;
+
+  @ApiProperty({
+    format: 'date-time',
+    nullable: true,
+    type: String,
+    description: 'When the customer was told that the shipper is nearly there',
+  })
+  arrivingToldAt!: string | null;
 }
 
 export class ShipperTripDetailDto extends ShipperTripDto {

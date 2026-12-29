@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { readSnapshot } from '../../../shared/orders/design-snapshot';
+import { readReworkNotes } from '../../../shared/ring-production/rework-notes';
 import { OPEN_WORK } from '../../../shared/ring-production/end-production';
 import type { Person } from '../../shared/domain/stored-work-order';
 import { lateOn } from '../../shared/infrastructure/prisma-work-order.reader';
@@ -45,6 +46,11 @@ export class PrismaProductionQueries implements ProductionQueries {
         rings.map(({ id }) => id),
       ),
     ]);
+    const isRework = ({ id }: { id: string }) => made.has(id);
+    const reworkNotes = await readReworkNotes(
+      this.prisma,
+      rings.filter(isRework).map(({ order_id }) => order_id),
+    );
     return rings
       .map((ring): WaitingRing => {
         const deposit = deposits.find((row) => row.order_id === ring.order_id);
@@ -55,9 +61,13 @@ export class PrismaProductionQueries implements ProductionQueries {
           orderCode: ring.orders.order_code,
           depositPaidAt: deposit?.paid_at ?? ring.created_at,
           design: readSnapshot(ring.design_snapshot),
-          quotedDate: made.has(ring.id)
+          quotedDate: isRework(ring)
             ? undefined
             : dayOf(ring.quotes?.expected_completion_date),
+          isRework: isRework(ring),
+          reworkNote: reworkNotes.find(({ ringItemIds }) =>
+            ringItemIds.includes(ring.id),
+          )?.note,
           parts: contents.get(ring.id)?.parts ?? [],
           engravings: contents.get(ring.id)?.engravings ?? [],
         };

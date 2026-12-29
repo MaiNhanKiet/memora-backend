@@ -62,11 +62,17 @@ const TEXTS: RefusalTexts = {
   },
   [WORKSHOP_BLANK_REASONS.ALREADY_ORDERED]: {
     status: HttpStatus.CONFLICT,
-    message: 'Nhẫn này đã có phôi đang đặt hoặc đã nhận.',
+    message:
+      'Nhẫn này đã có phôi đang đặt hoặc đã nhận. Nếu phôi bị hỏng, hãy ghi hỏng hoặc hủy phôi đó trước.',
   },
   [WORKSHOP_BLANK_REASONS.STATE_CHANGED]: {
     status: HttpStatus.CONFLICT,
     message: 'Trạng thái của phôi đã khác. Mời bạn tải lại.',
+  },
+  [WORKSHOP_BLANK_REASONS.RING_NOT_IN_WORK]: {
+    status: HttpStatus.CONFLICT,
+    message:
+      'Nhẫn không ở bước đang làm nên phôi phải giữ nguyên. Nhẫn đang chờ kiểm tra thì ghi kết quả không đạt trước.',
   },
 };
 
@@ -146,6 +152,7 @@ export class WorkshopBlanksUseCases {
     });
   }
 
+  /** Of a blank that a Jeweler has: it broke, and another one can be ordered. */
   cancel(request: WorkshopBlankCancelRequest): Promise<WorkshopBlank> {
     return this.change(request.actor, new Date(), (by) =>
       this.blanks.cancel({

@@ -22,7 +22,8 @@ export const STAFF_DELIVERY_LIMITS = {
   NOTE_LENGTH: 500,
 } as const;
 
-export const PARCEL_CONDITIONS = ['INTACT', 'DAMAGED'] as const;
+/** LOST: the store does not get the rings back, also when the recipient had refused them. */
+export const PARCEL_CONDITIONS = ['INTACT', 'DAMAGED', 'LOST'] as const;
 export type ParcelCondition = (typeof PARCEL_CONDITIONS)[number];
 
 export const STAFF_DELIVERY_REASONS = {
@@ -59,15 +60,18 @@ export interface StaffDelivery {
   failureReason?: string;
   /** CUSTOMER or MEMORA; absent while nobody has said it. */
   faultParty?: string;
+  /** The rings are back in the store. A parcel has this one or `lostAt`. */
   returnedAt?: string;
   createdAt: string;
   /** What the shipper wrote about a delivery that failed. */
   failureNote?: string;
   /** Their photo of it. The link ends after ten minutes. */
   evidenceUrl?: string;
-  /** How the rings came back, and what the Manager wrote then. */
+  /** How the rings came back or that they did not, and what the Manager wrote then. */
   returnCondition?: ParcelCondition;
   returnNote?: string;
+  /** When the Manager wrote down that the parcel is lost. */
+  lostAt?: string;
 }
 
 export interface StaffDeliveryListRequest {
@@ -96,8 +100,12 @@ export interface StaffDeliveryReturnRequest {
   actor: VerifiedActor;
   deliveryId: string;
   condition: ParcelCondition;
-  /** Needed while nobody has said it. Otherwise it corrects what the shipper said. */
+  /**
+   * Needed while nobody has said it. Otherwise it corrects what the shipper said. A LOST parcel is always
+   * the fault of MEMORA.
+   */
   faultParty?: FaultParty;
+  /** Needed for LOST. */
   note?: string;
 }
 

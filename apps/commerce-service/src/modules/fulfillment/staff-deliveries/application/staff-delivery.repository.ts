@@ -29,6 +29,7 @@ export interface ListedDelivery {
   readonly deliveredAt?: Date;
   readonly failureReason?: string;
   readonly faultParty?: string;
+  /** When the Manager settled the parcel: back, or lost by `record`. */
   readonly returnedAt?: Date;
   readonly createdAt: Date;
   /** What the shipper wrote when it failed, and the Manager when it came back. */
@@ -67,7 +68,7 @@ export interface StaffDeliveryRepository {
     readonly deliveryId: string;
     readonly actorUserId: string;
   }): Promise<ListedDelivery>;
-  /** The Manager has the rings. `ringsBack` is there when the customer can get them again. */
+  /** The Manager has the rings, or they are LOST. `ringsBack`: the customer can get them again. */
   takeBack(input: {
     readonly deliveryId: string;
     readonly condition: ParcelCondition;

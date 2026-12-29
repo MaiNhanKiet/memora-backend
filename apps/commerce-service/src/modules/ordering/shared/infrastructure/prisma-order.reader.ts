@@ -18,6 +18,7 @@ import { readStoredLines } from '../../../shared/ring-designs/price-lines-json';
 import { promisedDay } from '../../../shared/ring-production/promised-day';
 import { PART_NAMES, partName } from '../../../shared/stock-levels/part-name';
 import type { OrderReader } from '../application/order-reader.port';
+import { isAnswered } from '../domain/shortage';
 import type {
   StoredComponent,
   StoredEngraving,
@@ -25,7 +26,8 @@ import type {
   StoredPayment,
   StoredRing,
 } from '../domain/stored-order';
-import { SHORTAGE_PARTS, toStoredShortage } from './shortage-row';
+import { findSubstitutes, PART_OF_RING } from './find-substitutes';
+import { toStoredShortage } from './shortage-row';
 import { deliveriesOf } from './stored-deliveries';
 import { readAddress, readSnapshot } from './stored-order-json';
 
@@ -47,6 +49,10 @@ const COMPONENT_PARTS = {
     orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
   },
 } satisfies Prisma.ring_item_componentsInclude;
+
+const WITH_PART = {
+  ring_item_components: { include: PART_OF_RING },
+} satisfies Prisma.material_shortagesInclude;
 
 type RingRow = Prisma.ring_itemsGetPayload<{ include: typeof RING_PARTS }>;
 type EngravingRow = RingRow['ring_engravings'][number];
@@ -107,7 +113,7 @@ export class PrismaOrderReader implements OrderReader {
           closed_at: null,
           ring_item_components: { ring_items: { order_id: orderId } },
         },
-        include: SHORTAGE_PARTS,
+        include: WITH_PART,
         // Those of one moment as the rings show them.
         orderBy: [
           { created_at: 'asc' },
@@ -167,7 +173,7 @@ export class PrismaOrderReader implements OrderReader {
         refundOf: payment.payments?.payment_type as
           OrderPaymentType | undefined,
       })),
-      shortages: shortages.map(toStoredShortage),
+      shortages: await withSubstitutes(this.prisma, shortages),
       deliveries,
       deliveryRequest: deliveryRequest
         ? toDeliveryRequest(deliveryRequest, row.delivery_fee_vnd)
@@ -175,6 +181,24 @@ export class PrismaOrderReader implements OrderReader {
       receivedBy,
     };
   }
+}
+
+/** The customer is only offered another stone when there is one. Nobody asks before the Manager answered. */
+function withSubstitutes(
+  prisma: PrismaService,
+  rows: readonly Prisma.material_shortagesGetPayload<{
+    include: typeof WITH_PART;
+  }>[],
+): Promise<StoredOrder['shortages']> {
+  return Promise.all(
+    rows.map(async (row) => {
+      const shortage = toStoredShortage(row);
+      const found = isAnswered(shortage)
+        ? await findSubstitutes(prisma, row.ring_item_components, new Date())
+        : [];
+      return { ...shortage, hasSubstitute: found.length > 0 };
+    }),
+  );
 }
 
 /** An order has no column for it: `completeOrder` writes it into the audit log. */

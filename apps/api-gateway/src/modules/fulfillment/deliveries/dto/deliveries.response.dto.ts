@@ -83,6 +83,15 @@ export class StaffDeliveryDto {
   returnedAt!: string | null;
 
   @ApiProperty({
+    format: 'date-time',
+    nullable: true,
+    type: String,
+    description:
+      'The parcel is lost: when it was written down, instead of `returnedAt`',
+  })
+  lostAt!: string | null;
+
+  @ApiProperty({
     nullable: true,
     type: String,
     description: 'What the shipper wrote about a delivery that failed',
@@ -100,7 +109,7 @@ export class StaffDeliveryDto {
   @ApiProperty({
     enum: PARCEL_CONDITIONS,
     nullable: true,
-    description: 'How the rings came back',
+    description: 'How the rings came back, or LOST',
   })
   returnCondition!: ParcelCondition | null;
 

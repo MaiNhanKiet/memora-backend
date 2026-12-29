@@ -8,6 +8,7 @@ import type {
 import { recordAudit } from '../../../shared/audit-trail/record-audit';
 import type { ShortenedTrip } from '../../../shared/deliveries/close-gap';
 import { withdrawRequest } from '../../../shared/deliveries/delivery-requests';
+import { readLostParcels } from '../../../shared/deliveries/lost-parcels';
 import {
   endDeliveries,
   lockBooking,
@@ -23,6 +24,7 @@ import {
 } from '../../../shared/stock-levels/hold-stock';
 import {
   issuedPartsOf,
+  returnedParts,
   undecidedParts,
 } from '../../../shared/stock-levels/issued-parts';
 import type { ShortOrder } from '../../../shared/stock-levels/write-shortages';
@@ -111,6 +113,10 @@ export async function cancelPaidOrder(
   const issued = await issuedPartsOf(tx, order.id);
   const details =
     issuedParts === 'LATER' ? [] : undecidedParts(issued, issuedParts);
+  if (details.length === 0 && issuedParts !== 'LATER') {
+    const isLost = await isParcelLost(tx, order);
+    if (isLost) details.push(...returnedParts(issued, issuedParts));
+  }
   if (details.length > 0) {
     return { refused: ORDER_REASONS.CANCEL_NEEDS_PARTS_DECISION, details };
   }
@@ -178,4 +184,18 @@ export async function cancelPaidOrder(
     endedWork,
     shortenedTrip,
   };
+}
+
+/** The rings the parts are in are lost. Once they are made again the order is not DELIVERY_FAILED. */
+async function isParcelLost(
+  tx: Prisma.TransactionClient,
+  order: orders,
+): Promise<boolean> {
+  if (order.status !== 'DELIVERY_FAILED') return false;
+  const last = await tx.deliveries.findFirst({
+    where: { order_id: order.id, status: { in: ['FAILED', 'REJECTED'] } },
+    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+    select: { id: true },
+  });
+  return (await readLostParcels(tx, last ? [last.id] : [])).size > 0;
 }

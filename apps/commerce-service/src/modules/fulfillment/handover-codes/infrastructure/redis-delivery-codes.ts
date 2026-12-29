@@ -69,6 +69,17 @@ export class RedisDeliveryCodes implements DeliveryCodes {
       : { kind: answer as Exclude<CodeCheck['kind'], 'WRONG'> };
   }
 
+  async isLocked(deliveryId: string): Promise<boolean | undefined> {
+    try {
+      const found = await this.ask((client) =>
+        client.hexists(keyOf(deliveryId), 'locked'),
+      );
+      return found === 1;
+    } catch {
+      return undefined;
+    }
+  }
+
   async drop(deliveryId: string): Promise<void> {
     try {
       await this.ask((client) => client.del(keyOf(deliveryId)));

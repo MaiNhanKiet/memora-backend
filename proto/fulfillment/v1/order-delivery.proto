@@ -30,6 +30,8 @@ message OrderDelivery {
   // Only for staff, when it is on a trip.
   optional string trip_id = 13;
   optional string trip_code = 14;
+  // The rings are lost: the store wrote it down then. Instead of returned_at.
+  optional string lost_at = 15;
 }
 
 message DeliveryRequestAddress {

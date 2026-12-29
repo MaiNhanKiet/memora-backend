@@ -47,6 +47,8 @@ export interface StoredDelivery extends DeliveryTry {
   readonly announcedAt?: Date;
   readonly deliveredAt?: Date;
   readonly failureReason?: string;
+  /** `returnedAt` is when the store wrote down that the rings are lost. */
+  readonly isLost: boolean;
 }
 
 export interface StoredEngraving {
@@ -127,7 +129,10 @@ export interface StoredOrder {
   /** Oldest first. */
   readonly payments: readonly StoredPayment[];
   /** The open ones, oldest first. */
-  readonly shortages: readonly StoredShortage[];
+  readonly shortages: readonly (StoredShortage & {
+    /** Another stone of the shop can take its place now. */
+    readonly hasSubstitute: boolean;
+  })[];
   /** Newest first, without those that were cancelled. */
   readonly deliveries: readonly StoredDelivery[];
   /** The open one, or the last one that was answered. */

@@ -126,7 +126,7 @@ export function ApiCancelAdminOrderDocs() {
     }),
     ApiPreconditionFailedResponse({
       description:
-        '`CANCEL_NEEDS_CUSTOMER_AGREEMENT`: less than everything goes back; send `customerAgreed`. `CANCEL_NEEDS_PARTS_DECISION`: `issuedParts` is not exactly what the Jewelers have; the `field` of each detail `PART_ISSUED` is an `allocationId`, and `PART_NOT_ISSUED` is one that was sent and is not one of them.',
+        '`CANCEL_NEEDS_CUSTOMER_AGREEMENT`: less than everything goes back; send `customerAgreed`. `CANCEL_NEEDS_PARTS_DECISION`: `issuedParts` is not exactly what the Jewelers have; the `field` of each detail `PART_ISSUED` is an `allocationId`, and `PART_NOT_ISSUED` is one that was sent and is not one of them. `PART_LOST`: the parcel is lost, so the part can only be `SCRAP`.',
     }),
   );
 }
@@ -135,7 +135,7 @@ export function ApiResolveDeliveryFailureDocs() {
   return applyDecorators(
     ApiStaffRoute(
       'Decide what happens after a delivery that failed',
-      'For an order that is DELIVERY_FAILED and whose rings are back. REDELIVER: it is READY_FOR_FULFILLMENT and the customer picks another day without paying again, or collects the rings after too many failures. REWORK: the rings wait for a Jeweler again and the order is PROCESSING; they keep their parts and serial numbers. To end the order, cancel it. Repeated with the same body: the same answer.',
+      'For an order that is DELIVERY_FAILED and whose rings are back. REDELIVER: it is READY_FOR_FULFILLMENT and the customer picks another day without paying again, or collects the rings after too many failures. REWORK: the rings wait for a Jeweler again and the order is PROCESSING; they keep their parts and serial numbers. Of a lost parcel only REWORK is possible, always for all rings: their old parts are written off, new ones are held as after a deposit, the customer pays nothing and the serial numbers are given again at the quality check. To end the order, cancel it. Repeated with the same body: the same answer.',
       'order.manage',
     ),
     ApiSuccessResponse({ type: AdminOrderDto }),
@@ -147,7 +147,7 @@ export function ApiResolveDeliveryFailureDocs() {
     }),
     ApiConflictResponse({
       description:
-        '`ORDER_NOT_DELIVERY_FAILED`: or it was decided in another way. `ORDER_PARCEL_NOT_BACK`: take the rings back first.',
+        '`ORDER_NOT_DELIVERY_FAILED`: or it was decided in another way. `ORDER_PARCEL_NOT_BACK`: take the rings back first. `ORDER_PARCEL_LOST`: REDELIVER, or the fault of the customer, for a lost parcel.',
     }),
     ApiPreconditionFailedResponse({
       description:

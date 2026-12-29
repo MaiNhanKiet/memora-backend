@@ -75,7 +75,7 @@ export function ApiListSubstitutesDocs() {
   return applyDecorators(
     ApiBuyerRoute(
       'Stones that can take the place of the missing one',
-      'The same shape and size, allowed for this ring and in stock now. Empty: there is none, or the missing part is a blank. Nothing is held until the customer chooses.',
+      'The same shape, size and colour, allowed for this ring and in stock now. Empty: there is none, or the missing part is a blank. Nothing is held until the customer chooses.',
     ),
     ApiSuccessResponse({ type: SubstituteStoneDto, isArray: true }),
     shortageNotFound(),
