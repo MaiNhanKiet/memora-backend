@@ -12,6 +12,7 @@ import type {
 import type { CartItemStone } from '../design/cart.grpc';
 import type { DesignType } from '../design/design.grpc';
 import type {
+  DeliveryRequest,
   DeliveryShift,
   FaultParty,
   OrderDelivery,
@@ -88,6 +89,8 @@ export const CUSTOMER_ACTIONS = [
   'DECIDE_SHORTAGE',
   /** The rings are ready and no delivery is on its way or being paid. */
   'CHOOSE_DELIVERY_DATE',
+  /** The store proposed a delivery, see `deliveryRequest`. Choosing another day answers it too. */
+  'ANSWER_DELIVERY_PROPOSAL',
   'PAY_BALANCE',
   /** Paid in full: the rings wait in the store. */
   'COLLECT_AT_STORE',
@@ -106,6 +109,8 @@ export const ORDER_TIMELINE_CODES = [
   'DEPOSIT_PAID',
   'FULFILLMENT_CHANGED',
   'BALANCE_PAID',
+  'DELIVERY_REQUESTED',
+  'DELIVERY_REQUEST_ANSWERED',
   'DELIVERY_BOOKED',
   'OUT_FOR_DELIVERY',
   'DELIVERED',
@@ -423,6 +428,10 @@ export interface OrderDetail {
   deliveries?: OrderDelivery[];
   /** COMPLETED: who took the rings. */
   receivedBy?: string;
+  /** The open one, or the last one that was answered. */
+  deliveryRequest?: DeliveryRequest;
+  /** Until then the customer can ask for this afternoon. Absent when it is not possible now. */
+  sameDayUntil?: string;
 }
 
 export interface OrderListRequest {

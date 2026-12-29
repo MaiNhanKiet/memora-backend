@@ -7,6 +7,7 @@ import type { DayStop } from '../domain/plan-day';
 export interface BookedStop extends DayStop {
   readonly deliveryId: string;
   readonly orderCode: string;
+  readonly address: string;
   /** `YYYY-MM-DD` */
   readonly date: string;
 }
@@ -58,6 +59,7 @@ export async function readStops(
     deliveryId: row.id,
     orderId: row.order_id,
     orderCode: row.orders.order_code,
+    address: readAddress(row.orders.delivery_address).address,
     date: dayOf(row.delivery_date),
     shift: row.shift as DeliveryShift,
     point: readPoint(row.orders.delivery_address),

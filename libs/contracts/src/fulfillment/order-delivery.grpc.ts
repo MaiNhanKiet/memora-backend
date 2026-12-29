@@ -59,3 +59,45 @@ export interface OrderDelivery {
   tripId?: string;
   tripCode?: string;
 }
+
+/**
+ * What a customer asks the store for. SAME_DAY: the booked rings this afternoon. SUPPORT: a day or an
+ * address that cannot be chosen alone.
+ */
+export const DELIVERY_REQUEST_TYPES = ['SAME_DAY', 'SUPPORT'] as const;
+export type DeliveryRequestType = (typeof DELIVERY_REQUEST_TYPES)[number];
+
+/** Open: PENDING waits for the store, PROPOSED for the customer or for the money of the day they took. */
+export const DELIVERY_REQUEST_STATES = [
+  'PENDING',
+  'PROPOSED',
+  'CONFIRMED',
+  'REJECTED',
+  'CANCELLED',
+] as const;
+export type DeliveryRequestState = (typeof DELIVERY_REQUEST_STATES)[number];
+
+/** As `OrderAddress`. 0 is not on the wire. */
+export interface DeliveryRequestAddress {
+  address: string;
+  lat?: number;
+  lng?: number;
+  note?: string;
+}
+
+export interface DeliveryRequest {
+  requestId: string;
+  requestType: DeliveryRequestType;
+  status: DeliveryRequestState;
+  customerNote?: string;
+  /** SUPPORT: where the rings should go instead of the address of the order. */
+  deliveryAddress?: DeliveryRequestAddress;
+  /** What the store offers or booked. PROPOSED: not answered yet; HOLD: accepted and not paid. */
+  delivery?: OrderDelivery;
+  /** With `delivery` of a SUPPORT request: what the delivery costs. */
+  feeVnd?: string;
+  /** What the store says, also with a proposal. */
+  replyNote?: string;
+  createdAt: string;
+  repliedAt?: string;
+}

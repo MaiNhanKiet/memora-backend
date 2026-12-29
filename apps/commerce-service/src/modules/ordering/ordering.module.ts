@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { BalancesModule } from './balances/balances.module';
+import { OpenBalancesModule } from './balances/open-balances.module';
 import { CancellationModule } from './cancellation/cancellation.module';
 import { CheckoutModule } from './checkout/checkout.module';
 import { DeliveryFailuresModule } from './delivery-failures/delivery-failures.module';
@@ -14,6 +15,7 @@ import { ShortagesModule } from './shortages/shortages.module';
     CheckoutModule,
     DepositsModule,
     BalancesModule,
+    OpenBalancesModule,
     OrdersModule,
     HandoverModule,
     DeliveryFailuresModule,

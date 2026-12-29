@@ -66,4 +66,6 @@ export interface StoredDay {
   readonly leftOut?: ReadonlyMap<string, NoTripCause>;
   /** Deliveries that were a stop of a trip of the day once. */
   readonly hadTrip: ReadonlySet<string>;
+  /** Requests for this very day that nobody has decided. */
+  readonly waitingSameDayCount: number;
 }

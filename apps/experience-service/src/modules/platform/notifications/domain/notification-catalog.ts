@@ -345,28 +345,38 @@ export const NOTIFICATION_CATALOG: Readonly<
           ],
     facts: (v) => facts('Đơn hàng', v.orderCode, 'Nhẫn đang ở', 'Cửa hàng'),
   },
+  // Every answer to a customer who needs help with a delivery. DECLINED: nothing is offered.
   DELIVERY_PROPOSAL: {
-    required: [
-      'orderCode',
-      'deliveryDate',
-      'deliverySession',
-      'feeAmount',
-      'actionPath',
-    ],
-    choices: SESSIONS,
+    required: ['orderCode', 'actionPath'],
+    choices: { ...SESSIONS, outcome: ['DECLINED'] },
+    requiredFor: (v) =>
+      v.outcome === 'DECLINED'
+        ? ['replyNote']
+        : ['deliveryDate', 'deliverySession', 'feeAmount'],
     email: true,
-    title: (v) => `Cửa hàng đề xuất lịch giao cho đơn ${v.orderCode}`,
-    body: (v) => [
-      `Cửa hàng có thể giao vào buổi ${v.deliverySession} ${v.deliveryDate}, phí giao ${v.feeAmount}.`,
-      'Mở đơn hàng để đồng ý hoặc chọn cách nhận khác.',
-    ],
+    title: (v) =>
+      v.outcome === 'DECLINED'
+        ? `Yêu cầu hỗ trợ giao đơn ${v.orderCode} đã đóng`
+        : `Cửa hàng đề xuất lịch giao cho đơn ${v.orderCode}`,
+    body: (v) =>
+      v.outcome === 'DECLINED'
+        ? [
+            `Lý do: ${v.replyNote}`,
+            'Đơn hàng vẫn giữ nguyên như trước khi bạn gửi yêu cầu.',
+          ]
+        : [
+            `Cửa hàng có thể giao vào buổi ${v.deliverySession} ${v.deliveryDate}, phí giao ${v.feeAmount}.`,
+            'Mở đơn hàng để đồng ý hoặc chọn cách nhận khác.',
+          ],
     facts: (v) =>
-      facts(
-        'Lịch đề xuất',
-        `${capitalized(v.deliverySession)} ${v.deliveryDate}`,
-        'Phí giao',
-        v.feeAmount,
-      ),
+      v.outcome === 'DECLINED'
+        ? facts('Đơn hàng', v.orderCode, 'Kết quả', 'Chưa hỗ trợ được')
+        : facts(
+            'Lịch đề xuất',
+            `${capitalized(v.deliverySession)} ${v.deliveryDate}`,
+            'Phí giao',
+            v.feeAmount,
+          ),
   },
   // `nextStep`: the order is delivered, and no day is chosen yet.
   PICKUP_REMINDER: {
@@ -498,7 +508,7 @@ export const NOTIFICATION_CATALOG: Readonly<
     body: (v) => [
       v.result === 'APPROVED'
         ? 'Cửa hàng đã nhận giao nhẫn trong hôm nay. Chúng tôi sẽ báo giờ dự kiến sau khi xếp chuyến.'
-        : 'Hôm nay cửa hàng không còn chuyến phù hợp. Mở đơn hàng để chọn ngày khác.',
+        : 'Hôm nay cửa hàng không còn chuyến phù hợp. Lịch giao bạn đã đặt vẫn giữ nguyên.',
     ],
   },
   DELIVERY_DEPARTED: {

@@ -114,6 +114,8 @@ message TripListResponse {
   bool is_planned = 3;
   // From then on no customer books the day, so it can be planned. Absent when it is not known now.
   optional string planned_from = 4;
+  // Requests for this very day that nobody has decided. No trip of its afternoon is published before.
+  int32 waiting_same_day_count = 5;
 }
 
 message TripRequest {

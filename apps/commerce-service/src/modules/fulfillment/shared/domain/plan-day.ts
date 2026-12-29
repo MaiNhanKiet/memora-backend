@@ -47,6 +47,8 @@ export interface DayToPlan<T extends DayStop> extends Driving {
   readonly stops: readonly T[];
   /** How many can drive in each shift: at most that many routes. */
   readonly shippers: Readonly<Record<TripShift, number>>;
+  /** See `RoutesToFill`. */
+  readonly rounds?: number;
 }
 
 /**
@@ -66,6 +68,7 @@ export function planDay<T extends DayStop>(day: DayToPlan<T>): DayPlan<T> {
       })),
     ),
     shifts: stops.map((stop) => stop.shift),
+    rounds: day.rounds,
   });
   return {
     routes: routes
@@ -86,6 +89,16 @@ export function timeRoute<T extends Pick<DayStop, 'point'>>(
   const path = stops.map((_, index) => index + 1);
   const times = timesBetween(stops, driving);
   return timePath(path, stops, times, driving.stopMinutes);
+}
+
+/** Whether somebody who drives only there is back in time. Otherwise no day ever has room for it. */
+export function fitsAlone(stop: DayStop, driving: Driving): boolean {
+  const { minutes } = timeRoute([stop], driving);
+  return TRIP_SHIFTS.some(
+    (shift) =>
+      (stop.shift === 'ALL_DAY' || stop.shift === shift) &&
+      minutes <= ROAD_MINUTES[shift],
+  );
 }
 
 /** An order can have a booking and a hold on the same day. */

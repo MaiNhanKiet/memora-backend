@@ -108,7 +108,7 @@ export function ApiPublishDeliveryTripDocs() {
     'The shipper and every customer of it are told, each customer with the time of arrival. Repeated: the same answer, and nobody is told again.',
     {
       conflicts:
-        '`TRIP_NOT_DRAFT`: it has started or is cancelled. `TRIP_EMPTY`: it has no stops. `TRIP_SHIFT_LEFT`: its time to leave is over. `TRIP_TOO_EARLY`: an afternoon waits until the same day cannot be booked any more. `TRIP_SHIPPER_OFF`: the shipper does not work then, choose another one. `TRIP_ORDER_NOT_READY`: `details` has one entry for each order that is not ready or not paid in full, `field` is its code.',
+        '`TRIP_NOT_DRAFT`: it has started or is cancelled. `TRIP_EMPTY`: it has no stops. `TRIP_SHIFT_LEFT`: its time to leave is over. `TRIP_TOO_EARLY`: an afternoon waits for the requests of the same day, and until they are decided (`waitingSameDayCount` of the list). `TRIP_SHIPPER_OFF`: the shipper does not work then, choose another one. `TRIP_ORDER_NOT_READY`: `details` has one entry for each order that is not ready or not paid in full, `field` is its code.',
       unavailable:
         '`STAFF_UNAVAILABLE`, `SETTINGS_UNAVAILABLE`: nothing was changed, try again',
     },

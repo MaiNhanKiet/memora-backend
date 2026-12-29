@@ -7,6 +7,7 @@ import {
 import { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { recordAudit } from '../../../shared/audit-trail/record-audit';
+import { withdrawRequest } from '../../../shared/deliveries/delivery-requests';
 import { endDeliveries } from '../../../shared/deliveries/settle-hold';
 import { lockOrder } from '../../shared/infrastructure/lock-order';
 import { deliveriesOf } from '../../shared/infrastructure/stored-deliveries';
@@ -66,6 +67,7 @@ export class PrismaFulfillmentRepository implements FulfillmentRepository {
             statuses: ['PROPOSED', 'HOLD'],
             now,
           });
+      if (!isSame) await withdrawRequest(tx, { orderId, now, actorUserId });
       const address = choice.address ? toJson(choice.address) : null;
       await tx.orders.update({
         where: { id: orderId },

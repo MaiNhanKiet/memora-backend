@@ -10,13 +10,15 @@ export interface PlanBasis {
   readonly shipperUserIds: readonly string[];
   readonly stopMinutes: number;
   readonly roads: KnownRoads;
+  /** See `RoutesToFill`. */
+  readonly rounds?: number;
 }
 
 /** `planDay` with the shippers who can drive on that day, in these shifts. */
 export function planStops<T extends DayStop>(
   date: string,
   stops: readonly T[],
-  { schedules, shipperUserIds, stopMinutes, roads }: PlanBasis,
+  { schedules, shipperUserIds, stopMinutes, roads, rounds }: PlanBasis,
   shifts: readonly TripShift[] = TRIP_SHIFTS,
 ): DayPlan<T> {
   const free = shippersOn(schedules, shipperUserIds, date);
@@ -28,5 +30,6 @@ export function planStops<T extends DayStop>(
     stopMinutes,
     store: roads.store,
     secondsBetween: roads.secondsBetween,
+    rounds,
   });
 }

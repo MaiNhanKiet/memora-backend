@@ -1,4 +1,4 @@
-import { wasBooked } from '../../shared/domain/delivery-progress';
+import { isWayLocked } from '../../../shared/deliveries/way-lock';
 import type { StoredOrder } from '../../shared/domain/stored-order';
 
 const OPEN: ReadonlySet<string> = new Set([
@@ -18,15 +18,9 @@ export function isFulfillmentOpen({
     StoredOrder['payments'][number],
     'type' | 'status'
   >[];
-  readonly deliveries: Parameters<typeof wasBooked>[0];
+  readonly deliveries: Parameters<typeof isWayLocked>[1];
 }): boolean {
-  return (
-    OPEN.has(status) &&
-    !payments.some(
-      (payment) => payment.type === 'BALANCE' && payment.status === 'SUCCEEDED',
-    ) &&
-    !wasBooked(deliveries)
-  );
+  return OPEN.has(status) && !isWayLocked(payments, deliveries);
 }
 
 interface Way {

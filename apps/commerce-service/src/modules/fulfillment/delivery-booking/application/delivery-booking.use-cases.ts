@@ -43,6 +43,7 @@ import {
   type DayStops,
   type DeliveryBookingRepository,
 } from './delivery-booking.repository';
+import { readDeliveryRules } from './delivery-rules';
 
 /** The day can change while OSRM is asked: then everything is looked at again. */
 const TRIES = 3;
@@ -65,7 +66,7 @@ export class DeliveryBookingUseCases {
     const { customerId } = requireBuyer(actor);
     return answerBooking(async () => {
       const order = await this.require(orderId, customerId);
-      const rules = await this.rules();
+      const rules = await readDeliveryRules(this.settings);
       const point = requirePicking(order, rules, now);
       const dates = openDays(now, rules);
       const [shipperUserIds, days] = await Promise.all([
@@ -132,7 +133,7 @@ export class DeliveryBookingUseCases {
     clock: () => Date,
   ): Promise<{ delivery: StoredDelivery; isNew: boolean }> {
     const { id: orderId, customerId } = order;
-    const rules = await this.rules();
+    const rules = await readDeliveryRules(this.settings);
     requirePicking(order, rules, clock());
     if (!openDays(clock(), rules).includes(choice.date)) {
       throw new Refusal(DELIVERY_REASONS.DAY_NOT_BOOKABLE);
@@ -170,32 +171,6 @@ export class DeliveryBookingUseCases {
     );
     if (!order) throw new Refusal(NOT_FOUND);
     return order;
-  }
-
-  private async rules(): Promise<DeliveryRules> {
-    const [
-      cutoffTime,
-      bookingDays,
-      holidays,
-      holdMinutes,
-      stopMinutes,
-      maxCustomerFailures,
-    ] = await Promise.all([
-      this.settings.get('delivery_cutoff_time'),
-      this.settings.get('delivery_booking_days'),
-      this.settings.get('store_holidays'),
-      this.settings.get('delivery_hold_minutes'),
-      this.settings.get('delivery_stop_minutes'),
-      this.settings.get('delivery_max_customer_failures'),
-    ]);
-    return {
-      cutoffTime,
-      bookingDays,
-      holidays,
-      holdMinutes,
-      stopMinutes,
-      maxCustomerFailures,
-    };
   }
 }
 

@@ -112,9 +112,6 @@ export function pickingRefusal(
   ) {
     return DELIVERY_REASONS.DATE_LOCKED;
   }
-  if (deliveries.some(({ status }) => status === 'PROPOSED')) {
-    return DELIVERY_REASONS.PROPOSAL_OPEN;
-  }
   const failed = deliveries.filter(
     ({ status }) => status === 'FAILED' || status === 'REJECTED',
   );

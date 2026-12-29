@@ -6,7 +6,7 @@ import {
 } from '../../shared/application/payment-links.port';
 import { PaymentQrs } from '../../shared/application/payment-qrs';
 import type { ReceivedMoney } from '../../shared/application/received-money';
-import type { OpenBalance } from '../../shared/domain/stored-order';
+import type { OpenBalance } from '../../../shared/orders/open-balances.port';
 import { BalanceNotices } from './balance-notices';
 import {
   BALANCE_REPOSITORY,

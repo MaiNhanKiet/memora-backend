@@ -60,7 +60,7 @@ export const TRIP_REASONS = {
   STOP_NOT_POSSIBLE: 'TRIP_STOP_NOT_POSSIBLE',
   /** 409 with details: the minutes it takes and the minutes there are. */
   TOO_LONG: 'TRIP_TOO_LONG',
-  /** 409: a trip of the afternoon waits for the requests of the same day. */
+  /** 409: a trip of the afternoon waits for the requests of the same day, and until they are decided. */
   TOO_EARLY: 'TRIP_TOO_EARLY',
   /** 409: not active any more, or not working in that shift. */
   SHIPPER_OFF: 'TRIP_SHIPPER_OFF',
@@ -161,6 +161,8 @@ export interface TripListResponse {
   isPlanned?: boolean;
   /** From then on no customer books the day, so it can be planned. Absent when the settings do not answer. */
   plannedFrom?: string;
+  /** Requests for this very day that nobody has decided. No trip of its afternoon is published before. */
+  waitingSameDayCount?: number;
 }
 
 export interface TripRequest {

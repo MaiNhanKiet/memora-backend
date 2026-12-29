@@ -1,11 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { codeOf } from '../../../shared/experience-grpc/asset-files';
+import { DEFAULT_MAX_SNAP_METERS } from '../../../shared/roads/max-snap';
 import { Osrm } from '../../../shared/roads/osrm';
 import type { RoadPoint } from '../../../shared/roads/road-point';
 import type { AreaCheck, ServiceArea } from '../application/service-area.port';
 
-const DEFAULT_MAX_SNAP_METERS = 500;
 const DEFAULT_MAX_ROAD_KM = 30;
 
 @Injectable()

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ORDER_REASONS } from '@app/contracts';
 import { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import { withdrawRequest } from '../../../shared/deliveries/delivery-requests';
 import { endDeliveries } from '../../../shared/deliveries/settle-hold';
 import { completeOrder } from '../../../shared/orders/complete-order';
 import { remainingOf } from '../../../shared/orders/remaining';
@@ -54,6 +55,7 @@ export class PrismaHandoverRepository implements HandoverRepository {
         return { refused: ORDER_REASONS.NOT_PAID, remainingVnd };
       }
       await endDeliveries(tx, { orderId, statuses: ['PROPOSED', 'HOLD'], now });
+      await withdrawRequest(tx, { orderId, now, actorUserId });
       const warrantyUntil = await completeOrder(tx, {
         order,
         warrantyMonths,

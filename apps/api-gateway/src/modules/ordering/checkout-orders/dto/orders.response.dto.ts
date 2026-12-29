@@ -2,6 +2,8 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   CUSTOMER_ACTIONS,
   DELIVERY_NEXT_STEPS,
+  DELIVERY_REQUEST_STATES,
+  DELIVERY_REQUEST_TYPES,
   DELIVERY_SHIFTS,
   DELIVERY_STATES,
   DESIGN_TYPES,
@@ -13,6 +15,8 @@ import {
   RING_ITEM_STATUSES,
   type CustomerAction,
   type DeliveryNextStep,
+  type DeliveryRequestState,
+  type DeliveryRequestType,
   type DeliveryShift,
   type DeliveryState,
   type DesignType,
@@ -431,6 +435,60 @@ export class OrderDeliveryDto {
   nextStep!: DeliveryNextStep | null;
 }
 
+export class DeliveryRequestDto {
+  @ApiProperty({ format: 'uuid' })
+  requestId!: string;
+
+  @ApiProperty({ enum: DELIVERY_REQUEST_TYPES })
+  requestType!: DeliveryRequestType;
+
+  @ApiProperty({
+    enum: DELIVERY_REQUEST_STATES,
+    description:
+      'PENDING: the store has not answered. PROPOSED: the store offers `delivery`; its status is HOLD when the customer accepted and has to pay. CONFIRMED: booked. REJECTED: see `replyNote`.',
+  })
+  status!: DeliveryRequestState;
+
+  @ApiProperty({ type: String, nullable: true })
+  customerNote!: string | null;
+
+  @ApiProperty({
+    type: OrderDeliveryAddressDto,
+    nullable: true,
+    description:
+      'Where the customer wants the rings instead of the address of the order',
+  })
+  deliveryAddress!: OrderDeliveryAddressDto | null;
+
+  @ApiProperty({
+    type: OrderDeliveryDto,
+    nullable: true,
+    description: 'What the store offers, or booked',
+  })
+  delivery!: OrderDeliveryDto | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    example: 90000,
+    description: 'SUPPORT, with `delivery`: what the delivery costs',
+  })
+  feeVnd!: number | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'What the store says, also with a proposal',
+  })
+  replyNote!: string | null;
+
+  @ApiProperty({ format: 'date-time' })
+  createdAt!: string;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  repliedAt!: string | null;
+}
+
 /** What the buyer and the staff both see of an order. */
 export class OrderFieldsDto {
   @ApiProperty({ format: 'uuid' })
@@ -465,7 +523,7 @@ export class OrderFieldsDto {
     enum: CUSTOMER_ACTIONS,
     isArray: true,
     description:
-      'What the customer has to do now. CONFIRM_ENGRAVING: open the engravings of the rings, `GET /orders/:orderId/items/:ringItemId/engravings`. PAY_BALANCE: the rings are ready, `POST /orders/:orderId/payments`.',
+      'What the customer has to do now. CONFIRM_ENGRAVING: open the engravings of the rings, `GET /orders/:orderId/items/:ringItemId/engravings`. PAY_BALANCE: the rings are ready, `POST /orders/:orderId/payments`. ANSWER_DELIVERY_PROPOSAL: the store proposes a day, see `deliveryRequest`.',
   })
   customerActions!: CustomerAction[];
 
@@ -474,6 +532,23 @@ export class OrderFieldsDto {
     description: 'Newest first, without those that were cancelled',
   })
   deliveries!: OrderDeliveryDto[];
+
+  @ApiProperty({
+    type: DeliveryRequestDto,
+    nullable: true,
+    description:
+      'What the customer asked the store for: the open request, or the last one that was answered. A day that is only proposed is here and not in `deliveries`.',
+  })
+  deliveryRequest!: DeliveryRequestDto | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description:
+      'Until then the customer can ask for the rings this afternoon, `POST /orders/:orderId/delivery-requests`. Null when that is not possible now.',
+  })
+  sameDayUntil!: string | null;
 
   @ApiProperty({ type: String, nullable: true, example: 'Quá hạn cọc' })
   cancelReason!: string | null;

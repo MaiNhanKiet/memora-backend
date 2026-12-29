@@ -1,5 +1,10 @@
 import type { ErrorReason } from '@app/common';
 import { DELIVERY_ISSUES, type DeliveryFeeBand } from '@app/contracts';
+import {
+  deliveryIssue,
+  feeBandOf,
+  shownKm,
+} from '../../../shared/deliveries/delivery-issues';
 
 /** What the routing service knows about a point. */
 export type RoadDistance =
@@ -15,31 +20,14 @@ export function deliveryQuote(
   bands: readonly DeliveryFeeBand[],
 ): DeliveryQuote {
   if ('problem' in distance && distance.problem === 'OFF_ROAD') {
-    return refused(
-      DELIVERY_ISSUES.OFF_ROAD,
-      'Điểm giao cách đường đi quá xa, hãy chọn lại trên bản đồ',
-    );
+    return { issue: deliveryIssue(DELIVERY_ISSUES.OFF_ROAD) };
   }
-  // The distance people see decides: 10.04 km is shown and charged as 10.
-  const km = 'km' in distance ? Math.round(distance.km * 10) / 10 : Infinity;
-  const band = bands.find(({ max_km }) => km <= max_km);
-  if (!band) {
-    return refused(
-      DELIVERY_ISSUES.TOO_FAR,
-      'Địa chỉ này nằm ngoài khu vực giao hàng, hãy chọn nhận tại cửa hàng',
-    );
-  }
+  const km = 'km' in distance ? shownKm(distance.km) : Infinity;
+  const band = feeBandOf(km, bands);
+  if (!band) return { issue: deliveryIssue(DELIVERY_ISSUES.TOO_FAR) };
   return { feeVnd: BigInt(band.fee_vnd), distanceKm: km };
 }
 
-/** Rings are only delivered in Ho Chi Minh City (FUL-01). */
 export function outsideCity(): DeliveryQuote {
-  return refused(
-    DELIVERY_ISSUES.OUTSIDE_CITY,
-    'MEMORA chỉ giao trong Thành phố Hồ Chí Minh, hãy chọn nhận tại cửa hàng',
-  );
-}
-
-function refused(code: string, message: string): DeliveryQuote {
-  return { issue: { code, message, field: 'deliveryAddress' } };
+  return { issue: deliveryIssue(DELIVERY_ISSUES.OUTSIDE_CITY) };
 }

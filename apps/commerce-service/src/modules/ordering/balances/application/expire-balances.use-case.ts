@@ -8,7 +8,7 @@ import {
   type PaymentLinks,
 } from '../../shared/application/payment-links.port';
 import { BATCH, PaymentSweep } from '../../shared/application/payment-sweep';
-import type { OpenBalance } from '../../shared/domain/stored-order';
+import type { OpenBalance } from '../../../shared/orders/open-balances.port';
 import { BalanceSettlement } from './balance-settlement';
 import {
   BALANCE_REPOSITORY,

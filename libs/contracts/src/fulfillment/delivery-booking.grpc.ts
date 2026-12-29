@@ -27,8 +27,6 @@ export const DELIVERY_REASONS = {
   PARCEL_NOT_BACK: 'DELIVERY_PARCEL_NOT_BACK',
   /** 409: it failed because of the customer too often; the rings are collected at the store. */
   STORE_ONLY: 'DELIVERY_STORE_ONLY',
-  /** 409: the store proposed a delivery that the customer has to answer first. */
-  PROPOSAL_OPEN: 'DELIVERY_PROPOSAL_OPEN',
   /** 409: the day changed all the time meanwhile, or the last payment is still being checked. */
   TRY_AGAIN: 'DELIVERY_TRY_AGAIN',
   /** 503: the driving times cannot be asked now. */

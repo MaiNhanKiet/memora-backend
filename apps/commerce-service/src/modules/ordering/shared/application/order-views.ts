@@ -2,15 +2,21 @@ import { Inject, Injectable } from '@nestjs/common';
 import { RpcException } from '@nestjs/microservices';
 import { isUUID } from 'class-validator';
 import { ORDER_REASONS, type OrderDetail } from '@app/contracts';
+import {
+  isBookedLater,
+  sameDayDecision,
+  sameDayRefusal,
+} from '../../../shared/deliveries/same-day';
 import { AssetFiles } from '../../../shared/experience-grpc/asset-files';
 import { AssetLinks } from '../../../shared/experience-grpc/asset-links';
 import { PlatformSettings } from '../../../shared/experience-grpc/platform-settings';
+import { vietnamDate } from '../../../shared/vietnam-day';
 import { deliveryProgress } from '../domain/delivery-progress';
 import type { StoredOrder } from '../domain/stored-order';
 import { failureLimit } from './failure-limit';
 import { refusal } from './order-errors';
 import { ORDER_READER, type OrderReader } from './order-reader.port';
-import { toOrderDetail, type OrderViewer } from './order-view';
+import { isPaidInFull, toOrderDetail, type OrderViewer } from './order-view';
 
 /** Finds an order and shows it, the same way after every action. */
 @Injectable()
@@ -35,19 +41,59 @@ export class OrderViews {
       deliveryProgress(order.deliveries),
     ]);
     const cutoffTime = await this.cutoffTime(order);
+    const sameDayUntil = await this.sameDayUntil(order, new Date());
     return this.show(
-      (viewer) => toOrderDetail(order, { ...viewer, maxFailures, cutoffTime }),
+      (viewer) =>
+        toOrderDetail(order, {
+          ...viewer,
+          maxFailures,
+          cutoffTime,
+          sameDayUntil,
+        }),
       isStaff,
     );
   }
 
-  /** Only until when the day can change needs it: without the settings the order is still worth showing. */
+  /** Whether anybody drives this afternoon is said when the customer asks. */
+  private async sameDayUntil(
+    order: StoredOrder,
+    now: Date,
+  ): Promise<Date | undefined> {
+    const { deliveries, deliveryRequest: asked } = order;
+    const booked = deliveries.find(({ status }) => status === 'BOOKED');
+    const wish = {
+      isPaid: isPaidInFull(order),
+      booking: booked && {
+        date: booked.deliveryDate,
+        isPublished: booked.announcedAt !== undefined,
+      },
+    };
+    const isOpen = asked?.status === 'PENDING' || asked?.status === 'PROPOSED';
+    if (isOpen || !isBookedLater(wish, vietnamDate(now))) return undefined;
+    return this.orNothing(async () => {
+      const [sameDayCutoffTime, holidays] = await Promise.all([
+        this.settings.get('delivery_same_day_cutoff_time'),
+        this.settings.get('store_holidays'),
+      ]);
+      const rules = { sameDayCutoffTime, holidays };
+      return sameDayRefusal(wish, rules, now)
+        ? undefined
+        : sameDayDecision(vietnamDate(now), sameDayCutoffTime).from;
+    });
+  }
+
+  /** Only until when the day can change needs it. */
   private async cutoffTime({
     deliveries,
   }: StoredOrder): Promise<string | undefined> {
     if (!deliveries.some(({ status }) => status === 'BOOKED')) return undefined;
+    return this.orNothing(() => this.settings.get('delivery_cutoff_time'));
+  }
+
+  /** Without the settings the order is still worth showing. */
+  private async orNothing<T>(read: () => Promise<T>): Promise<T | undefined> {
     try {
-      return await this.settings.get('delivery_cutoff_time');
+      return await read();
     } catch (error: unknown) {
       if (!(error instanceof RpcException)) throw error;
       return undefined;

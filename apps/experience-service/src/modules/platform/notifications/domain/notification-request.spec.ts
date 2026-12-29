@@ -148,7 +148,10 @@ describe('notification catalog', () => {
     for (const [key, values] of Object.entries(choices)) {
       for (const value of values) {
         const base = { ...sample(type), [key]: value };
-        for (const key2 of requiredFor?.(base) ?? []) base[key2] = `[${key2}]`;
+        for (const key2 of requiredFor?.(base) ?? []) {
+          // What has choices itself needs one of them.
+          base[key2] ??= choices[key2]?.[0] ?? `[${key2}]`;
+        }
         const { draft } = parseNotificationRequest(
           request({ notificationType: type, variables: base }),
         );
@@ -303,6 +306,37 @@ describe('notification catalog', () => {
       }
     },
   );
+
+  it('offers a day, or says why there is none', () => {
+    const draft = (
+      notificationType: NotificationType,
+      more: Record<string, string>,
+    ) =>
+      parseNotificationRequest(
+        request({
+          notificationType,
+          variables: {
+            orderCode: 'MEM1',
+            actionPath: `/orders/${USER}`,
+            ...more,
+          },
+        }),
+      ).draft;
+    const day = { deliveryDate: '02/03/2027', deliverySession: 'chiều' };
+    const offer = draft('DELIVERY_PROPOSAL', { ...day, feeAmount: '90.000đ' });
+    expect(offer.body).toContain('buổi chiều 02/03/2027, phí giao 90.000đ');
+    const declined = { outcome: 'DECLINED', replyNote: 'Xa quá' };
+    expect(draft('DELIVERY_PROPOSAL', declined).body).toContain('Xa quá');
+    for (const missing of [day, { outcome: 'DECLINED' }]) {
+      expect(() => draft('DELIVERY_PROPOSAL', missing)).toThrow(
+        NOTIFICATION_REASONS.MISSING_VARIABLE,
+      );
+    }
+    // The day that was booked before is still booked.
+    const notToday = draft('DELIVERY_SAME_DAY_RESULT', { result: 'DECLINED' });
+    expect(notToday.body).toContain('vẫn giữ nguyên');
+    expect(notToday.body).not.toMatch(/chọn (lại|ngày)/);
+  });
 
   it('tells the Manager why a trip is late', () => {
     const late = (more: object) =>
