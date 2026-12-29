@@ -12,6 +12,10 @@ import {
   deliveryBookingGrpcClientOptions,
 } from './clients/delivery-booking-grpc.client';
 import {
+  DeliveryRequestsGrpcClient,
+  deliveryRequestsGrpcClientOptions,
+} from './clients/delivery-requests-grpc.client';
+import {
   HandoverCodeGrpcClient,
   handoverCodeGrpcClientOptions,
 } from './clients/handover-code-grpc.client';
@@ -34,6 +38,8 @@ import {
 import { DeliveriesController } from './deliveries/controllers/deliveries.controller';
 import { DeliveryAreasController } from './delivery-areas/controllers/delivery-areas.controller';
 import { DeliveryBookingController } from './delivery-booking/controllers/delivery-booking.controller';
+import { DeliveryRequestsController } from './delivery-requests/controllers/delivery-requests.controller';
+import { OwnDeliveryRequestsController } from './delivery-requests/controllers/own-delivery-requests.controller';
 import { DeliveryTripsController } from './delivery-trips/controllers/delivery-trips.controller';
 import { HandoverCodeController } from './handover-code/controllers/handover-code.controller';
 import { ShipperSchedulesController } from './shipper-schedules/controllers/shipper-schedules.controller';
@@ -45,6 +51,7 @@ import { ShipperTripsController } from './shipper-trips/controllers/shipper-trip
     ClientsModule.registerAsync([
       deliveryAreaGrpcClientOptions(),
       deliveryBookingGrpcClientOptions(),
+      deliveryRequestsGrpcClientOptions(),
       handoverCodeGrpcClientOptions(),
       shipperSchedulesGrpcClientOptions(),
       shipperTripsGrpcClientOptions(),
@@ -56,14 +63,17 @@ import { ShipperTripsController } from './shipper-trips/controllers/shipper-trip
     DeliveriesController,
     DeliveryAreasController,
     DeliveryBookingController,
+    DeliveryRequestsController,
     DeliveryTripsController,
     HandoverCodeController,
+    OwnDeliveryRequestsController,
     ShipperSchedulesController,
     ShipperTripsController,
   ],
   providers: [
     DeliveryAreaGrpcClient,
     DeliveryBookingGrpcClient,
+    DeliveryRequestsGrpcClient,
     HandoverCodeGrpcClient,
     ShipperSchedulesGrpcClient,
     ShipperTripsGrpcClient,

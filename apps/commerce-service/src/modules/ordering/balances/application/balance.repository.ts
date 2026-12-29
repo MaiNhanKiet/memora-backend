@@ -4,7 +4,7 @@ import type {
   NoticedOrder,
   ReceivedMoney,
 } from '../../shared/application/received-money';
-import type { OpenBalance } from '../../shared/domain/stored-order';
+import type { OpenBalance } from '../../../shared/orders/open-balances.port';
 
 export const BALANCE_REPOSITORY = Symbol('BALANCE_REPOSITORY');
 

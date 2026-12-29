@@ -80,7 +80,7 @@ Gone from the Gateway in 7a: the appointment routes A319 to A322, A324 to A326, 
 
 - The order is READY_FOR_FULFILLMENT with DELIVERY. Otherwise 409 `DELIVERY_NOT_OPEN`.
 - D1 plans each day with its HOLD and BOOKED rows plus this order, for MORNING, AFTERNOON and ALL_DAY. The order's own hold does not take a place from itself.
-- D2, refused with 409: `DELIVERY_DAY_NOT_BOOKABLE` (outside the window or a holiday), `DELIVERY_DAY_FULL`, `DELIVERY_DATE_LOCKED` (its booking is past its cutoff, on a trip or out), `DELIVERY_PARCEL_NOT_BACK` (the last delivery failed and the parcel is not back), `DELIVERY_STORE_ONLY` (failures by the customer reached `delivery_max_customer_failures`), `DELIVERY_PROPOSAL_OPEN` (7d).
+- D2, refused with 409: `DELIVERY_DAY_NOT_BOOKABLE` (outside the window or a holiday), `DELIVERY_DAY_FULL`, `DELIVERY_DATE_LOCKED` (its booking is past its cutoff, on a trip or out), `DELIVERY_PARCEL_NOT_BACK` (the last delivery failed and the parcel is not back), `DELIVERY_STORE_ONLY` (failures by the customer reached `delivery_max_customer_failures`). A SUPPORT request that is open, with or without a proposal, ends when a day is picked (7d); a same-day request stays.
 - Not paid in full: HOLD until now + `delivery_hold_minutes`, never later than the cutoff of the day. Another day while the hold lives replaces it: the old row is CANCELLED. When a balance QR is open already the new hold ends when the old one would have ended, so that switching does not keep a place for ever.
 - Paid in full (balance paid late, a changed day, a new try after a failure): BOOKED at once and the earlier BOOKED row CANCELLED, in one transaction. No new fee. `DELIVERY_DATE_CONFIRMED`.
 - The same day and shift again: the same answer, no new row.
@@ -119,7 +119,7 @@ Gone from the Gateway in 7a: the appointment routes A319 to A322, A324 to A326, 
 
 | # | API | Who | Notes |
 |---|---|---|---|
-| T1 | `GET /admin/fulfillment/delivery-trips` | `delivery.manage` | `date`, `shift?`, `status?`. Also the bookings of that day without a trip, and why |
+| T1 | `GET /admin/fulfillment/delivery-trips` | `delivery.manage` | `date`, `shift?`, `status?`. Also the bookings of that day without a trip, and why, and how many same-day requests of that day wait |
 | T2 | `GET /admin/fulfillment/delivery-trips/:tripId` | `delivery.manage` | Stops in order with address, point, times; who can take the trip |
 | T3 | `POST /admin/fulfillment/delivery-trips/plan` | `delivery.manage` | `{ date }`: plans the DRAFT trips of a day again |
 | T4 | `PUT /admin/fulfillment/delivery-trips/:tripId/stops` | `delivery.manage` | `{ deliveryIds }` in order, DRAFT only |
@@ -164,19 +164,20 @@ Gone from the Gateway in 7a: the appointment routes A319 to A322, A324 to A326, 
 
 | # | API | Who | Notes |
 |---|---|---|---|
-| Q1 | `POST /orders/:orderId/delivery-requests` | Buyer | `{ requestType, customerNote?, deliveryAddress? }` |
-| Q2 | `POST /orders/:orderId/delivery-requests/:requestId/cancel` | Buyer | PENDING |
+| Q1 | `POST /orders/:orderId/delivery-requests` | Buyer | `{ requestType, customerNote?, deliveryAddress? }`. The note is needed for SUPPORT. The same type again: the open one |
+| Q2 | `POST /orders/:orderId/delivery-requests/:requestId/cancel` | Buyer | PENDING, or PROPOSED and not accepted |
 | Q3 | `POST /orders/:orderId/delivery-requests/:requestId/respond` | Buyer | `{ accept }` to a proposal |
 | Q4 | `GET /admin/fulfillment/delivery-requests` | `delivery.manage` | `requestType`, `status`, `page`, `limit` |
 | Q5 | `POST /admin/fulfillment/delivery-requests/:requestId/propose` | `delivery.manage` | `{ deliveryDate, shift, feeVnd?, note? }`, SUPPORT |
 | Q6 | `POST /admin/fulfillment/delivery-requests/:requestId/reject` | `delivery.manage` | `{ replyNote }` |
-| Q7 | `GET /admin/fulfillment/same-day-requests/plan` | `delivery.manage` | Which of today's requests fit together, as many as possible |
-| Q8 | `POST /admin/fulfillment/same-day-requests/decide` | `delivery.manage` | `{ approve: [requestId], replyNote }`, all of today at once |
+| Q7 | `GET /admin/fulfillment/same-day-requests/plan` | `delivery.manage` | Which of today's requests fit together: as many as possible, then the least driving, then the earlier ones. Exact up to 10 requests, above that one after the other |
+| Q8 | `POST /admin/fulfillment/same-day-requests/decide` | `delivery.manage` | `{ approve: [requestId], replyNote? }`, all of today at once. The note is needed when somebody is declined |
 
-- Same day (FUL-15): before `delivery_same_day_cutoff_time`, BOOKED from tomorrow on, paid, same address. The old booking stays until Q8. Approved: BOOKED for this afternoon, old row CANCELLED, on a DRAFT trip, in one transaction. Not decided at 11:00: rejected, the old day stays.
-- Support (FUL-16): the proposal is a PROPOSED row. Accepted: HOLD, or BOOKED when nothing is left to pay. Never outside the city, never without a road. Not after the last allowed failure (FUL-17).
-
-- An order takes no address beyond the last band of `delivery_fee_bands` (30 km). A SUPPORT request can name one inside the city: it is kept in `delivery_requests.delivery_address` (JSONB, NULL is the address of the order), and Q5 then needs `feeVnd`. Address and fee go to the order when the customer accepts, in the same transaction. Only while the balance is not paid (FUL-13).
+- An order has one open request (UNIQUE), PENDING or PROPOSED. It takes no place and changes no booking. Another type while one is open: 409 `DELIVERY_REQUEST_OPEN`.
+- Same day (FUL-15): asked before `delivery_same_day_cutoff_time` on a day that is no holiday, BOOKED from tomorrow on and not on a PUBLISHED trip, paid, same address, and somebody without a PUBLISHED trip works this afternoon. The order view has `sameDayUntil` for it; whether somebody works is only said by Q1. The old booking stays until Q8. Q8 works from the cutoff until one hour after it (11:00). Approved: BOOKED for this afternoon, old row CANCELLED, on a DRAFT trip, in one transaction, all or nothing. Who is booked for this afternoon keeps the place. Not decided at 11:00: rejected by the sweep, the old day stays. T5 of an afternoon waits until nothing is PENDING.
+- Support (FUL-16): the proposal is a PROPOSED row, which is not in `deliveries` of the order view but in `deliveryRequest`. Accepted: HOLD, or BOOKED when nothing is left to pay. The request stays PROPOSED while its row is HOLD, then CONFIRMED, or REJECTED when the hold ends without money. Not answered at the cutoff of its day: rejected by the sweep. No room any more when the customer accepts: 409, the request is REJECTED and an earlier booking stays. Never outside the city, never without a road. When there and back takes longer than the shift, Q5 says 409 `DELIVERY_WAY_TOO_LONG`: no day has room for it. Not after the last allowed failure (FUL-17).
+- O8 (another way or address), C1, S7, T9, J3 and D2 end an open request in their own transaction. D2 and paying a hold for another day end only a SUPPORT request.
+- An order takes no address beyond the last band of `delivery_fee_bands` (30 km). A SUPPORT request can name one inside the city: it is kept in `delivery_requests.delivery_address` (JSONB, NULL is the address of the order), and Q5 then needs `feeVnd`. Address and fee go to the order when the customer accepts, in the same transaction as the hold; an open QR of the balance is ended at PayOS before that. They stay on the order when the hold ends without money. Inside the bands: 409 `DELIVERY_ADDRESS_IN_AREA`. Only while the balance is not paid (FUL-13).
 
 ## 7. Checks
 
@@ -216,5 +217,21 @@ Gone from the Gateway in 7a: the appointment routes A319 to A322, A324 to A326, 
 - [x] Live checks of 7a, 7b, ordering (5b, 5c) and production (6b) again: 423 of 423 PASS
 - [ ] Real OSRM and VietMap: NOT RUN
 - [ ] A lost parcel: the order can be cancelled with a full refund (C1), but its trip cannot be closed and the shipper cannot start another one. Needs a decision
+
+### 7d
+
+- [x] `tsc` for commerce-service, api-gateway, experience-service and the root: PASS
+- [x] `eslint` and `prettier` on the changed files, `proto:check`, boundaries (2283 files, 0 findings), guardrails (16 of 16): PASS
+- [x] Jest for commerce-service, libs, api-gateway and experience-service: PASS, except the known `pickup-holiday.spec.ts`
+- [x] All delivery, order and production specs against a real PostgreSQL 17, each with an empty database: 841 of 841 PASS
+- [x] Two instances at the same moment, 13 cases of ten rounds each: the same request twice, two kinds, Q8 twice, two different decisions, Q8 with T5, with a new booking, with an order that ends, with the sweep, the last place for two customers, Q3 twice and with its opposite, with the store, with D2 and O8, with a QR that is paid: 130 of 130 PASS
+- [x] 60 random afternoons: Q7 is never worse than trying every set, and nobody who is booked loses the place: PASS
+- [x] Ten requests that do not all fit: 3 s with 30 stops, 12 s with 75 stops and 5 shippers
+- [x] commerce-service and the Gateway started once with stand-in settings: every method answers, the new routes ask for a login: PASS
+- [x] `nest build` of the four apps: PASS
+- [x] Live on the local stack with two instances and stand-ins for PayOS, OSRM and VietMap: 85 of 85 PASS. Before 10:00, the decision, one request too many, delivered the same day, nobody decides until 11:00, a proposal declined, accepted, paid and not paid, an address beyond the fees, a QR that is open, paid in the same moment or while PayOS is down
+- [x] The live checks of 5b, 5c, 6b, 7a, 7b and 7c again: 528 of 528 PASS
+- [x] No address, phone number or code in the logs: PASS
+- [ ] Real OSRM, VietMap and PayOS: NOT RUN
 
 To set up before the first use: `OPERATIONS_VIETMAP_API_KEY` on the server, and a weekly schedule for every shipper. Without a schedule no day can be chosen.

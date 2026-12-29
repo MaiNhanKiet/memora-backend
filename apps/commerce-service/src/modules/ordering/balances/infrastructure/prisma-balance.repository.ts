@@ -7,6 +7,7 @@ import type {
 } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { recordAudit } from '../../../shared/audit-trail/record-audit';
+import { settleHeldRequest } from '../../../shared/deliveries/delivery-requests';
 import { DELIVERY_PLAN_TRANSACTION } from '../../../shared/deliveries/lock-delivery-plan';
 import {
   confirmHold,
@@ -16,7 +17,7 @@ import { remainingOf } from '../../../shared/orders/remaining';
 import type { ReceivedMoney } from '../../shared/application/received-money';
 import { deliveryProgress } from '../../shared/domain/delivery-progress';
 import { newRequestCode } from '../../shared/domain/order-codes';
-import type { OpenBalance } from '../../shared/domain/stored-order';
+import type { OpenBalance } from '../../../shared/orders/open-balances.port';
 import { lockOrder } from '../../shared/infrastructure/lock-order';
 import { deliveriesOf } from '../../shared/infrastructure/stored-deliveries';
 import {
@@ -306,6 +307,12 @@ async function endHold(
   const hold = await holdOf(tx, orderId);
   if (!hold || isAfter(hold.hold_expires_at, until)) return false;
   await endDeliveries(tx, { orderId, statuses: ['HOLD'], now });
+  await settleHeldRequest(tx, {
+    orderId,
+    deliveryId: hold.id,
+    isBooked: false,
+    now,
+  });
   return true;
 }
 

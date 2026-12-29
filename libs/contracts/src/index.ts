@@ -44,6 +44,7 @@ export * from './ordering/shortage.grpc';
 export * from './production/work-order.grpc';
 export * from './fulfillment/delivery-area.grpc';
 export * from './fulfillment/delivery-booking.grpc';
+export * from './fulfillment/delivery-request.grpc';
 export * from './fulfillment/handover-code.grpc';
 export * from './fulfillment/order-delivery.grpc';
 export * from './fulfillment/shipper-schedule.grpc';

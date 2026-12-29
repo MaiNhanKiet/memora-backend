@@ -9,8 +9,10 @@ export interface DeliveryTry {
 }
 
 export interface DeliveryProgress {
-  /** A day is proposed, held or booked, or the rings are out or delivered. */
+  /** A day is held or booked, or the rings are out or delivered. */
   readonly isUnderWay: boolean;
+  /** The store offers a day that the customer has not answered. */
+  readonly hasProposal: boolean;
   /** Until when the day that is held can be paid. */
   readonly holdExpiresAt?: Date;
   /** Of deliveries that failed: whether the rings are in the store again. */
@@ -19,7 +21,6 @@ export interface DeliveryProgress {
   readonly customerFailures: number;
 }
 
-const OFFERED: ReadonlySet<DeliveryState> = new Set(['PROPOSED', 'HOLD']);
 const FAILED: ReadonlySet<DeliveryState> = new Set(['FAILED', 'REJECTED']);
 const TAKEN: ReadonlySet<DeliveryState> = new Set([
   'BOOKED',
@@ -32,8 +33,12 @@ export function deliveryProgress(
   deliveries: readonly DeliveryTry[],
 ): DeliveryProgress {
   const failed = deliveries.filter(({ status }) => FAILED.has(status));
+  const isProposed = ({ status }: DeliveryTry) => status === 'PROPOSED';
   return {
-    isUnderWay: failed.length < deliveries.length,
+    isUnderWay: deliveries.some(
+      (item) => !FAILED.has(item.status) && !isProposed(item),
+    ),
+    hasProposal: deliveries.some(isProposed),
     holdExpiresAt: deliveries.find(({ status }) => status === 'HOLD')
       ?.holdExpiresAt,
     failedParcel:
@@ -46,11 +51,6 @@ export function deliveryProgress(
       ({ faultParty }) => faultParty === 'CUSTOMER',
     ).length,
   };
-}
-
-/** The balance was paid for a day, or was before it: the way to receive is fixed (FUL-13). */
-export function wasBooked(deliveries: readonly DeliveryTry[]): boolean {
-  return deliveries.some(({ status }) => !OFFERED.has(status));
 }
 
 /** A delivery brings the rings, or brought them. */

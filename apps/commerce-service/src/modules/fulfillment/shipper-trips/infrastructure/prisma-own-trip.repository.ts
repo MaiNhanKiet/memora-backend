@@ -9,6 +9,7 @@ import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { recordAudit } from '../../../shared/audit-trail/record-audit';
 import { dayOf } from '../../../shared/deliveries/delivery-days';
+import { withdrawRequest } from '../../../shared/deliveries/delivery-requests';
 import {
   DELIVERY_PLAN_TRANSACTION,
   lockDeliveryPlan,
@@ -85,6 +86,10 @@ export class PrismaOwnTripRepository implements OwnTripRepository {
         where: { trip_id: tripId },
         data: { status: 'OUT_FOR_DELIVERY', updated_at: now },
       });
+      // Nobody can bring them on another day now.
+      for (const { order_id: orderId } of stops) {
+        await withdrawRequest(tx, { orderId, now });
+      }
       await recordAudit(tx, {
         actorUserId: shipperUserId,
         action: 'DELIVERY_TRIP_STARTED',

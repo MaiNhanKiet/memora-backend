@@ -77,12 +77,14 @@ function toStopDto(stop: TripStop): DeliveryTripStopDto {
 export function toListedDeliveryDayDto({
   isPlanned = false,
   plannedFrom,
+  waitingSameDayCount = 0,
   ...day
 }: TripListResponse): ListedDeliveryDayDto {
   return {
     ...toDeliveryTripDayDto(day),
     isPlanned,
     plannedFrom: plannedFrom ?? null,
+    waitingSameDayCount,
   };
 }
 

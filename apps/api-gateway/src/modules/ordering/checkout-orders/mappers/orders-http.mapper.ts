@@ -1,5 +1,6 @@
 import { toSafeInt64 } from '@app/common';
 import type {
+  DeliveryRequest,
   OrderAddress,
   OrderAmounts,
   OrderDelivery,
@@ -26,11 +27,14 @@ import {
 import { toOrderShortageDto } from '../../shortages/mappers/shortages-http.mapper';
 import type {
   ChangeFulfillmentBodyDto,
+  DeliveryAddressBodyDto,
   PlaceOrderBodyDto,
   PreviewOrderBodyDto,
 } from '../dto/orders.request.dto';
 import type {
+  DeliveryRequestDto,
   OrderAmountsDto,
+  OrderDeliveryAddressDto,
   OrderDeliveryDto,
   OrderDto,
   OrderEngravingDto,
@@ -53,13 +57,17 @@ export function toFulfillmentFields({
   return {
     fulfillmentMethod,
     deliveryAddress: deliveryAddress
-      ? {
-          address: deliveryAddress.address,
-          lat: deliveryAddress.lat,
-          lng: deliveryAddress.lng,
-          note: deliveryAddress.note ?? undefined,
-        }
+      ? toOrderAddress(deliveryAddress)
       : undefined,
+  };
+}
+
+export function toOrderAddress(to: DeliveryAddressBodyDto): OrderAddress {
+  return {
+    address: to.address,
+    lat: to.lat,
+    lng: to.lng,
+    note: to.note ?? undefined,
   };
 }
 
@@ -123,22 +131,47 @@ export function toOrderFieldsDto(order: OrderDetail): OrderFieldsDto {
     fulfillmentMethod: order.fulfillmentMethod,
     recipientName: order.recipientName,
     recipientPhone: order.recipientPhone,
-    deliveryAddress: to
-      ? {
-          address: to.address,
-          lat: to.lat ?? 0,
-          lng: to.lng ?? 0,
-          note: to.note ?? null,
-        }
-      : null,
+    deliveryAddress: to ? toOrderAddressDto(to) : null,
     amounts: toAmountsDto(order.amounts),
     customerActions: order.customerActions ?? [],
     deliveries: (order.deliveries ?? []).map(toOrderDeliveryDto),
+    deliveryRequest: order.deliveryRequest
+      ? toDeliveryRequestDto(order.deliveryRequest)
+      : null,
+    sameDayUntil: order.sameDayUntil ?? null,
     cancelReason: order.cancelReason ?? null,
     createdAt: order.createdAt,
     completedAt: order.completedAt ?? null,
     receivedBy: order.receivedBy ?? null,
     updatedAt: order.updatedAt,
+  };
+}
+
+export function toOrderAddressDto(to: OrderAddress): OrderDeliveryAddressDto {
+  return {
+    address: to.address,
+    lat: to.lat ?? 0,
+    lng: to.lng ?? 0,
+    note: to.note ?? null,
+  };
+}
+
+export function toDeliveryRequestDto(
+  request: DeliveryRequest,
+): DeliveryRequestDto {
+  return {
+    requestId: request.requestId,
+    requestType: request.requestType,
+    status: request.status,
+    customerNote: request.customerNote ?? null,
+    deliveryAddress: request.deliveryAddress
+      ? toOrderAddressDto(request.deliveryAddress)
+      : null,
+    delivery: request.delivery ? toOrderDeliveryDto(request.delivery) : null,
+    feeVnd: request.feeVnd === undefined ? null : toSafeInt64(request.feeVnd),
+    replyNote: request.replyNote ?? null,
+    createdAt: request.createdAt,
+    repliedAt: request.repliedAt ?? null,
   };
 }
 

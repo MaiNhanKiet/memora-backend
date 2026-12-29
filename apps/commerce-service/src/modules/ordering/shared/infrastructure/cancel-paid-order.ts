@@ -7,6 +7,7 @@ import type {
 } from '../../../../../generated/prisma/client';
 import { recordAudit } from '../../../shared/audit-trail/record-audit';
 import type { ShortenedTrip } from '../../../shared/deliveries/close-gap';
+import { withdrawRequest } from '../../../shared/deliveries/delivery-requests';
 import {
   endDeliveries,
   lockBooking,
@@ -137,6 +138,7 @@ export async function cancelPaidOrder(
     statuses: ['PROPOSED', 'HOLD', 'BOOKED'],
     now,
   });
+  await withdrawRequest(tx, { orderId: order.id, now, actorUserId });
   const status = amountVnd > 0n ? 'REFUND_PENDING' : 'CANCELLED';
   await tx.orders.update({
     where: { id: order.id },

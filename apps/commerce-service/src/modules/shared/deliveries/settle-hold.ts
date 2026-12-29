@@ -3,6 +3,7 @@ import type { deliveries, Prisma } from '../../../../generated/prisma/client';
 import { recordAudit } from '../audit-trail/record-audit';
 import { closeGap, type ShortenedTrip } from './close-gap';
 import { cutoffOf, dayOf } from './delivery-days';
+import { settleHeldRequest } from './delivery-requests';
 import { lockDeliveryPlan } from './lock-delivery-plan';
 
 export interface BookedDay {
@@ -51,6 +52,12 @@ export async function confirmHold(
     now < cutoffOf(deliveryDate, cutoffTime) || paidAt <= hold.hold_expires_at;
   if (!isInTime) {
     await endDeliveries(tx, { orderId, statuses: ['HOLD'], now });
+    await settleHeldRequest(tx, {
+      orderId,
+      deliveryId: hold.id,
+      isBooked: false,
+      now,
+    });
     return undefined;
   }
   // One booking for an order (UNIQUE), so the earlier one goes first.
@@ -72,6 +79,12 @@ export async function confirmHold(
       delivery_date: [null, deliveryDate],
       shift: [null, hold.shift],
     },
+  });
+  await settleHeldRequest(tx, {
+    orderId,
+    deliveryId: hold.id,
+    isBooked: true,
+    now,
   });
   return {
     deliveryId: hold.id,

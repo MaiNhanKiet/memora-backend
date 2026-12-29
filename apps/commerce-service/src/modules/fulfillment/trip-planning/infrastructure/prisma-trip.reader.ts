@@ -16,6 +16,7 @@ import {
   readPoint,
 } from '../../shared/infrastructure/delivery-stops';
 import { readUnpaid } from '../../shared/infrastructure/ready-orders';
+import { countWaiting } from '../../shared/infrastructure/same-day-requests';
 import { readShippers } from '../../shared/infrastructure/shippers';
 import type { TripReader } from '../application/trip.reader';
 import type {
@@ -40,7 +41,7 @@ export class PrismaTripReader implements TripReader {
 
   async day(date: string): Promise<StoredDay> {
     const day = toDateColumn(date);
-    const [trips, waiting, leftOut] = await Promise.all([
+    const [trips, waiting, leftOut, waitingSameDayCount] = await Promise.all([
       this.prisma.delivery_trips.findMany({
         where: { trip_date: day },
         include: {
@@ -57,6 +58,7 @@ export class PrismaTripReader implements TripReader {
         orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
       }),
       lastLeftOut(this.prisma, date),
+      countWaiting(this.prisma, date),
     ]);
     return {
       trips: trips.map(({ deliveries, ...trip }) => ({
@@ -81,6 +83,7 @@ export class PrismaTripReader implements TripReader {
             trips.map(({ id }) => id),
           )
         : new Set(),
+      waitingSameDayCount,
     };
   }
 

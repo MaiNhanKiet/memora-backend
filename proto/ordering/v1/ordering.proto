@@ -277,7 +277,7 @@ message OrderDetail {
   repeated OrderRing rings = 9;
   repeated OrderPayment payments = 10;
   // What the customer has to do now: PAY_DEPOSIT, GIVE_FINGERPRINT, CONFIRM_ENGRAVING,
-  // DECIDE_SHORTAGE, CHOOSE_DELIVERY_DATE, PAY_BALANCE, COLLECT_AT_STORE.
+  // DECIDE_SHORTAGE, CHOOSE_DELIVERY_DATE, ANSWER_DELIVERY_PROPOSAL, PAY_BALANCE, COLLECT_AT_STORE.
   repeated string customer_actions = 11;
   optional string cancel_reason = 12;
   string created_at = 13;
@@ -291,6 +291,10 @@ message OrderDetail {
   repeated memora.fulfillment.v1.OrderDelivery deliveries = 18;
   // COMPLETED: who took the rings.
   optional string received_by = 19;
+  // The open one, or the last one that was answered.
+  optional memora.fulfillment.v1.DeliveryRequest delivery_request = 20;
+  // Until then the customer can ask for this afternoon. Absent when it is not possible now.
+  optional string same_day_until = 21;
 }
 
 message OrderShortage {

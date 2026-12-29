@@ -1,4 +1,5 @@
 import type {
+  DeliveryRequest,
   DeliveryShift,
   PricedEngravingType,
   FulfillmentMethod,
@@ -11,6 +12,7 @@ import type {
   RingItemStatus,
 } from '@app/contracts';
 import type { OrderedDesign } from '../../../shared/orders/design-snapshot';
+import type { OpenBalance } from '../../../shared/orders/open-balances.port';
 import type { DeliveryTry } from './delivery-progress';
 import type { StoredShortage } from './shortage';
 
@@ -128,15 +130,10 @@ export interface StoredOrder {
   readonly shortages: readonly StoredShortage[];
   /** Newest first, without those that were cancelled. */
   readonly deliveries: readonly StoredDelivery[];
+  /** The open one, or the last one that was answered. */
+  readonly deliveryRequest?: DeliveryRequest;
   /** COMPLETED: who took the rings. */
   readonly receivedBy?: string;
-}
-
-/** The QR of a balance that can still be paid. */
-export interface OpenBalance {
-  readonly orderId: string;
-  readonly paymentId: string;
-  readonly requestCode: string;
 }
 
 /** The open or paid one; of an order that is over, the last one. */

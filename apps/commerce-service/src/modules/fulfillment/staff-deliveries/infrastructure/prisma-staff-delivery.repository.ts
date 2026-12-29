@@ -14,6 +14,7 @@ import {
   DELIVERY_PLAN_TRANSACTION,
   lockDeliveryPlan,
 } from '../../../shared/deliveries/lock-delivery-plan';
+import { withdrawRequest } from '../../../shared/deliveries/delivery-requests';
 import {
   endDeliveries,
   lockBooking,
@@ -97,6 +98,7 @@ export class PrismaStaffDeliveryRepository implements StaffDeliveryRepository {
         statuses: ['BOOKED'],
         now,
       });
+      await withdrawRequest(tx, { orderId, now, actorUserId });
       await recordAudit(tx, {
         actorUserId,
         action: 'DELIVERY_CANCELLED_BY_STORE',

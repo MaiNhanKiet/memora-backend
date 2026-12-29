@@ -1,0 +1,157 @@
+syntax = "proto3";
+
+package memora.fulfillment.v1;
+
+import "common/v1/actor.proto";
+import "common/v1/pagination.proto";
+import "fulfillment/v1/order-delivery.proto";
+
+// What customers ask the store for about a delivery (docs/plans/active/fulfillment-v3.md, section 6).
+// Moments are ISO 8601, days YYYY-MM-DD, amounts VND. A request holds no place and takes no money.
+// Errors carry a stable code as the message: DELIVERY_REQUEST_REASONS in
+// libs/contracts/src/fulfillment/delivery-request.grpc.ts.
+
+service DeliveryRequestService {
+  // Of the buyer. One is open at a time: the same type again gives the open one.
+  rpc CreateDeliveryRequest (DeliveryRequestCreateRequest) returns (DeliveryRequest);
+  // Until a proposal is accepted. Again: the same answer.
+  rpc CancelDeliveryRequest (OwnDeliveryRequestRequest) returns (DeliveryRequest);
+  // Accepted: the day is held until the balance is paid, or booked at once. Again: the same answer.
+  rpc RespondDeliveryProposal (DeliveryProposalRespondRequest) returns (DeliveryRequest);
+
+  // The Gateway has checked `delivery.manage` for the rest. Oldest first.
+  rpc ListDeliveryRequests (DeliveryRequestListRequest) returns (DeliveryRequestListResponse);
+  // SUPPORT. A new proposal takes the place of the one before.
+  rpc ProposeDelivery (DeliveryProposeRequest) returns (ListedDeliveryRequest);
+  // SUPPORT, also after a proposal.
+  rpc RejectDeliveryRequest (DeliveryRequestRejectRequest) returns (ListedDeliveryRequest);
+  // Which requests of today fit together, as many as possible. Changes nothing.
+  rpc GetSameDayPlan (SameDayPlanRequest) returns (SameDayPlan);
+  // All requests of today at once, in the hour after the last one could come.
+  rpc DecideSameDayRequests (SameDayDecideRequest) returns (SameDayDecision);
+}
+
+message DeliveryRequestCreateRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  // SAME_DAY, SUPPORT.
+  string request_type = 3;
+  // Needed for SUPPORT.
+  optional string customer_note = 4;
+  // SUPPORT: beyond the last band of the fees.
+  optional DeliveryRequestAddress delivery_address = 5;
+}
+
+message OwnDeliveryRequestRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string request_id = 3;
+}
+
+message DeliveryProposalRespondRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  string request_id = 3;
+  bool accept = 4;
+}
+
+// As the shop sees it.
+message ListedDeliveryRequest {
+  DeliveryRequest request = 1;
+  string order_id = 2;
+  string order_code = 3;
+  string customer_name = 4;
+  string recipient_name = 5;
+  string recipient_phone = 6;
+  // Of the order as it is now. Absent: it is to be collected at the store.
+  optional DeliveryRequestAddress order_address = 7;
+  // By road from the store to where the customer wants it. Absent when it cannot be measured now.
+  optional double distance_km = 8;
+  // The day that is booked now.
+  optional OrderDelivery booking = 9;
+  // Nothing is left to pay.
+  bool is_paid = 10;
+  // The fee and the address can still change.
+  bool can_change_fee = 11;
+}
+
+message DeliveryRequestListRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  memora.common.v1.PaginationRequest pagination = 2;
+  optional string request_type = 3;
+  optional string status = 4;
+}
+
+message DeliveryRequestListResponse {
+  repeated ListedDeliveryRequest data = 1;
+  memora.common.v1.PaginationMeta pagination = 2;
+}
+
+message DeliveryProposeRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string request_id = 2;
+  string delivery_date = 3;
+  // MORNING, AFTERNOON, ALL_DAY.
+  string shift = 4;
+  // Needed with an address of its own, refused when the balance is paid. Absent: the fee of the order.
+  optional string fee_vnd = 5;
+  optional string note = 6;
+}
+
+message DeliveryRequestRejectRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string request_id = 2;
+  // The customer reads it.
+  string reply_note = 3;
+}
+
+message SameDayPlanRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+}
+
+message SameDayFit {
+  ListedDeliveryRequest request = 1;
+  bool fits = 2;
+  // NOT_POSSIBLE, NO_SHIPPER, NO_ROOM, OTHERS_FIRST. Only when it does not fit.
+  optional string cause = 3;
+}
+
+message SameDayStop {
+  string order_id = 1;
+  string order_code = 2;
+  string address = 3;
+  // Absent: it was booked for today before.
+  optional string request_id = 4;
+  string estimated_at = 5;
+}
+
+message SameDayTrip {
+  // MORNING, AFTERNOON.
+  string shift = 1;
+  // Driving and stops, until back in the store.
+  int32 minutes = 2;
+  string starts_at = 3;
+  string back_by = 4;
+  repeated SameDayStop stops = 5;
+}
+
+// The afternoon of today as it would be with the requests that fit.
+message SameDayPlan {
+  string date = 1;
+  string decide_from = 2;
+  string decide_until = 3;
+  repeated SameDayFit requests = 4;
+  repeated SameDayTrip trips = 5;
+}
+
+message SameDayDecideRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  // The others of today are declined.
+  repeated string approve = 2;
+  // For those that are declined; needed when there is one.
+  optional string reply_note = 3;
+}
+
+message SameDayDecision {
+  repeated ListedDeliveryRequest requests = 1;
+}

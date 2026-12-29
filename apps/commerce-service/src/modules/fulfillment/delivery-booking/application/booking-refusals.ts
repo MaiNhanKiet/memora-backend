@@ -2,7 +2,7 @@ import { HttpStatus } from '@nestjs/common';
 import { DELIVERY_REASONS, ORDER_REASONS } from '@app/contracts';
 import { answerRefusals, type RefusalTexts } from '../../../shared/refusal';
 
-const TEXTS: RefusalTexts = {
+export const BOOKING_TEXTS: RefusalTexts = {
   [ORDER_REASONS.NOT_FOUND]: {
     status: HttpStatus.NOT_FOUND,
     message: 'Không tìm thấy đơn hàng này.',
@@ -33,11 +33,6 @@ const TEXTS: RefusalTexts = {
     message:
       'Đơn đã giao không thành công quá số lần cho phép. Mời bạn đến cửa hàng nhận nhẫn.',
   },
-  [DELIVERY_REASONS.PROPOSAL_OPEN]: {
-    status: HttpStatus.CONFLICT,
-    message:
-      'Cửa hàng đã đề xuất một lịch giao. Mời bạn trả lời đề xuất đó trước.',
-  },
   [DELIVERY_REASONS.TRY_AGAIN]: {
     status: HttpStatus.CONFLICT,
     message: 'Lịch giao vừa thay đổi. Mời bạn thử lại sau ít phút.',
@@ -46,5 +41,5 @@ const TEXTS: RefusalTexts = {
 
 /** For everything that ends in a `Refusal` with a code of DELIVERY_REASONS. */
 export function answerBooking<T>(work: () => Promise<T>): Promise<T> {
-  return answerRefusals(TEXTS, work);
+  return answerRefusals(BOOKING_TEXTS, work);
 }

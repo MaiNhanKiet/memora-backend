@@ -3,11 +3,11 @@ import { ConfigService } from '@nestjs/config';
 import { isRecord } from '@app/common';
 import { ORDER_REASONS } from '@app/contracts';
 import { orOutage } from '../../../shared/outage';
+import { DEFAULT_MAX_SNAP_METERS } from '../../../shared/roads/max-snap';
 import type { RoadDistances } from '../application/road-distances.port';
 import type { RoadDistance } from '../domain/delivery-fee';
 
 const TIMEOUT_MS = 2000;
-const DEFAULT_MAX_SNAP_METERS = 500;
 
 /** `OPERATIONS_DELIVERY_*`, the same settings the delivery trips use. */
 interface RoutingConfig {

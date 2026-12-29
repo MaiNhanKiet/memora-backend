@@ -1,32 +1,19 @@
 import { Injectable } from '@nestjs/common';
-import {
-  DELIVERY_REASONS,
-  type DeliveryShift,
-  type DeliveryState,
-} from '@app/contracts';
-import type {
-  deliveries,
-  orders,
-  payments,
-  Prisma,
-} from '../../../../../generated/prisma/client';
+import { DELIVERY_REASONS } from '@app/contracts';
+import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { recordAudit } from '../../../shared/audit-trail/record-audit';
-import { dayOf, toDateColumn } from '../../../shared/deliveries/delivery-days';
+import { toDateColumn } from '../../../shared/deliveries/delivery-days';
+import { withdrawRequest } from '../../../shared/deliveries/delivery-requests';
 import {
   DELIVERY_PLAN_TRANSACTION,
   lockDeliveryPlan,
 } from '../../../shared/deliveries/lock-delivery-plan';
 import { endDeliveries } from '../../../shared/deliveries/settle-hold';
 import { lockOrder } from '../../../shared/orders/lock-order';
-import { remainingOf } from '../../../shared/orders/remaining';
 import { Refusal } from '../../../shared/refusal';
-import { planStops } from '../../shared/domain/plan-stops';
 import type { WorkSchedules } from '../../shared/domain/work-schedule';
-import {
-  readPoint,
-  readStops,
-} from '../../shared/infrastructure/delivery-stops';
+import { readStops } from '../../shared/infrastructure/delivery-stops';
 import { readSchedules } from '../../shared/infrastructure/work-schedules';
 import type {
   DayStops,
@@ -42,6 +29,7 @@ import {
   type OrderToDeliver,
   type StoredDelivery,
 } from '../domain/delivery-choice';
+import { fitsIn, readOrder, toStored } from './order-to-deliver';
 
 type Choose = DeliveryBookingRepository['choose'];
 
@@ -111,22 +99,15 @@ export class PrismaDeliveryBookingRepository implements DeliveryBookingRepositor
       if (!openDays(now, rules).includes(date)) {
         throw new Refusal(DELIVERY_REASONS.DAY_NOT_BOOKABLE);
       }
-      const stops = [
-        ...(await readStops(tx, {
-          from: date,
-          to: date,
-          exceptOrderId: orderId,
-        })),
-        { orderId, shift, point: order.point },
-      ];
-      if (!roads.covers(stops.map(({ point }) => point))) return undefined;
-      const plan = planStops(date, stops, {
-        schedules: await readSchedules(tx, shipperUserIds, date),
-        shipperUserIds,
+      const hasRoom = await fitsIn(tx, {
+        stop: { orderId, shift, point: order.point },
+        date,
         stopMinutes: rules.stopMinutes,
+        shipperUserIds,
         roads,
       });
-      if (plan.unplaced.length) throw new Refusal(DELIVERY_REASONS.DAY_FULL);
+      if (hasRoom === undefined) return undefined;
+      if (!hasRoom) throw new Refusal(DELIVERY_REASONS.DAY_FULL);
       const holdExpiresAt = order.isPaidInFull
         ? undefined
         : holdEnd(order, date, rules, now);
@@ -165,8 +146,17 @@ async function save(
   const status = holdExpiresAt ? 'HOLD' : 'BOOKED';
   await endDeliveries(tx, {
     orderId: order.id,
-    statuses: holdExpiresAt ? ['HOLD'] : ['HOLD', 'BOOKED'],
+    statuses: holdExpiresAt
+      ? ['PROPOSED', 'HOLD']
+      : ['PROPOSED', 'HOLD', 'BOOKED'],
     now,
+  });
+  // The customer chose alone. A wish for today stands until the store decides.
+  await withdrawRequest(tx, {
+    orderId: order.id,
+    requestType: 'SUPPORT',
+    now,
+    actorUserId: customerId,
   });
   const row = await tx.deliveries.create({
     data: {
@@ -191,40 +181,4 @@ async function save(
     },
   });
   return toStored(row);
-}
-
-async function readOrder(
-  db: Prisma.TransactionClient,
-  order: orders,
-  rows: readonly payments[],
-): Promise<OrderToDeliver> {
-  const isDelivered = order.fulfillment_method === 'DELIVERY';
-  const deliveries = await db.deliveries.findMany({
-    where: { order_id: order.id, status: { not: 'CANCELLED' } },
-  });
-  return {
-    id: order.id,
-    code: order.order_code,
-    customerId: order.customer_id,
-    isOpen: isDelivered && order.status === 'READY_FOR_FULFILLMENT',
-    point: isDelivered ? readPoint(order.delivery_address) : undefined,
-    isPaidInFull: (await remainingOf(db, { order, payments: rows })) <= 0n,
-    hasOpenQr: rows.some(
-      (row) => row.payment_type === 'BALANCE' && row.status === 'PENDING',
-    ),
-    deliveries: deliveries.map(toStored),
-  };
-}
-
-function toStored(row: deliveries): StoredDelivery {
-  return {
-    id: row.id,
-    date: dayOf(row.delivery_date),
-    shift: row.shift as DeliveryShift,
-    status: row.status as DeliveryState,
-    holdExpiresAt: row.hold_expires_at ?? undefined,
-    isOnTrip: row.trip_id !== null,
-    isCustomerFault: row.fault_party === 'CUSTOMER',
-    isBackInStore: row.returned_at !== null,
-  };
 }

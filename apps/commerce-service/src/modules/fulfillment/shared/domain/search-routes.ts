@@ -2,7 +2,7 @@ import type { DeliveryShift, TripShift } from '@app/contracts';
 import { STORE, type TravelTimes } from './travel-times';
 
 /** One round takes well under a hundredth of a millisecond per stop; only a full day needs them all. */
-const SEARCH_ROUNDS = 4000;
+export const SEARCH_ROUNDS = 4000;
 /** When everything has a place already: only for shorter ways. */
 const POLISH_ROUNDS = 40;
 const MAX_ROUTES_OPENED = 4;
@@ -28,6 +28,8 @@ export interface RoutesToFill {
   readonly routes: readonly { shift: TripShift; seconds: number }[];
   /** What the customer of place 1, 2, 3 chose. */
   readonly shifts: readonly DeliveryShift[];
+  /** Fewer than SEARCH_ROUNDS: what finds a place then finds the same one with all of them. */
+  readonly rounds?: number;
 }
 
 /**
@@ -81,7 +83,8 @@ function improve(
 
   let best = start;
   let current = start;
-  for (let round = 0; round < SEARCH_ROUNDS; round += 1) {
+  const rounds = day.rounds ?? SEARCH_ROUNDS;
+  for (let round = 0; round < rounds; round += 1) {
     if (!best.unplaced.length && round >= POLISH_ROUNDS) break;
     const draft = copyOf(current);
     const centre =

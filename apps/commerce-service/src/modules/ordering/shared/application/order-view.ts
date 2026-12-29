@@ -44,6 +44,8 @@ export interface OrderDetailViewer extends OrderViewer {
   readonly maxFailures: number;
   /** `delivery_cutoff_time`, when a day is booked and the setting can be read. */
   readonly cutoffTime?: string;
+  /** Until when the customer can ask for this afternoon, when that is possible. */
+  readonly sameDayUntil?: Date;
 }
 
 export function toOrderDetail(
@@ -52,6 +54,10 @@ export function toOrderDetail(
 ): OrderDetail {
   const { customer } = order;
   const todo = todoOf(order, viewer.maxFailures);
+  // A day that is only offered is in `deliveryRequest`.
+  const deliveries = order.deliveries.filter(
+    ({ status }) => status !== 'PROPOSED',
+  );
   return {
     orderId: order.id,
     orderCode: order.orderCode,
@@ -74,13 +80,19 @@ export function toOrderDetail(
     shortages: order.shortages.map((shortage) =>
       toOrderShortage(shortage, viewer.isStaff),
     ),
-    deliveries: order.deliveries.map((delivery, index) => ({
+    deliveries: deliveries.map((delivery, index) => ({
       ...toOrderDelivery(delivery, viewer.isStaff),
       changeableUntil: changeableUntil(delivery, viewer)?.toISOString(),
       nextStep: index === 0 ? nextStepOf(delivery, todo) : undefined,
     })),
     receivedBy: order.receivedBy,
+    deliveryRequest: order.deliveryRequest,
+    sameDayUntil: viewer.sameDayUntil?.toISOString(),
   };
+}
+
+export function isPaidInFull(order: StoredOrder): boolean {
+  return BigInt(amountsOf(order).remainingVnd) <= 0n;
 }
 
 export function amountsOf(order: StoredOrder): OrderAmounts {
@@ -270,7 +282,7 @@ function todoOf(order: StoredOrder, maxFailures: number): OrderTodo {
       (item) => isAnswered(item) && !item.choice,
     ),
     fulfillmentMethod: order.fulfillmentMethod,
-    isPaid: BigInt(amountsOf(order).remainingVnd) <= 0n,
+    isPaid: isPaidInFull(order),
     delivery,
     isStoreOnly: isStoreOnly(delivery, maxFailures),
   };

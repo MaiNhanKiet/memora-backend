@@ -26,6 +26,7 @@ import {
 import { worksIn } from '../../shared/domain/work-schedule';
 import { readPoint } from '../../shared/infrastructure/delivery-stops';
 import { requireReady } from '../../shared/infrastructure/ready-orders';
+import { countWaiting } from '../../shared/infrastructure/same-day-requests';
 import { takeTimesToTell } from '../../shared/infrastructure/told-times';
 import { readSchedules } from '../../shared/infrastructure/work-schedules';
 import type { TripDuty, TripRepository } from '../application/trip.repository';
@@ -136,11 +137,9 @@ export class PrismaTripRepository implements TripRepository {
       const now = clock();
       requireDraft(trip, now);
       if (!trip.stops.length) throw new Refusal(TRIP_REASONS.EMPTY);
-      // Part 7d: here an afternoon also waits while requests for the same day are open.
-      const isEarly =
-        trip.shift === 'AFTERNOON' &&
-        now < momentOn(trip.date, sameDayCutoffTime);
-      if (isEarly) throw new Refusal(TRIP_REASONS.TOO_EARLY);
+      if (trip.shift === 'AFTERNOON') {
+        await requireDecided(tx, trip.date, sameDayCutoffTime, now);
+      }
       await requireShipper(tx, trip, shipperUserIds);
       const arrivals = await readyArrivals(tx, trip);
       await setStatus(tx, trip, 'PUBLISHED', { now, actorUserId });
@@ -239,6 +238,24 @@ export class PrismaTripRepository implements TripRepository {
 function requireDraft({ status, date, shift }: TripRow, now: Date): void {
   if (status !== 'DRAFT') throw new Refusal(TRIP_REASONS.NOT_DRAFT);
   if (now >= leavesAt(date, shift)) throw new Refusal(TRIP_REASONS.SHIFT_LEFT);
+}
+
+/** A published trip takes nobody, so customers who asked for today get their answer first (FUL-15). */
+async function requireDecided(
+  tx: Prisma.TransactionClient,
+  date: string,
+  sameDayCutoffTime: string,
+  now: Date,
+): Promise<void> {
+  const { TOO_EARLY } = TRIP_REASONS;
+  if (now < momentOn(date, sameDayCutoffTime)) throw new Refusal(TOO_EARLY);
+  if (!(await countWaiting(tx, date))) return;
+  throw new Refusal(TOO_EARLY, [
+    {
+      code: TOO_EARLY,
+      message: 'Còn yêu cầu giao trong ngày chưa được trả lời.',
+    },
+  ]);
 }
 
 /** It has not started. Its time to leave can be over: somebody else drives it then. */

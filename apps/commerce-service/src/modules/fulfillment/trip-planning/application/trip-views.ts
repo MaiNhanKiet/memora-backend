@@ -44,6 +44,7 @@ export class TripViews {
       unassigned: unassignedOf(day, date, filter.shift, now),
       isPlanned: day.leftOut !== undefined,
       plannedFrom: await this.plannedFrom(date),
+      waitingSameDayCount: day.waitingSameDayCount,
     };
   }
 

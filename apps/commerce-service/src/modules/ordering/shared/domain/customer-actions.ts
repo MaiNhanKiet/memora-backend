@@ -47,13 +47,14 @@ function readyActions(
   { fulfillmentMethod, isPaid, delivery, isStoreOnly }: OrderTodo,
   now: Date,
 ): CustomerAction[] {
-  const { isUnderWay, failedParcel, holdExpiresAt } = delivery;
+  const { isUnderWay, hasProposal, failedParcel, holdExpiresAt } = delivery;
   const isPickup = fulfillmentMethod === 'STORE_PICKUP';
   const isCollected = isPickup || isStoreOnly;
   const isInStore = !isUnderWay && failedParcel !== 'AWAY';
   const canPay = isPickup || (holdExpiresAt && holdExpiresAt > now);
   const actions: CustomerAction[] = [];
   if (isInStore && !isCollected) actions.push('CHOOSE_DELIVERY_DATE');
+  if (hasProposal) actions.push('ANSWER_DELIVERY_PROPOSAL');
   if (!isPaid && canPay) actions.push('PAY_BALANCE');
   if (isInStore && isCollected && isPaid) actions.push('COLLECT_AT_STORE');
   return actions;

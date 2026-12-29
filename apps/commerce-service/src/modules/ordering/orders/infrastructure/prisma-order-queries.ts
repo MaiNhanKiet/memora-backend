@@ -203,9 +203,17 @@ export class PrismaOrderQueries implements OrderQueries {
       },
       select: { action: true, created_at: true },
     });
+    const requests = await this.prisma.delivery_requests.findMany({
+      where: { order_id: orderId },
+      select: { created_at: true, replied_at: true },
+    });
     const step = (code?: OrderTimelineCode, at?: Date | null) =>
       code && at ? [{ code, at }] : [];
     return [
+      ...requests.flatMap((row) => [
+        ...step('DELIVERY_REQUESTED', row.created_at),
+        ...step('DELIVERY_REQUEST_ANSWERED', row.replied_at),
+      ]),
       ...written.flatMap((row) =>
         step(WRITTEN_STEPS.get(row.action), row.created_at),
       ),

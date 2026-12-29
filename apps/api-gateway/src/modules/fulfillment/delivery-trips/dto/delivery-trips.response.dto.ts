@@ -118,6 +118,13 @@ export class ListedDeliveryDayDto extends DeliveryTripDayDto {
       'From then on no customer books the day, so it can be planned. `null` while the settings cannot be asked.',
   })
   plannedFrom!: string | null;
+
+  @ApiProperty({
+    example: 0,
+    description:
+      'Requests for this very day that nobody has decided. No trip of its afternoon can be published before.',
+  })
+  waitingSameDayCount!: number;
 }
 
 export class PlannedDeliveryDayDto extends DeliveryTripDayDto {
