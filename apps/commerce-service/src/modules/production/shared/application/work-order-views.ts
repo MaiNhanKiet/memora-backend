@@ -11,6 +11,7 @@ import {
 } from '@app/contracts';
 import { AssetFiles } from '../../../shared/experience-grpc/asset-files';
 import { AssetLinks } from '../../../shared/experience-grpc/asset-links';
+import { EvidenceFiles } from '../../../shared/experience-grpc/evidence-files';
 import { Refusal } from '../../../shared/refusal';
 import type { StoredWorkOrder } from '../domain/stored-work-order';
 import { requireWorkOrderId } from './work-order-input';
@@ -27,6 +28,7 @@ export class WorkOrderViews {
   constructor(
     @Inject(WORK_ORDER_READER) private readonly workOrders: WorkOrderReader,
     private readonly files: AssetFiles,
+    private readonly photos: EvidenceFiles,
   ) {}
 
   /** `jewelerUserId`: the work of another Jeweler is not found. */
@@ -77,8 +79,17 @@ export class WorkOrderViews {
   ): Promise<WorkOrderDetail> {
     const links = new AssetLinks();
     const shown = toWorkOrderDetail(work, { links, now: new Date(), isStaff });
-    await this.files.attachPrivateUrls(links.all);
-    return shown;
+    // A photo has no shared link: with one among the models none of them would get its link.
+    const [pictures] = await Promise.all([
+      Promise.all(
+        work.pictures.map(async (picture) => {
+          const url = await this.photos.link(picture);
+          return { assetId: picture.assetId, ...(url && { url }) };
+        }),
+      ),
+      this.files.attachPrivateUrls(links.all),
+    ]);
+    return { ...shown, pictures };
   }
 }
 

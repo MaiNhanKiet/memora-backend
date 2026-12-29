@@ -17,6 +17,11 @@ export interface Person {
   readonly fullName: string;
 }
 
+export interface TakenPicture {
+  readonly assetId: string;
+  readonly uploadedBy: string;
+}
+
 export interface RingPart {
   readonly componentId: string;
   readonly componentType: OrderComponentType;
@@ -105,5 +110,5 @@ export interface StoredWorkOrder extends ListedWorkOrder {
   }[];
   readonly assignedBy?: Person;
   /** WARRANTY: what the staff photographed when they took the ring. */
-  readonly pictureIds: readonly string[];
+  readonly pictures: readonly TakenPicture[];
 }

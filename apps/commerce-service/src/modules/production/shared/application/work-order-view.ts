@@ -91,7 +91,7 @@ export function toWorkOrderDetail(
       checkedBy: { ...check.checkedBy },
       checkedAt: check.checkedAt.toISOString(),
     })),
-    pictures: work.pictureIds.map((id) => links.to(id)),
+    pictures: work.pictures.map(({ assetId }) => ({ assetId })),
     assignedBy: isStaff && work.assignedBy ? { ...work.assignedBy } : undefined,
   };
 }

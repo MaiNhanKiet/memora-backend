@@ -422,7 +422,7 @@ export interface ClaimStaffDetail {
   lastProposal?: ClaimProposal;
   /** Only while `readyToStart`. Absent: the work order is about to be made. */
   startBlockedBy?: ClaimStartBlock;
-  /** The last one, also after it ended. */
+  /** Also after it is COMPLETED. Absent after the repair was stopped. */
   workOrder?: ClaimWorkOrder;
 }
 
