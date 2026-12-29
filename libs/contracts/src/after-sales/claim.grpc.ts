@@ -9,7 +9,10 @@ import type {
   GrpcPaginationRequest,
   PaginatedGrpcResult,
 } from '../common/pagination';
-import type { DepositPayment } from '../ordering/ordering.grpc';
+import type {
+  DepositPayment,
+  OrderPaymentStatus,
+} from '../ordering/ordering.grpc';
 import type { IssuedPartDecision } from '../ordering/shortage.grpc';
 import type { WorkOrderState } from '../production/work-order.grpc';
 import type { CareServiceType } from './service-price.grpc';
@@ -48,10 +51,6 @@ export const CLAIM_RESOLUTIONS = [
   'RETURN_AS_IS',
 ] as const;
 export type ClaimResolution = (typeof CLAIM_RESOLUTIONS)[number];
-
-/** Those the staff can propose now. */
-export const CLAIM_PROPOSALS = ['REPAIR', 'RETURN_AS_IS'] as const;
-export type ClaimProposalKind = (typeof CLAIM_PROPOSALS)[number];
 
 /** Who pays for a service. Only PAID_MAINTENANCE costs the customer something. */
 export const CLAIM_COVERAGES = [
@@ -114,8 +113,16 @@ export const CLAIM_TIMELINE_CODES = [
 ] as const;
 export type ClaimTimelineCode = (typeof CLAIM_TIMELINE_CODES)[number];
 
-/** Why an agreed claim with its ring here has no work order yet. Stock and people are looked at again soon. */
-export const CLAIM_START_BLOCKS = ['NO_JEWELER', 'STONE_MISSING'] as const;
+/**
+ * Why an agreed claim with its ring here has no work order yet. Stock and people are looked at again soon.
+ * STONE_MISSING is for a repair; PART_MISSING and WORKSHOP_BLANK_NOT_READY are for a ring that is made again.
+ */
+export const CLAIM_START_BLOCKS = [
+  'NO_JEWELER',
+  'STONE_MISSING',
+  'PART_MISSING',
+  'WORKSHOP_BLANK_NOT_READY',
+] as const;
 export type ClaimStartBlock = (typeof CLAIM_START_BLOCKS)[number];
 
 export const CLAIM_LIMITS = {
@@ -130,6 +137,8 @@ export const CLAIM_LIMITS = {
   SERVICES: 20,
   QUANTITY: 100,
   METAL_GRAMS: 1000,
+  /** Working days to make a ring again. */
+  EXCHANGE_DAYS: 365,
 } as const;
 
 /**
@@ -163,6 +172,12 @@ export const CLAIM_REASONS = {
   RING_NOT_IN_STORE: 'CLAIM_RING_NOT_IN_STORE',
   /** 409: a claim holds at most 10 pictures. */
   TOO_MANY_PICTURES: 'CLAIM_TOO_MANY_PICTURES',
+  /** 403: only the buyer agrees to money back, also when somebody else brought the ring. */
+  OWNER_DECIDES: 'CLAIM_OWNER_DECIDES',
+  /** 409: the ring is written off for an exchange. Only another exchange or money back is possible. */
+  RING_WRITTEN_OFF: 'CLAIM_RING_WRITTEN_OFF',
+  /** 409: the days to give the ring back are over, or its warranty for one that cannot be repaired. */
+  RETURN_NOT_POSSIBLE: 'RETURN_NOT_POSSIBLE',
   /** 409 with details, one for each service: CLAIM_SERVICE_REFUSALS. */
   SERVICE_NOT_POSSIBLE: 'CLAIM_SERVICE_NOT_POSSIBLE',
   /** 409 with details: the metal or the stones without a price. */
@@ -202,6 +217,8 @@ export const CLAIM_SERVICE_REFUSALS = {
 
 export const CLAIM_CURRENT_SERIAL = 'CURRENT_SERIAL_NO';
 export const CLAIM_CURRENT_AMOUNT = 'CURRENT_AMOUNT_VND';
+/** In the details of ORDER_REFUND_TOO_MUCH: `message` is the most that can go back. */
+export const CLAIM_REFUND_LIMIT = 'REFUND_LIMIT_VND';
 
 /** A claimant who is not the buyer gets the first two only (AFT-16). */
 export interface ClaimedRing {
@@ -260,11 +277,14 @@ export interface ClaimProposal {
   note: string;
   lines?: ClaimLine[];
   amountVnd: string;
-  /** Working days of all services. */
+  /** Working days of all services, or to make the ring again. */
   durationDays?: number;
   /** `YYYY-MM-DD`. Only with the ring in the store; no promise. */
   expectedDate?: string;
   acceptedAt?: string;
+  /** Both for staff only, and only for a REFUND. */
+  sourcePaymentId?: string;
+  notRepairable?: boolean;
 }
 
 export interface ClaimTimelineEntry {
@@ -295,6 +315,10 @@ export interface ClaimDetail {
   closedAt?: string;
   /** Only when the agreed work costs something and the ring is ready. */
   fee?: ClaimFee;
+  /** Money back is proposed, and only the buyer sees how much and agrees to it. */
+  ownerDecides?: boolean;
+  /** Of the ring that was made again, from its passed check on. The one of `ring` was written off. */
+  newSerialNo?: string;
 }
 
 /** What the customer pays before the ring is handed back. */
@@ -328,6 +352,8 @@ export interface ClaimListStaffPart {
   dueAt?: string;
   overdue?: boolean;
   needsManager?: boolean;
+  /** As in the claim itself. Absent: there is no fee, or its ring is not ready yet. */
+  fee?: ClaimFee;
 }
 
 export interface ClaimPerson {
@@ -424,6 +450,30 @@ export interface ClaimStaffDetail {
   startBlockedBy?: ClaimStartBlock;
   /** Also after it is COMPLETED. Absent after the repair was stopped. */
   workOrder?: ClaimWorkOrder;
+  /** What can be proposed now. Only a Manager proposes EXCHANGE and REFUND. */
+  proposals?: ClaimResolution[];
+  /** Only while something can be proposed. */
+  refundOffer?: ClaimRefundOffer;
+  /** The money that goes back for this claim. */
+  refund?: ClaimRefund;
+  /** HAND_BACK works only with the code of the customer. Only while HAND_BACK is possible. */
+  needsPickupCode?: boolean;
+}
+
+export interface ClaimRefundOffer {
+  /** The most that can go back for this ring now. */
+  maxAmountVnd: string;
+  /** `YYYY-MM-DD`: a claim sent until this day gets its money back without another reason. */
+  directReturnUntil?: string;
+  /** The claim came later: only a ring under warranty that cannot be repaired. */
+  needsNotRepairable?: boolean;
+}
+
+export interface ClaimRefund {
+  paymentId: string;
+  amountVnd: string;
+  /** After FAILED a Manager opens it again (R4). */
+  status: OrderPaymentStatus;
 }
 
 /** What the store finds for a serial number. */
@@ -584,13 +634,21 @@ export interface ProposedService {
 }
 
 export interface ClaimProposeRequest extends ClaimRequest {
-  resolution: ClaimProposalKind;
+  resolution: ClaimResolution;
   /** The customer reads it. */
   note: string;
-  /** Needed for REPAIR, refused for RETURN_AS_IS. */
+  /** Needed for REPAIR, refused for the others. */
   services?: ProposedService[];
   /** The customer stands at the counter and said yes. Only with the ring in the store. */
   customerAgreed?: boolean;
+  /** Only for EXCHANGE, and needed there: working days to make the ring again. */
+  days?: number;
+  /** Only for REFUND, and needed there. */
+  amountVnd?: string;
+  /** Only for REFUND: the payment whose account gets the money. Absent: the newest that can. */
+  sourcePaymentId?: string;
+  /** Only for REFUND: the ring cannot be repaired. */
+  notRepairable?: boolean;
 }
 
 export interface ClaimEscalateRequest extends ClaimRequest {

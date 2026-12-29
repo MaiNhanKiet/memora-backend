@@ -14,7 +14,7 @@ export class ShortageNotices {
   /** The Manager hears of every new shortage, the customer only of the first one of the order. */
   opened(orders: readonly ShortOrder[]): void {
     for (const order of orders) {
-      const { orderId, orderCode, shortageId, parts } = order;
+      const { orderId, orderCode, shortageId, parts, exchange } = order;
       void this.notices.send({
         eventKey: `shortage:${shortageId}:opened`,
         notificationType: 'MATERIAL_SHORTAGE',
@@ -24,7 +24,10 @@ export class ShortageNotices {
           parts: partList(
             parts.map(({ name, quantity }) => `${quantity} × ${name}`),
           ),
-          actionPath: `/admin/orders/${orderId}`,
+          ...(exchange && { claimNo: exchange.claimCode }),
+          actionPath: exchange
+            ? `/admin/claims/${exchange.claimId}`
+            : `/admin/orders/${orderId}`,
         },
       });
       if (!order.isFirst) continue;

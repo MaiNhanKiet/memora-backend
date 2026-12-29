@@ -307,6 +307,57 @@ describe('notification catalog', () => {
     },
   );
 
+  it.each<[NotificationType, Record<string, string>, string, string]>([
+    [
+      'CLAIM_DECISION_READY',
+      { decision: 'REFUND_PROPOSED', refundAmount: '900.000đ' },
+      'đã có phương án',
+      'hoàn cho bạn 900.000đ',
+    ],
+    [
+      'CLAIM_DECISION_READY',
+      { decision: 'OWNER_DECIDES' },
+      'đã có phương án',
+      'người mua là người quyết định',
+    ],
+    ['CLAIM_SERVICE_READY', { work: 'EXCHANGE' }, 'đã làm lại xong', ''],
+    ['CLAIM_SERVICE_READY', {}, 'đã sửa xong', ''],
+    ['CLAIM_OVERDUE', { cause: 'PART_MISSING' }, 'chưa bắt đầu', 'nguyên liệu'],
+    [
+      'CLAIM_OVERDUE',
+      { cause: 'WORKSHOP_BLANK_NOT_READY' },
+      'chưa bắt đầu',
+      'xưởng',
+    ],
+    [
+      'MATERIAL_SHORTAGE',
+      { orderCode: 'MEM1', parts: '1 × CZ' },
+      'yêu cầu BH1',
+      '1 × CZ',
+    ],
+    [
+      'REFUND_NEEDS_REVIEW',
+      { orderCode: 'MEM1', amount: '900.000đ', cause: 'RING_RETURNED' },
+      '',
+      'trả nhẫn theo yêu cầu BH1',
+    ],
+  ])(
+    '%s %j tells of a ring made again or taken back',
+    (type, more, title, body) => {
+      const { draft } = parseNotificationRequest(
+        request({
+          notificationType: type,
+          variables: { claimNo: 'BH1', actionPath: '/claims/1', ...more },
+        }),
+      );
+      expect(draft.title).toContain(title);
+      expect(draft.body).toContain(body);
+      expect(`${draft.title} ${draft.body}`).not.toMatch(/undefined/);
+      // Nobody of the claim has something to choose about the stock.
+      expect(draft.body).not.toContain('để khách chọn');
+    },
+  );
+
   it('names the claim for money and a pickup that belong to none of the orders', () => {
     const draft = (
       notificationType: NotificationType,

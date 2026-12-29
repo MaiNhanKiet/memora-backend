@@ -1,8 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { parseVerifiedActor, requireUserActor } from '@app/common';
 import {
-  CLAIM_PROPOSALS,
   CLAIM_REASONS,
+  CLAIM_RESOLUTIONS,
   CLAIM_TRIAGE_ACTIONS,
   PERMISSIONS,
   type ClaimAnswerRequest,
@@ -11,12 +11,14 @@ import {
   type ClaimIntakeRequest,
   type ClaimProposeRequest,
   type ClaimRequest,
+  type ClaimResolution,
   type ClaimStaffDetail,
   type ClaimTriageRequest,
   type VerifiedActor,
 } from '@app/contracts';
 import { StaffPermissions } from '../../../shared/iam-grpc/staff-permissions';
 import { Refusal } from '../../../shared/refusal';
+import { ShortageNotices } from '../../../shared/stock-levels/shortage-notices';
 import { PickupCodeUseCases } from '../../claims-handover/application/pickup-code.use-cases';
 import { StartRepairsUseCase } from '../../claims-repairs/application/start-repairs.use-case';
 import {
@@ -52,14 +54,16 @@ import {
 import {
   handoverOf,
   hasPickupCode,
+  proposalRefusal,
   requireStep,
 } from '../../claims-shared/domain/claim-steps';
+import { requireMoneyBack } from '../../claims-shared/domain/money-back';
 import { priceProposal } from '../../claims-shared/domain/price-proposal';
 import {
   isEscalated,
   type StoredClaim,
 } from '../../claims-shared/domain/stored-claim';
-import { readServices } from './proposal-input';
+import { readPlan } from './proposal-input';
 
 type Clock = () => Date;
 type Decide = (
@@ -68,6 +72,11 @@ type Decide = (
 ) => ClaimChange | Promise<ClaimChange>;
 
 const now: Clock = () => new Date();
+/** They cost the shop a ring or its price (AFT-14). */
+const FOR_MANAGER: ReadonlySet<ClaimResolution> = new Set([
+  'EXCHANGE',
+  'REFUND',
+]);
 
 /** The steps of the staff, A8 to A14. The Gateway has checked `claim.intake`. */
 @Injectable()
@@ -81,6 +90,7 @@ export class ClaimDecisionsUseCases {
     private readonly notices: ClaimNotices,
     private readonly repairs: StartRepairsUseCase,
     private readonly codes: PickupCodeUseCases,
+    private readonly shortages: ShortageNotices,
   ) {}
 
   triage(request: ClaimTriageRequest, clock = now): Promise<ClaimStaffDetail> {
@@ -148,38 +158,70 @@ export class ClaimDecisionsUseCases {
       const resolution = requireOneOf(
         'resolution',
         request.resolution,
-        CLAIM_PROPOSALS,
+        CLAIM_RESOLUTIONS,
       );
       const note = requireText('note', request.note);
-      const isRepair = resolution === 'REPAIR';
-      if (!isRepair && request.services?.length) {
-        throw refused('services', 'chỉ dùng khi sửa nhẫn');
-      }
-      const services = isRepair ? readServices(request.services) : [];
+      const { services, days, refund } = readPlan(resolution, request);
       const isAgreed = request.customerAgreed === true;
-      const [serviceWarrantyDays, holidays] = await Promise.all([
-        this.settings.serviceWarrantyDays(),
-        this.settings.holidays(),
-      ]);
-      const { claim, isNew } = await this.decide(
+      const [serviceWarrantyDays, directReturnDays, holidays] =
+        await Promise.all([
+          this.settings.serviceWarrantyDays(),
+          this.settings.directReturnDays(),
+          this.settings.holidays(),
+        ]);
+      const changed = await this.decide(
         request,
-        ['PROPOSE', resolution, note, services, isAgreed],
+        [
+          'PROPOSE',
+          resolution,
+          note,
+          services,
+          isAgreed,
+          // Only when there are any: the same repair as before is the same request.
+          ...(days === undefined ? [] : [days]),
+          ...(refund
+            ? [
+                String(refund.amountVnd),
+                refund.sourcePaymentId,
+                refund.isNotRepairable,
+              ]
+            : []),
+        ],
         clock,
-        async (found, { now: at, offers }) => {
+        async (found, { now: at, offers, refundMoney }) => {
           // Before the prices: a step that is too late has no other reason.
           requireStep('PROPOSE', found);
-          const lines = isRepair
-            ? priceProposal(
-                services,
-                await offers(serviceWarrantyDays),
-                found.createdAt,
-              )
-            : [];
-          return propose(found, { resolution, note, lines }, isAgreed, at);
+          const refusal = proposalRefusal(found, resolution, isAgreed);
+          if (refusal) throw new Refusal(refusal);
+          if (refund) {
+            requireMoneyBack(
+              found,
+              refund,
+              await refundMoney(),
+              directReturnDays,
+            );
+          }
+          const lines =
+            resolution === 'REPAIR'
+              ? priceProposal(
+                  services,
+                  await offers(serviceWarrantyDays),
+                  found.createdAt,
+                )
+              : [];
+          return propose(
+            found,
+            { resolution, note, lines, days, refund },
+            isAgreed,
+            at,
+          );
         },
+        { isForManager: FOR_MANAGER.has(resolution) },
       );
-      if (isNew && !isAgreed) this.notices.proposed(claim, holidays);
-      return this.showStarted(claim, clock);
+      if (changed.isNew && !isAgreed) {
+        this.notices.proposed(changed.claim, holidays);
+      }
+      return this.showStarted(changed, clock);
     });
   }
 
@@ -199,7 +241,7 @@ export class ClaimDecisionsUseCases {
         throw refused('expectedAmountVnd', 'cần có khi khách đồng ý');
       }
       const days = await this.settings.days();
-      const { claim } = await this.decide(
+      const changed = await this.decide(
         request,
         ['RECORD_ANSWER', accepted, String(expectedAmountVnd), note],
         clock,
@@ -212,19 +254,19 @@ export class ClaimDecisionsUseCases {
             at,
           ),
       );
-      return this.showStarted(claim, clock);
+      return this.showStarted(changed, clock);
     });
   }
 
   confirmPlan(request: ClaimRequest, clock = now): Promise<ClaimStaffDetail> {
     return answerClaim(async () => {
-      const { claim } = await this.decide(
+      const changed = await this.decide(
         request,
         ['CONFIRM_PLAN'],
         clock,
         confirmPlan,
       );
-      return this.showStarted(claim, clock);
+      return this.showStarted(changed, clock);
     });
   }
 
@@ -262,10 +304,12 @@ export class ClaimDecisionsUseCases {
         ['HAND_BACK', note, Boolean(code)],
         clock,
         (found) => handBack(found, note, isCodeTaken),
-        async (found, byUserId) => {
-          if (!hasPickupCode(handoverOf(found))) return;
-          await this.codes.take(found, code, byUserId);
-          isCodeTaken = true;
+        {
+          prepare: async (found, byUserId) => {
+            if (!hasPickupCode(handoverOf(found))) return;
+            await this.codes.take(found, code, byUserId);
+            isCodeTaken = true;
+          },
         },
       );
       if (isNew) this.notices.closed(claim);
@@ -273,23 +317,37 @@ export class ClaimDecisionsUseCases {
     });
   }
 
+  /** After a step that can have started the plan. */
   private async showStarted(
-    claim: StoredClaim,
+    { claim, isNew, shortOrders }: Awaited<ReturnType<ClaimStore['change']>>,
     clock: Clock,
   ): Promise<ClaimStaffDetail> {
+    this.shortages.opened(shortOrders);
+    if (isNew && claim.status === 'REFUND_PENDING') {
+      this.notices.refundToSend(claim);
+    }
     return this.views.forStaff(await this.repairs.after(claim, clock), clock());
   }
 
   /**
-   * After an escalation only a Manager decides. IAM is asked before the claim is locked, and so is what
-   * `prepare` asks for; it runs only for somebody who may decide.
+   * After an escalation only a Manager decides, and always when it is `isForManager`. IAM is asked before the
+   * claim is locked, and so is what `prepare` asks for; it runs only for somebody who may decide.
    */
   private async decide(
     { actor, claimId }: ClaimRequest,
     request: readonly unknown[],
     clock: Clock,
     decide: Decide,
-    prepare?: (claim: StoredClaim, actorUserId: string) => Promise<void>,
+    {
+      isForManager = false,
+      prepare,
+    }: {
+      readonly isForManager?: boolean;
+      readonly prepare?: (
+        claim: StoredClaim,
+        actorUserId: string,
+      ) => Promise<void>;
+    } = {},
   ): ReturnType<ClaimStore['change']> {
     const actorUserId = staffOf(actor);
     const id = requireId(claimId);
@@ -298,7 +356,7 @@ export class ClaimDecisionsUseCases {
       PERMISSIONS.CLAIM_MANAGE,
     );
     const requireRight = (found: StoredClaim) => {
-      if (!isManager && isEscalated(found)) {
+      if (!isManager && (isForManager || isEscalated(found))) {
         throw new Refusal(CLAIM_REASONS.NEEDS_MANAGER);
       }
     };

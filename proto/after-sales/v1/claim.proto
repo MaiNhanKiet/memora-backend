@@ -114,11 +114,14 @@ message ClaimProposal {
   string note = 2;
   repeated ClaimLine lines = 3;
   string amount_vnd = 4;
-  // Working days of all services.
+  // Working days of all services, or to make the ring again.
   int32 duration_days = 5;
   // Only with the ring in the store; no promise.
   optional string expected_date = 6;
   optional string accepted_at = 7;
+  // Both for staff only, and only for a REFUND.
+  optional string source_payment_id = 8;
+  bool not_repairable = 9;
 }
 
 message ClaimTimelineEntry {
@@ -148,6 +151,10 @@ message ClaimDetail {
   optional string closed_at = 16;
   // Only when the agreed work costs something and the ring is ready.
   optional ClaimFee fee = 17;
+  // Money back is proposed, and only the buyer sees how much and agrees to it.
+  bool owner_decides = 18;
+  // Of the ring that was made again, from its passed check on. The one of `ring` was written off.
+  optional string new_serial_no = 19;
 }
 
 message ClaimFee {
@@ -164,6 +171,8 @@ message ClaimListStaffPart {
   optional string due_at = 4;
   bool overdue = 5;
   bool needs_manager = 6;
+  // As in the claim itself. Absent: there is no fee, or its ring is not ready yet.
+  optional ClaimFee fee = 7;
 }
 
 message ClaimListItem {
@@ -278,6 +287,30 @@ message ClaimStaffDetail {
   optional string start_blocked_by = 20;
   // Also after it is COMPLETED. Absent after the repair was stopped.
   optional ClaimWorkOrder work_order = 21;
+  // What can be proposed now. Only a Manager proposes EXCHANGE and REFUND.
+  repeated string proposals = 22;
+  // Only while something can be proposed.
+  optional ClaimRefundOffer refund_offer = 23;
+  // The money that goes back for this claim.
+  optional ClaimRefund refund = 24;
+  // HAND_BACK works only with the code of the customer. Only while HAND_BACK is possible.
+  bool needs_pickup_code = 25;
+}
+
+message ClaimRefundOffer {
+  // The most that can go back for this ring now.
+  string max_amount_vnd = 1;
+  // A claim sent until this day gets its money back without another reason.
+  optional string direct_return_until = 2;
+  // The claim came later: only a ring under warranty that cannot be repaired.
+  bool needs_not_repairable = 3;
+}
+
+message ClaimRefund {
+  string payment_id = 1;
+  string amount_vnd = 2;
+  // PENDING, SUCCEEDED or FAILED. After FAILED a Manager opens it again.
+  string status = 3;
 }
 
 message ClaimRingLookup {
@@ -456,14 +489,22 @@ message ProposedService {
 message ClaimProposeRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string claim_id = 2;
-  // REPAIR, RETURN_AS_IS.
+  // REPAIR, RETURN_AS_IS; with `claim.manage` also EXCHANGE and REFUND.
   string resolution = 3;
   // The customer reads it.
   string note = 4;
-  // Needed for REPAIR, refused for RETURN_AS_IS.
+  // Needed for REPAIR, refused for the others.
   repeated ProposedService services = 5;
   // The customer stands at the counter and said yes. Only with the ring in the store.
   bool customer_agreed = 6;
+  // Only for EXCHANGE, and needed there: working days to make the ring again.
+  optional int32 days = 7;
+  // The rest only for REFUND. The amount is needed there.
+  optional string amount_vnd = 8;
+  // The payment whose account gets the money. Absent: the newest that can.
+  optional string source_payment_id = 9;
+  // The ring cannot be repaired.
+  bool not_repairable = 10;
 }
 
 message ClaimEscalateRequest {

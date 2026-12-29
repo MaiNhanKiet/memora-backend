@@ -2,18 +2,23 @@ import { ApiProperty, OmitType } from '@nestjs/swagger';
 import {
   CARE_SERVICE_TYPES,
   CLAIM_COVERAGES,
+  CLAIM_RESOLUTIONS,
   CLAIM_STAFF_ACTIONS,
   CLAIM_START_BLOCKS,
+  ORDER_PAYMENT_STATUSES,
   WORK_ORDER_STATES,
   type CareServiceType,
   type ClaimCoverage,
+  type ClaimResolution,
   type ClaimStaffAction,
   type ClaimStartBlock,
+  type OrderPaymentStatus,
   type WorkOrderState,
 } from '@app/contracts';
 import {
   ClaimDto,
   ClaimedRingDto,
+  ClaimFeeDto,
   ClaimLineDto,
   ClaimProposalDto,
   ClaimSummaryDto,
@@ -62,6 +67,14 @@ export class StaffClaimListItemDto extends ClaimSummaryDto {
 
   @ApiProperty({ description: 'Only a Manager decides' })
   needsManager!: boolean;
+
+  @ApiProperty({
+    type: ClaimFeeDto,
+    nullable: true,
+    description:
+      'As in the claim itself. Null: there is no fee, or the ring is not ready yet.',
+  })
+  fee!: ClaimFeeDto | null;
 }
 
 export class ClaimServiceOptionDto {
@@ -158,6 +171,57 @@ export class StaffClaimProposalDto extends OmitType(ClaimProposalDto, [
 ]) {
   @ApiProperty({ type: [StaffClaimLineDto] })
   lines!: StaffClaimLineDto[];
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description: 'Only for REFUND: the payment that was chosen, if any',
+  })
+  sourcePaymentId!: string | null;
+
+  @ApiProperty({
+    description: 'Only for REFUND: the Manager says it cannot be repaired',
+  })
+  notRepairable!: boolean;
+}
+
+export class ClaimRefundOfferDto {
+  @ApiProperty({
+    example: 1200000,
+    description:
+      'The most that can go back now: the price of the ring without what went back for it before, and never more than is left of the order',
+  })
+  maxAmountVnd!: number;
+
+  @ApiProperty({
+    type: String,
+    format: 'date',
+    nullable: true,
+    description:
+      'A claim sent until this day gets money back without another reason',
+  })
+  directReturnUntil!: string | null;
+
+  @ApiProperty({
+    description: 'The claim came later: `notRepairable` has to be true',
+  })
+  needsNotRepairable!: boolean;
+}
+
+export class ClaimRefundDto {
+  @ApiProperty({ format: 'uuid' })
+  paymentId!: string;
+
+  @ApiProperty({ example: 1200000 })
+  amountVnd!: number;
+
+  @ApiProperty({
+    enum: ORDER_PAYMENT_STATUSES,
+    description:
+      'PENDING: send it as any other refund of the order. FAILED: open a refund of the same amount with `POST /admin/orders/{orderId}/refunds`; it takes the place of this one.',
+  })
+  status!: OrderPaymentStatus;
 }
 
 export class ClaimEscalationDto {
@@ -288,7 +352,7 @@ export class StaffClaimDto extends OmitType(ClaimDto, ['proposal']) {
     enum: CLAIM_START_BLOCKS,
     nullable: true,
     description:
-      'Why `readyToStart` has no work order yet. It starts by itself as soon as a Jeweler and the stones are there.',
+      'Why `readyToStart` has no work order yet. It starts by itself as soon as a Jeweler and everything it needs are there.',
   })
   startBlockedBy!: ClaimStartBlock | null;
 
@@ -307,6 +371,34 @@ export class StaffClaimDto extends OmitType(ClaimDto, ['proposal']) {
       'What the state allows. With `escalation` only TAKE_RING is for the staff, the rest for a Manager.',
   })
   staffActions!: ClaimStaffAction[];
+
+  @ApiProperty({
+    description:
+      'HAND_BACK works only with `code` of the customer. False: a free service at the counter, or HAND_BACK is not possible now.',
+  })
+  needsPickupCode!: boolean;
+
+  @ApiProperty({
+    enum: CLAIM_RESOLUTIONS,
+    isArray: true,
+    description:
+      'What can be proposed now. EXCHANGE and REFUND only by a Manager.',
+  })
+  proposals!: ClaimResolution[];
+
+  @ApiProperty({
+    type: ClaimRefundOfferDto,
+    nullable: true,
+    description: 'For a REFUND, as long as one can be proposed',
+  })
+  refundOffer!: ClaimRefundOfferDto | null;
+
+  @ApiProperty({
+    type: ClaimRefundDto,
+    nullable: true,
+    description: 'The money that goes back for this claim',
+  })
+  refund!: ClaimRefundDto | null;
 
   @ApiProperty()
   underWarranty!: boolean;

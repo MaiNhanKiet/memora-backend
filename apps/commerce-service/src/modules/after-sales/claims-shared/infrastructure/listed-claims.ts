@@ -15,12 +15,18 @@ const IS_ESCALATED = Prisma.sql`EXISTS (
   SELECT 1 FROM platform.audit_events e
   WHERE e.entity_type = ${CLAIM_ENTITY} AND e.entity_id = c.id
     AND e.action = ${CLAIM_ACTION.ESCALATED})`;
+/** `isShownToOwner` in SQL. */
+const IS_SHOWN_TO_OWNER = Prisma.sql`EXISTS (
+  SELECT 1 FROM platform.audit_events e
+  WHERE e.entity_type = ${CLAIM_ENTITY} AND e.entity_id = c.id
+    AND e.action = ${CLAIM_ACTION.PROPOSED} AND e.changes->>'resolution' = 'REFUND')`;
 const isOverdue = (now: Date) => Prisma.sql`(${IS_OPEN} AND c.due_at < ${now})`;
 
 const FROM = Prisma.sql`
   FROM after_sales.claims c
   JOIN iam.users u ON u.id = c.requester_user_id
-  JOIN ordering.ring_items r ON r.id = c.ring_item_id`;
+  JOIN ordering.ring_items r ON r.id = c.ring_item_id
+  JOIN ordering.orders o ON o.id = r.order_id`;
 
 interface ListedRow {
   id: string;
@@ -30,7 +36,7 @@ interface ListedRow {
   requested_type: string;
   resolution: string | null;
   amount_vnd: bigint;
-  is_fee_paid: boolean;
+  fee_paid_at: Date | null;
   has_work_order: boolean;
   serial_no: string;
   new_serial_no: string | null;
@@ -40,6 +46,8 @@ interface ListedRow {
   full_name: string;
   phone: string | null;
   email: string | null;
+  owner_id: string;
+  is_shown_to_owner: boolean;
   is_escalated: boolean;
   due_at: Date | null;
   created_at: Date;
@@ -56,13 +64,13 @@ export async function listClaims(
   const rows = await client.$queryRaw<ListedRow[]>`
     SELECT c.id, c.ring_item_id, c.claim_code, c.status, c.requested_type, c.resolution,
       c.amount_vnd, c.work_order_id IS NOT NULL AS has_work_order,
-      EXISTS (
-        SELECT 1 FROM ordering.payments p
-        WHERE p.id = c.payment_id AND p.status = 'SUCCEEDED') AS is_fee_paid,
+      (SELECT p.paid_at FROM ordering.payments p
+        WHERE p.id = c.payment_id AND p.status = 'SUCCEEDED') AS fee_paid_at,
       c.serial_no, c.new_serial_no,
       coalesce(r.design_snapshot->>'template', '') AS ring_name,
       c.received_at IS NOT NULL AS is_ring_in_store,
       u.id AS requester_id, u.full_name, u.phone, u.email,
+      o.customer_id AS owner_id, ${IS_SHOWN_TO_OWNER} AS is_shown_to_owner,
       ${IS_ESCALATED} AS is_escalated,
       c.due_at, c.created_at, c.updated_at, c.closed_at
     ${FROM}
@@ -77,7 +85,8 @@ export async function listClaims(
     requestedType: row.requested_type as ClaimWish,
     resolution: row.resolution ?? undefined,
     amountVnd: row.amount_vnd,
-    isFeePaid: row.is_fee_paid,
+    isFeePaid: row.fee_paid_at !== null,
+    feePaidAt: row.fee_paid_at ?? undefined,
     hasWorkOrder: row.has_work_order,
     serialNo: row.serial_no,
     newSerialNo: row.new_serial_no ?? undefined,
@@ -89,6 +98,8 @@ export async function listClaims(
       phone: row.phone ?? undefined,
       email: row.email ?? undefined,
     },
+    ownerId: row.owner_id,
+    isShownToOwner: row.is_shown_to_owner,
     isEscalated: row.is_escalated,
     dueAt: row.due_at ?? undefined,
     createdAt: row.created_at,
@@ -139,7 +150,7 @@ export async function countStages(
 }
 
 export function toWhere({
-  requesterId,
+  claimantId,
   isOpen,
   status,
   search,
@@ -147,8 +158,10 @@ export function toWhere({
   now,
 }: ClaimFilter): Prisma.Sql {
   const conditions = [Prisma.sql`TRUE`];
-  if (requesterId) {
-    conditions.push(Prisma.sql`c.requester_user_id = ${requesterId}::uuid`);
+  if (claimantId) {
+    conditions.push(Prisma.sql`(
+      c.requester_user_id = ${claimantId}::uuid
+      OR (o.customer_id = ${claimantId}::uuid AND ${IS_SHOWN_TO_OWNER}))`);
   }
   if (isOpen !== undefined) {
     conditions.push(isOpen ? IS_OPEN : Prisma.sql`NOT (${IS_OPEN})`);

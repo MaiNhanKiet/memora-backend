@@ -241,7 +241,7 @@ Approved 2026-12-29. Branch `refactor/ordering-v3-refunds`. No table changes. Th
 | R1 | `GET /admin/payments` | `order.read` | `type`, `status`, `search` (order code, transaction code), `from`, `to`, `page`, `limit`. Refunds show how far they are |
 | R2 | `GET /admin/payments/summary` | `order.read` | In and out per type in a period, refunds waiting |
 | R3 | `GET /admin/orders/:orderId/refund-destinations` | `order.manage` | Accounts that paid, last 4 digits only, what can still be refunded |
-| R4 | `POST /admin/orders/:orderId/refunds` | `order.manage` | `{ amountVnd, reason, sourcePaymentId }`. For money that came late or twice, for an overpaid order, and again after FAILED |
+| R4 | `POST /admin/orders/:orderId/refunds` | `order.manage` | `{ amountVnd, reason, sourcePaymentId }`. For money that came late or twice, for an overpaid order, and again after FAILED. For a ring that was given back (`after-sales-v3.md`, 5.2) only the exact amount of the refund that failed |
 | R5 | `GET /admin/payments/:paymentId/payout-preview` | `order.manage` | Bank, last 4 digits, name, name checked or not, fee, balance, what blocks it |
 | R6 | `POST /admin/payments/:paymentId/payouts` | `order.manage` | `{ confirmAccountName }`. Sends once; again gives the stored result |
 | R7 | `POST /admin/payments/:paymentId/refresh` | `order.manage` | Asks PayOS again. A deposit too (A191 reconcile is merged here) |

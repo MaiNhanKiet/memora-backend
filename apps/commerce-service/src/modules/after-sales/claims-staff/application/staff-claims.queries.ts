@@ -37,6 +37,7 @@ import {
 } from '../../claims-shared/application/claim-store.port';
 import {
   toClaimedRing,
+  toFee,
   toListItem,
 } from '../../claims-shared/application/claim-view';
 import {
@@ -202,6 +203,7 @@ function toStaffItem(claim: ListedClaim, now: Date): ClaimListItem {
       dueAt: claim.dueAt?.toISOString(),
       overdue: isOverdue(claim, now),
       needsManager: claim.isEscalated,
+      fee: toFee(claim, claim.feePaidAt),
     },
   };
 }

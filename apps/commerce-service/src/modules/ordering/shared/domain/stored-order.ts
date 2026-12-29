@@ -41,6 +41,8 @@ export interface StoredPayment {
   readonly paidAt?: Date;
   /** Of a REFUND: what kind of payment it gives back. */
   readonly refundOf?: OrderPaymentType;
+  /** Of a REFUND: a claim gives this money back for its ring. FAILED: the claim still waits for it. */
+  readonly isForReturn?: boolean;
   /** Of a SERVICE_FEE and of a refund of one. */
   readonly fee?: PaidFee;
   readonly createdAt: Date;
@@ -185,6 +187,21 @@ export function paidOf({
     if (isOfOrder(type)) return sum + amountVnd;
     return isOfOrder(refundOf) ? sum - amountVnd : sum;
   }, 0n);
+}
+
+/** What went back for rings that were given back after the handover. */
+export function returnedOf(
+  payments: readonly Pick<
+    StoredPayment,
+    'isForReturn' | 'status' | 'amountVnd'
+  >[],
+  counted: readonly OrderPaymentStatus[] = ['SUCCEEDED'],
+): bigint {
+  return payments.reduce(
+    (sum, { isForReturn, status, amountVnd }) =>
+      isForReturn && counted.includes(status) ? sum + amountVnd : sum,
+    0n,
+  );
 }
 
 export function needsStoreVisit(

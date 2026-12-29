@@ -1,5 +1,5 @@
 import { HttpStatus } from '@nestjs/common';
-import { CLAIM_REASONS, IAM_ERROR } from '@app/contracts';
+import { CLAIM_REASONS, IAM_ERROR, ORDER_REASONS } from '@app/contracts';
 import { answerRefusals, type RefusalTexts } from '../../../shared/refusal';
 
 const {
@@ -56,7 +56,36 @@ const TEXTS: RefusalTexts = {
   },
   [CLAIM_REASONS.NEEDS_MANAGER]: {
     status: FORBIDDEN,
-    message: 'Yêu cầu này đã chuyển cho Quản lý quyết định.',
+    message: 'Bước này do Quản lý quyết định.',
+  },
+  [CLAIM_REASONS.OWNER_DECIDES]: {
+    status: FORBIDDEN,
+    message:
+      'Chỉ người mua nhẫn mới đồng ý được việc trả nhẫn và hoàn tiền. Mời người mua trả lời.',
+  },
+  [CLAIM_REASONS.RING_WRITTEN_OFF]: {
+    status: CONFLICT,
+    message:
+      'Nhẫn cũ đã hủy để làm lại nên không sửa hay trả lại được. Chỉ có thể làm lại nhẫn hoặc hoàn tiền.',
+  },
+  [CLAIM_REASONS.RETURN_NOT_POSSIBLE]: {
+    status: CONFLICT,
+    message:
+      'Yêu cầu gửi sau thời hạn trả nhẫn. Chỉ hoàn tiền được khi nhẫn còn bảo hành và không sửa được.',
+  },
+  // Comes with details.
+  [ORDER_REASONS.REFUND_TOO_MUCH]: {
+    status: CONFLICT,
+    message: 'Số tiền hoàn lớn hơn số còn có thể hoàn cho nhẫn này.',
+  },
+  [ORDER_REASONS.REFUND_OPEN]: {
+    status: CONFLICT,
+    message:
+      'Đơn này đang có một khoản hoàn tiền chưa xong. Xử lý khoản đó trước.',
+  },
+  [ORDER_REASONS.REFUND_SOURCE_INVALID]: {
+    status: CONFLICT,
+    message: 'Không hoàn được vào khoản thanh toán này.',
   },
   [CLAIM_REASONS.RING_NOT_IN_STORE]: {
     status: CONFLICT,

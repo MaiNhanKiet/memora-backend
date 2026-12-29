@@ -1,6 +1,6 @@
 import type {
   ClaimCoverage,
-  ClaimProposalKind,
+  ClaimResolution,
   ClaimState,
 } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
@@ -19,9 +19,25 @@ export interface NewLine {
   readonly stones: readonly UsedStone[];
 }
 
-export interface NewProposal {
-  readonly resolution: ClaimProposalKind;
+export interface MoneyBack {
+  readonly amountVnd: bigint;
+  /** The payment whose account gets it. Absent: the last one of the order. */
+  readonly sourcePaymentId?: string;
+  readonly isNotRepairable: boolean;
+}
+
+/** What a plan has besides its services. There is no column for it: it comes from the audit log. */
+export interface PlanDetails {
+  /** Of an EXCHANGE: working days to make the ring again. */
+  readonly days?: number;
+  /** Of a REFUND. */
+  readonly refund?: MoneyBack;
+}
+
+export interface NewProposal extends PlanDetails {
+  readonly resolution: ClaimResolution;
   readonly note: string;
+  /** Empty when nothing is repaired. */
   readonly lines: readonly NewLine[];
 }
 
@@ -48,6 +64,12 @@ export interface ClaimChange {
   readonly unitPrices?: ReadonlyMap<string, bigint>;
   readonly rejectNote?: string;
   readonly newPictureIds?: readonly string[];
+  /** The old ring is written off and the parts of the new one are held, or the refund is opened. */
+  readonly starts?: 'EXCHANGE' | 'REFUND';
+  /** An agreed exchange that waited is off: what is held for it is free again. */
+  readonly freesParts?: boolean;
+  /** The ring gets the number it was made again with. */
+  readonly isRenumbered?: boolean;
   /** Saved, and then answered with this refusal. */
   readonly refusal?: Refusal;
 }
@@ -62,11 +84,22 @@ export function amountOf(
   return lines.reduce((sum, line) => sum + lineTotal(line), 0n);
 }
 
-/** Working days of all services. */
-export function daysOf(
-  lines: readonly Pick<StoredLine, 'durationDays'>[],
-): number {
-  return lines.reduce((sum, { durationDays }) => sum + durationDays, 0);
+/** What the customer pays for a proposal, or gets back. */
+export function amountOfProposal({
+  lines,
+  refund,
+}: Pick<NewProposal, 'lines' | 'refund'>): bigint {
+  return refund?.amountVnd ?? amountOf(lines);
+}
+
+/** Working days of all services, or to make the ring again. */
+export function daysOf({
+  days,
+  lines,
+}: Pick<PlanDetails, 'days'> & {
+  readonly lines: readonly Pick<StoredLine, 'durationDays'>[];
+}): number {
+  return days ?? lines.reduce((sum, { durationDays }) => sum + durationDays, 0);
 }
 
 export function lineTotal({

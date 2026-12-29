@@ -22,6 +22,7 @@ import {
   isMissingStock,
   needsStoreVisit,
   paidOf,
+  returnedOf,
   type StoredDelivery,
   type StoredEngraving,
   type StoredOrder,
@@ -75,7 +76,7 @@ export function toOrderDetail(
     updatedAt: order.updatedAt.toISOString(),
     customer: viewer.isStaff ? { ...customer } : undefined,
     shortages: order.shortages.map((shortage) =>
-      toOrderShortage(shortage, viewer.isStaff),
+      toOrderShortage(order, shortage, viewer.isStaff),
     ),
     deliveries: deliveries.map((delivery, index) => ({
       ...toOrderDelivery(delivery, viewer.isStaff),
@@ -99,6 +100,7 @@ export function amountsOf(order: StoredOrder): OrderAmounts {
     extraFeeVnd: order.extraFeeVnd,
     depositVnd: depositOfOrder(order)?.amountVnd ?? 0n,
     paidVnd: paidOf(order),
+    returnedVnd: returnedOf(order.payments),
   });
 }
 
@@ -173,6 +175,7 @@ export function toOrderPayment(
 }
 
 function toOrderShortage(
+  { status }: StoredOrder,
   shortage: StoredOrder['shortages'][number],
   isStaff: boolean,
 ): OrderShortage {
@@ -187,7 +190,11 @@ function toOrderShortage(
     unavailable: shortage.isUnavailable,
     managerNote: shortage.note,
     customerChoice: shortage.choice,
-    choices: choicesFor(shortage, shortage.hasSubstitute),
+    // Of a ring that is made again nothing is chosen: it stays as it was.
+    choices:
+      status === 'COMPLETED'
+        ? []
+        : choicesFor(shortage, shortage.hasSubstitute),
     createdAt: shortage.createdAt.toISOString(),
     missingQuantity: isStaff ? shortage.missingQuantity : undefined,
   };

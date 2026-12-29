@@ -11,8 +11,13 @@ import type {
   ClaimTimelineEntry,
 } from '@app/contracts';
 import type { AssetLinks } from '../../../shared/experience-grpc/asset-links';
-import { amountOf, daysOf, lineTotal } from '../domain/claim-change';
-import { claimantActions, handoverOf } from '../domain/claim-steps';
+import {
+  amountOf,
+  daysOf,
+  lineTotal,
+  type PlanDetails,
+} from '../domain/claim-change';
+import { actionsOf, handoverOf, type Handover } from '../domain/claim-steps';
 import { atCurrentPrice } from '../domain/price-proposal';
 import type { OfferedStone } from '../domain/repair-offers';
 import {
@@ -45,39 +50,59 @@ const TIMELINE: Readonly<Record<string, ClaimTimelineCode>> = {
   [CLAIM_ACTION.CLOSED]: 'CLOSED',
 };
 
+/** Who looks at a claim. The staff see everything. */
+export interface ClaimViewer {
+  readonly isRequester: boolean;
+  readonly isOwner: boolean;
+}
+
+/**
+ * Money back is between the store and the buyer (AFT-15). Somebody else who brought the ring reads that the
+ * owner decides, not how much; the buyer reads nothing that the other person wrote, sent or pays.
+ */
 export function toDetail(
   claim: StoredClaim,
   {
     ring,
     pictures,
     expectedDate,
+    viewer,
   }: {
     readonly ring: ClaimedRing;
     readonly pictures: CatalogAssetLink[];
     readonly expectedDate?: string;
+    readonly viewer: ClaimViewer;
   },
 ): ClaimDetail {
   const isRingInStore = claim.received !== undefined;
+  const { isRequester, isOwner } = viewer;
+  const isRefund = claim.resolution === 'REFUND';
   return {
     claimId: claim.id,
     claimCode: claim.code,
     status: claim.status,
     requestedType: claim.requestedType,
-    description: claim.description,
+    description: isRequester ? claim.description : '',
     ring,
     ringInStore: isRingInStore,
-    actions: claimantActions({ ...handoverOf(claim), isRingInStore }),
-    storeMessage: storeMessage(claim),
-    answers: claim.history
-      .filter(({ action }) => action === CLAIM_ACTION.INFO_SENT)
-      .flatMap(({ changes }) => textOf(changes.text) ?? []),
-    proposal: toProposal(claim, expectedDate),
-    pictures,
+    actions: actionsOf(viewer, { ...handoverOf(claim), isRingInStore }),
+    storeMessage: isRequester ? storeMessage(claim) : undefined,
+    answers: isRequester
+      ? claim.history
+          .filter(({ action }) => action === CLAIM_ACTION.INFO_SENT)
+          .flatMap(({ changes }) => textOf(changes.text) ?? [])
+      : [],
+    proposal: (isRefund ? isOwner : isRequester)
+      ? toProposal(claim, expectedDate)
+      : undefined,
+    ownerDecides: isRefund && !isOwner,
+    pictures: isRequester ? pictures : [],
     timeline: toTimeline(claim),
     createdAt: claim.createdAt.toISOString(),
     updatedAt: claim.updatedAt.toISOString(),
     closedAt: claim.closedAt?.toISOString(),
-    fee: toFee(claim),
+    fee: isRequester ? toFee(claim, claim.payment?.paidAt) : undefined,
+    newSerialNo: claim.newSerialNo,
   };
 }
 
@@ -128,14 +153,21 @@ export function toPerson({
   return { userId, fullName, phone, email, hasAccount };
 }
 
-/** With the stones and the metal of each line, which only the staff see. */
+/** With what only the staff see: the stones and the metal of each line, and where money goes back to. */
 export function withParts(
   proposal: ClaimProposal,
-  lines: readonly Pick<StoredLine, 'metalGrams' | 'stones'>[],
+  {
+    lines,
+    refund,
+  }: Pick<PlanDetails, 'refund'> & {
+    readonly lines: readonly Pick<StoredLine, 'metalGrams' | 'stones'>[];
+  },
   stones: readonly OfferedStone[],
 ): ClaimProposal {
   return {
     ...proposal,
+    sourcePaymentId: refund?.sourcePaymentId,
+    notRepairable: refund?.isNotRepairable,
     lines: proposal.lines?.map((line, index) => ({
       ...line,
       metalGrams: lines[index].metalGrams
@@ -198,24 +230,26 @@ function toProposal(
     lines: lines.map(toClaimLine),
     // A refund has an amount and no lines.
     amountVnd: String(lines.length > 0 ? amountOf(lines) : claim.amountVnd),
-    durationDays: daysOf(lines),
+    durationDays: daysOf({ days: claim.days, lines }),
     expectedDate,
     acceptedAt: claim.acceptedAt?.toISOString(),
   };
 }
 
 /** Money back is an amount too, but nobody pays it here. */
-function toFee({
-  status,
-  resolution,
-  amountVnd,
-  payment,
-}: StoredClaim): ClaimFee | undefined {
+export function toFee(
+  {
+    status,
+    resolution,
+    amountVnd,
+  }: Pick<Handover, 'status' | 'resolution' | 'amountVnd'>,
+  paidAt: Date | undefined,
+): ClaimFee | undefined {
   const isAsked = status === 'READY_FOR_HANDOVER' || status === 'CLOSED';
   if (!isAsked || resolution !== 'REPAIR' || amountVnd === 0n) return undefined;
   return {
     amountVnd: String(amountVnd),
-    paidAt: payment?.paidAt?.toISOString(),
+    paidAt: paidAt?.toISOString(),
   };
 }
 

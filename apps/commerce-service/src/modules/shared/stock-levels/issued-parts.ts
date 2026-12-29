@@ -18,14 +18,21 @@ export function issuedPartsOf(
   tx: Prisma.TransactionClient,
   orderId: string,
 ): Promise<IssuedPart[]> {
-  return readIssued(tx, {
-    ring_item_components: { ring_items: { order_id: orderId } },
-  });
+  return issuedOfRings(tx, { order_id: orderId });
+}
+
+/** The same for these rings only. */
+export function issuedOfRings(
+  client: V3Client,
+  rings: Prisma.ring_itemsWhereInput,
+): Promise<IssuedPart[]> {
+  return readIssued(client, { ring_item_components: { ring_items: rings } });
 }
 
 /**
  * What was given out for this one work order. A ring that is repaired keeps the parts it was made of, and
- * they are ISSUED too: those are older than the work order.
+ * they are ISSUED too: those are older than the work order. A ring that is made again has no other parts:
+ * use `issuedOfRings`, its parts can be older than a work order that was stopped.
  */
 export function issuedForWork(
   client: V3Client,

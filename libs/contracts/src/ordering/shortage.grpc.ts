@@ -114,6 +114,7 @@ export interface MissingRingPart {
   itemNo: number;
   positionCode?: string;
   missingQuantity: number;
+  /** For a ring that is made again (EXCHANGE): when that was agreed. */
   depositPaidAt: string;
   expectedAt?: string;
   unavailable?: boolean;

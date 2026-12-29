@@ -1,10 +1,15 @@
-import type { ClaimCoverage, ClaimProposalKind } from '@app/contracts';
+import type { ClaimCoverage, ClaimResolution } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
-import { amountOf, type NewLine, type NewProposal } from './claim-change';
+import {
+  amountOfProposal,
+  type MoneyBack,
+  type NewLine,
+  type NewProposal,
+} from './claim-change';
 
 /**
  * A proposal in `changes` of its `CLAIM_PROPOSED` entry. It is the only place that says which stones and how
- * much metal a repair takes.
+ * much metal a repair takes, how long a new ring takes, and which account money goes back to.
  */
 interface ServiceJson {
   readonly service_id: string;
@@ -21,15 +26,22 @@ interface ServiceJson {
   }[];
 }
 
-export function toProposalJson({
-  resolution,
-  note,
-  lines,
-}: NewProposal): Prisma.InputJsonObject {
+interface RefundJson {
+  readonly source_payment_id?: string;
+  readonly not_repairable?: boolean;
+}
+
+export function toProposalJson(proposal: NewProposal): Prisma.InputJsonObject {
+  const { resolution, note, lines, days, refund } = proposal;
   return {
     resolution,
     note,
-    amount_vnd: Number(amountOf(lines)),
+    amount_vnd: Number(amountOfProposal(proposal)),
+    ...(days !== undefined && { days }),
+    ...(refund?.sourcePaymentId && {
+      source_payment_id: refund.sourcePaymentId,
+    }),
+    ...(refund?.isNotRepairable && { not_repairable: true }),
     services: lines.map((line) => ({
       service_id: line.serviceId,
       name: line.serviceName,
@@ -54,8 +66,10 @@ export function readProposalJson(
 ): NewProposal {
   const services = (changes.services ?? []) as readonly ServiceJson[];
   return {
-    resolution: changes.resolution as ClaimProposalKind,
+    resolution: changes.resolution as ClaimResolution,
     note: changes.note as string,
+    days: changes.days as number | undefined,
+    refund: changes.resolution === 'REFUND' ? readRefund(changes) : undefined,
     lines: services.map((line): NewLine => ({
       serviceId: line.service_id,
       serviceName: line.name,
@@ -70,5 +84,14 @@ export function readProposalJson(
         quantity,
       })),
     })),
+  };
+}
+
+function readRefund(changes: Readonly<Record<string, unknown>>): MoneyBack {
+  const { source_payment_id, not_repairable } = changes as RefundJson;
+  return {
+    amountVnd: BigInt(changes.amount_vnd as number),
+    sourcePaymentId: source_payment_id,
+    isNotRepairable: not_repairable === true,
   };
 }

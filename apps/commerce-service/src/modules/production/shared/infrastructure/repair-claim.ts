@@ -6,12 +6,16 @@ import {
 } from '../../../shared/claims/claim-log';
 import { CLOSING_TIME } from '../../../shared/claims/working-days';
 import { momentOn } from '../../../shared/deliveries/delivery-days';
+import { takeSerialNo } from '../../../shared/ring-production/take-serial-no';
 import type { RepairedClaim } from '../application/production-notices';
 import type { WorkOrderRow } from './work-order-row';
 
 type Transaction = Prisma.TransactionClient;
 
-/** The repair is good: its claim waits for the customer. The order of the ring is locked. */
+/**
+ * The work is good: its claim waits for the customer. The order of the ring is locked. A ring that was made
+ * again takes its number now; the ring row keeps the old one until it is handed over.
+ */
 export async function finishRepair(
   tx: Transaction,
   work: WorkOrderRow,
@@ -20,9 +24,16 @@ export async function finishRepair(
 ): Promise<RepairedClaim | undefined> {
   const claim = await claimInRepair(tx, work);
   if (!claim) return undefined;
+  const newSerialNo =
+    claim.resolution === 'EXCHANGE' ? await takeSerialNo(tx) : undefined;
   await tx.claims.update({
     where: { id: claim.id },
-    data: { status: 'READY_FOR_HANDOVER', due_at: null, updated_at: now },
+    data: {
+      status: 'READY_FOR_HANDOVER',
+      new_serial_no: newSerialNo,
+      due_at: null,
+      updated_at: now,
+    },
   });
   await recordClaim(
     tx,
@@ -32,6 +43,7 @@ export async function finishRepair(
         action: CLAIM_ACTION.WORK_PASSED,
         facts: {
           work_order: work.work_order_code,
+          ...(newSerialNo && { new_serial_no: newSerialNo }),
           status: [claim.status, 'READY_FOR_HANDOVER'],
         },
       },
@@ -87,6 +99,7 @@ function toRepaired(claim: claims, updatedAt: Date): RepairedClaim {
     code: claim.claim_code,
     requesterId: claim.requester_user_id,
     amountVnd: claim.amount_vnd,
+    isExchange: claim.resolution === 'EXCHANGE',
     updatedAt,
   };
 }

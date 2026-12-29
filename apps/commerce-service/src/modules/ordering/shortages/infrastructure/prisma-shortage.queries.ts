@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { ShortageChoice, StockLotKind } from '@app/contracts';
 import { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import { RINGS_TO_MAKE } from '../../../shared/claims/exchange-in-work';
 import { PART_NAMES, partName } from '../../../shared/stock-levels/part-name';
 import {
   SHORTAGE_PARTS,
@@ -14,14 +15,13 @@ import type {
   UndecidedOrder,
 } from '../application/shortage.repository';
 
-/** A shortage `s` with its part, its ring, its order and the deposit that made it wait. */
+/** A shortage `s` with its part, its ring, its order and since when the ring waits (`made`). */
 const SHORTAGES = Prisma.sql`
   ordering.material_shortages s
   JOIN ordering.ring_item_components c ON c.id = s.ring_item_component_id
   JOIN ordering.ring_items r ON r.id = c.ring_item_id
   JOIN ordering.orders o ON o.id = r.order_id
-  JOIN ordering.payments p
-    ON p.order_id = o.id AND p.payment_type = 'DEPOSIT' AND p.status = 'SUCCEEDED'`;
+  ${RINGS_TO_MAKE}`;
 
 const SKU_ID = Prisma.sql`coalesce(c.ring_variant_id, c.gemstone_id)`;
 
@@ -34,7 +34,7 @@ interface RingPartRow {
   item_no: number;
   position_code: string | null;
   missing_quantity: number;
-  paid_at: Date;
+  since: Date;
   expected_at: string | null;
   unavailable: boolean;
   manager_note: string | null;
@@ -65,7 +65,7 @@ export class PrismaShortageQueries implements ShortageQueries {
         FROM ${SHORTAGES}
         WHERE ${where}
         GROUP BY ${SKU_ID}
-        ORDER BY min(p.paid_at), ${SKU_ID}
+        ORDER BY min(made.since), ${SKU_ID}
         LIMIT ${take} OFFSET ${skip}`,
       this.prisma.$queryRaw<[{ total: number }]>`
         SELECT count(DISTINCT ${SKU_ID})::int AS total
@@ -110,6 +110,10 @@ export class PrismaShortageQueries implements ShortageQueries {
         closed_at: null,
         customer_choice: null,
         OR: [{ expected_at: { not: null } }, { unavailable: true }],
+        // For a ring that is made again the customer has nothing to choose.
+        ring_item_components: {
+          ring_items: { orders: { status: 'PROCESSING' } },
+        },
       },
       include: SHORTAGE_PARTS,
       orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
@@ -154,16 +158,16 @@ export class PrismaShortageQueries implements ShortageQueries {
     });
   }
 
-  /** The earliest deposit first. */
+  /** The one that waits longest first. */
   private ringParts(where: Prisma.Sql): Promise<RingPartRow[]> {
     return this.prisma.$queryRaw<RingPartRow[]>`
       SELECT ${SKU_ID} AS sku_id, s.id, o.id AS order_id, o.order_code,
         r.id AS ring_item_id, r.item_no, c.position_code, s.missing_quantity,
-        p.paid_at, to_char(s.expected_at, 'YYYY-MM-DD') AS expected_at,
+        made.since, to_char(s.expected_at, 'YYYY-MM-DD') AS expected_at,
         s.unavailable, s.manager_note, s.customer_choice, s.chosen_at, s.created_at
       FROM ${SHORTAGES}
       WHERE ${where}
-      ORDER BY p.paid_at, o.id, r.item_no, c.position_code, s.id`;
+      ORDER BY made.since, o.id, r.item_no, c.position_code, s.id`;
   }
 }
 
@@ -176,7 +180,7 @@ function toRingPart(row: RingPartRow): MissingRingPartRow {
     itemNo: row.item_no,
     positionCode: row.position_code ?? undefined,
     missingQuantity: row.missing_quantity,
-    depositPaidAt: row.paid_at,
+    depositPaidAt: row.since,
     expectedAt: row.expected_at ?? undefined,
     isUnavailable: row.unavailable,
     note: row.manager_note ?? undefined,

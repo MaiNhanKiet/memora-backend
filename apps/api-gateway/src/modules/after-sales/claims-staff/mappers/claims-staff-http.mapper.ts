@@ -17,6 +17,7 @@ import {
   toClaimedRingDto,
   toClaimLineDto,
   toClaimSummaryDto,
+  toFeeDto,
   toProposalDto,
 } from '../../claims/mappers/claims-http.mapper';
 import type { ProposedServiceBodyDto } from '../dto/claims-staff.request.dto';
@@ -45,11 +46,13 @@ export function toStaffClaimListItemDto(
     dueAt: staff?.dueAt ?? null,
     overdue: staff?.overdue ?? false,
     needsManager: staff?.needsManager ?? false,
+    fee: toFeeDto(staff?.fee),
   };
 }
 
 export function toStaffClaimDto(detail: ClaimStaffDetail): StaffClaimDto {
-  const { claim, escalation, lastProposal, metal } = detail;
+  const { claim, escalation, lastProposal, metal, refund, refundOffer } =
+    detail;
   return {
     ...toClaimDto(claim),
     proposal: claim.proposal ? toStaffProposalDto(claim.proposal) : null,
@@ -75,6 +78,22 @@ export function toStaffClaimDto(detail: ClaimStaffDetail): StaffClaimDto {
     startBlockedBy: detail.startBlockedBy ?? null,
     workOrder: detail.workOrder ? toWorkOrderDto(detail.workOrder) : null,
     staffActions: detail.staffActions ?? [],
+    needsPickupCode: detail.needsPickupCode ?? false,
+    proposals: detail.proposals ?? [],
+    refundOffer: refundOffer
+      ? {
+          maxAmountVnd: toSafeInt64(refundOffer.maxAmountVnd),
+          directReturnUntil: refundOffer.directReturnUntil ?? null,
+          needsNotRepairable: refundOffer.needsNotRepairable ?? false,
+        }
+      : null,
+    refund: refund
+      ? {
+          paymentId: refund.paymentId,
+          amountVnd: toSafeInt64(refund.amountVnd),
+          status: refund.status,
+        }
+      : null,
     underWarranty: detail.underWarranty ?? false,
     services: (detail.services ?? []).map(toServiceOptionDto),
     metal: metal
@@ -164,7 +183,11 @@ export function toProposedService(
 }
 
 function toStaffProposalDto(proposal: ClaimProposal): StaffClaimProposalDto {
-  return toProposalDto(proposal, toStaffLineDto);
+  return {
+    ...toProposalDto(proposal, toStaffLineDto),
+    sourcePaymentId: proposal.sourcePaymentId ?? null,
+    notRepairable: proposal.notRepairable ?? false,
+  };
 }
 
 function toStaffLineDto(line: ClaimLine): StaffClaimLineDto {

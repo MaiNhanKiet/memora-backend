@@ -6,6 +6,10 @@ import {
 import { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { recordAudit } from '../../../shared/audit-trail/record-audit';
+import {
+  exchangesInWork,
+  RINGS_TO_MAKE,
+} from '../../../shared/claims/exchange-in-work';
 import { readSnapshot } from '../../../shared/orders/design-snapshot';
 import { lockOrder } from '../../../shared/orders/lock-order';
 import { Refusal } from '../../../shared/refusal';
@@ -41,9 +45,13 @@ const PART_OF_RING = {
   },
 } satisfies Prisma.ring_item_componentsInclude;
 
+/** Under warranty a ring is made only when it is exchanged. */
 const BEING_MADE = {
   status: 'IN_PROGRESS',
-  work_type: { not: 'WARRANTY' },
+  OR: [
+    { work_type: { not: 'WARRANTY' } },
+    { claims: { some: { resolution: 'EXCHANGE' } } },
+  ],
 } satisfies Prisma.work_ordersWhereInput;
 
 const PERSON = { select: { id: true, full_name: true } } as const;
@@ -107,7 +115,8 @@ export class PrismaWorkshopBlankRepository implements WorkshopBlankRepository {
     return this.prisma.$transaction(async (tx) => {
       const { order } = await lockOrder(tx, part.ring_items.order_id);
       await lockStock(tx);
-      if (order.status !== 'PROCESSING') {
+      const exchanges = await exchangesInWork(tx, [part.ring_item_id]);
+      if (order.status !== 'PROCESSING' && exchanges.size === 0) {
         throw new Refusal(WORKSHOP_BLANK_REASONS.ORDER_NOT_PROCESSING);
       }
       const open = await tx.custom_blank_orders.findFirst({
@@ -274,9 +283,8 @@ export class PrismaWorkshopBlankRepository implements WorkshopBlankRepository {
     const waiting = Prisma.sql`
       FROM ordering.ring_item_components c
       JOIN ordering.ring_items r ON r.id = c.ring_item_id
-      JOIN ordering.orders o ON o.id = r.order_id AND o.status = 'PROCESSING'
-      JOIN ordering.payments p
-        ON p.order_id = o.id AND p.payment_type = 'DEPOSIT' AND p.status = 'SUCCEEDED'
+      JOIN ordering.orders o ON o.id = r.order_id
+      ${RINGS_TO_MAKE}
       WHERE c.component_type = 'CUSTOM_BLANK' AND NOT EXISTS (
         SELECT 1 FROM inventory.custom_blank_orders b
         WHERE b.ring_item_component_id = c.id
@@ -284,7 +292,7 @@ export class PrismaWorkshopBlankRepository implements WorkshopBlankRepository {
     const [ids, [{ total }]] = await Promise.all([
       this.prisma.$queryRaw<{ id: string }[]>`
         SELECT c.id ${waiting}
-        ORDER BY p.paid_at, o.id, r.item_no LIMIT ${take} OFFSET ${skip}`,
+        ORDER BY made.since, o.id, r.item_no LIMIT ${take} OFFSET ${skip}`,
       this.prisma.$queryRaw<[{ total: number }]>`
         SELECT count(*)::int AS total ${waiting}`,
     ]);
@@ -304,7 +312,7 @@ export class PrismaWorkshopBlankRepository implements WorkshopBlankRepository {
 
 /**
  * As for the other parts a Jeweler has: a ring that is checked or finished keeps what it is made of. A repair
- * does not change the blank either: nobody orders another one for a completed order.
+ * does not change the blank either: nobody orders another one for it.
  */
 async function requireRingInWork(tx: Transaction, row: BlankRow) {
   const work = await tx.work_orders.findFirst({

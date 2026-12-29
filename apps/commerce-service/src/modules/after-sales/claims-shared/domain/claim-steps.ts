@@ -2,6 +2,7 @@ import {
   CLAIM_REASONS,
   CLAIM_TRIAGE_ACTIONS,
   type ClaimantAction,
+  type ClaimResolution,
   type ClaimStaffAction,
   type ClaimStartBlock,
   type ClaimState,
@@ -11,6 +12,8 @@ import {
   CLAIM_ACTION,
   isEscalated,
   isOver,
+  isOwnClaim,
+  isWrittenOff,
   type StoredClaim,
   type StoredLine,
 } from './stored-claim';
@@ -91,7 +94,7 @@ const RULES: Readonly<Record<ClaimStep, Rule>> = {
     from: ['IN_PROCESS'],
     // During the check it is decided first whether the work is good.
     when: ({ resolution, work }) =>
-      resolution === 'REPAIR' &&
+      (resolution === 'REPAIR' || resolution === 'EXCHANGE') &&
       (work?.status === 'ASSIGNED' || work?.status === 'IN_PROGRESS'),
   },
   SHOW_FEE_QR: {
@@ -179,6 +182,59 @@ export function claimantActions({
   return actions.filter((action) => action !== false);
 }
 
+/**
+ * What one person can do. Money back is for the buyer (AFT-15): they agree to it, and somebody else who
+ * brought the ring does not. Everything else is for the one who sent the claim.
+ */
+export function actionsOf(
+  viewer: { readonly isRequester: boolean; readonly isOwner: boolean },
+  claim: Parameters<typeof claimantActions>[0],
+): ClaimantAction[] {
+  const isOfOwner = (action: ClaimantAction) =>
+    action === 'ANSWER_PROPOSAL' && claim.resolution === 'REFUND';
+  return claimantActions(claim).filter((action) =>
+    isOfOwner(action) ? viewer.isOwner : viewer.isRequester,
+  );
+}
+
+/** Who answers the proposal: 403 when only the buyer can, 409 when another one waits for an answer now. */
+export function requireAnswerer(claim: StoredClaim, userId: string): void {
+  const { resolution, requester, ring } = claim;
+  if (resolution === 'REFUND') {
+    if (userId !== ring.owner.userId) {
+      throw new Refusal(CLAIM_REASONS.OWNER_DECIDES);
+    }
+  } else if (userId !== requester.userId) {
+    throw new Refusal(CLAIM_REASONS.STATE_CHANGED);
+  }
+}
+
+/** The buyer sees a claim of somebody else for its money only. */
+export function requireRequester(
+  { requester }: Pick<StoredClaim, 'requester'>,
+  userId: string,
+): void {
+  if (requester.userId !== userId) throw new Refusal(CLAIM_REASONS.NOT_FOUND);
+}
+
+/** Why the staff cannot propose it now, apart from who may and what it costs. */
+export function proposalRefusal(
+  claim: StoredClaim,
+  resolution: ClaimResolution,
+  isAgreed: boolean,
+): string | undefined {
+  const isGivenBack = resolution === 'RETURN_AS_IS';
+  if (isWrittenOff(claim) && (isGivenBack || resolution === 'REPAIR')) {
+    return CLAIM_REASONS.RING_WRITTEN_OFF;
+  }
+  if ((isGivenBack || isAgreed) && !claim.received) {
+    return CLAIM_REASONS.RING_NOT_IN_STORE;
+  }
+  return isAgreed && resolution === 'REFUND' && !isOwnClaim(claim)
+    ? CLAIM_REASONS.OWNER_DECIDES
+    : undefined;
+}
+
 export function staffActions(claim: StoredClaim): ClaimStaffAction[] {
   const steps: readonly (readonly [ClaimStaffAction, ClaimStep])[] = [
     ...CLAIM_TRIAGE_ACTIONS.map((action) => [action, action] as const),
@@ -224,6 +280,11 @@ export function waitsOf({
     .slice(agreed + 1)
     .filter(({ action }) => action === CLAIM_ACTION.WORK_WAITS)
     .map(({ changes }) => changes.reason as ClaimStartBlock);
+}
+
+/** An agreed exchange whose work order is not made yet. Parts can be held for it. */
+export function isExchangeWaiting(claim: StoredClaim): boolean {
+  return claim.resolution === 'EXCHANGE' && isReadyToStart(claim);
 }
 
 /** Free services without any material: done while the customer waits, without a work order (AFT-11). */

@@ -16,6 +16,7 @@ export interface MissingRingPartRow extends ManagerAnswer {
   readonly itemNo: number;
   readonly positionCode?: string;
   readonly missingQuantity: number;
+  /** Of a ring that is made again: when the exchange was agreed. */
   readonly depositPaidAt: Date;
   readonly choice?: ShortageChoice;
   readonly chosenAt?: Date;
@@ -29,7 +30,7 @@ export interface MissingPartRow {
   readonly sku: string;
   readonly name: string;
   readonly totalMissing: number;
-  /** The earliest deposit first. */
+  /** The one that waits longest first. */
   readonly shortages: readonly MissingRingPartRow[];
 }
 
@@ -37,7 +38,8 @@ export interface MissingPartRow {
 export interface NoticedShortage extends ManagerAnswer {
   readonly orderId: string;
   readonly orderCode: string;
-  readonly customerId: string;
+  /** Absent: the ring is made again, and the customer is not told. */
+  readonly customerId?: string;
   readonly partName: string;
 }
 

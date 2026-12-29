@@ -122,7 +122,7 @@ export class PrismaShortageRepository implements ShortageRepository {
           ...answer,
           orderId,
           orderCode: order.order_code,
-          customerId: order.customer_id,
+          customerId: isOrderInWork(order) ? order.customer_id : undefined,
           partName: shortage.name,
         },
       };
@@ -135,6 +135,12 @@ export class PrismaShortageRepository implements ShortageRepository {
   ): Promise<Substitute[] | Refused> {
     const open = await openShortage(this.prisma, key);
     if ('refused' in open) return open;
+    const order = await this.prisma.orders.findUniqueOrThrow({
+      where: { id: key.orderId },
+    });
+    if (!isOrderInWork(order)) {
+      return { refused: SHORTAGE_REASONS.CHOICE_NOT_POSSIBLE };
+    }
     const found = await findSubstitutes(this.prisma, open.part, now);
     return found.map(({ shown }) => shown);
   }
@@ -150,6 +156,9 @@ export class PrismaShortageRepository implements ShortageRepository {
       await lockStock(tx);
       const open = await openShortage(tx, key);
       if ('refused' in open) return open;
+      if (!isOrderInWork(locked.order)) {
+        return { refused: SHORTAGE_REASONS.CHOICE_NOT_POSSIBLE };
+      }
       const { shortage } = open;
       // Whether a stone is left is found out below, with the one that was chosen.
       if (!choicesFor(shortage, true).includes(choice.kind)) {
@@ -169,6 +178,11 @@ export class PrismaShortageRepository implements ShortageRepository {
       }
     });
   }
+}
+
+/** A ring that is made again after the handover stays as it was: the customer chooses nothing for it. */
+function isOrderInWork({ status }: Locked['order']): boolean {
+  return status === 'PROCESSING';
 }
 
 /** What stands in the way is only known for sure while the order and the stock are locked. */

@@ -4,8 +4,8 @@ import type { orders, Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { recordAudit } from '../../../shared/audit-trail/record-audit';
 import { remainingOf } from '../../../shared/orders/remaining';
-import { readableCode } from '../../../shared/readable-code';
 import { Refusal } from '../../../shared/refusal';
+import { takeSerialNo } from '../../../shared/ring-production/take-serial-no';
 import {
   changeWorkOrder,
   moveWork,
@@ -15,7 +15,6 @@ import {
   type LockedWork,
 } from '../../shared/infrastructure/change-work-order';
 import { finishRepair } from '../../shared/infrastructure/repair-claim';
-import { withNewCode } from '../../../shared/with-new-code';
 import type { QualityCheckRepository } from '../application/quality-check.repository';
 
 type Transaction = Prisma.TransactionClient;
@@ -27,10 +26,8 @@ export class PrismaQualityCheckRepository implements QualityCheckRepository {
   constructor(private readonly prisma: PrismaService) {}
 
   record(input: Input): Output {
-    return withNewCode(() =>
-      changeWorkOrder(this.prisma, input, (tx, locked) =>
-        recordCheck(tx, locked, input, readableCode('MR-')),
-      ),
+    return changeWorkOrder(this.prisma, input, (tx, locked) =>
+      recordCheck(tx, locked, input),
     );
   }
 }
@@ -39,7 +36,6 @@ async function recordCheck(
   tx: Transaction,
   { order, payments: paid, work }: LockedWork,
   { result, checklist, note, checkedByUserId, now }: Input,
-  newSerialNo: string,
 ): Output {
   requireState(work, 'PENDING_QC');
   if (work.jeweler_user_id === checkedByUserId) {
@@ -79,7 +75,7 @@ async function recordCheck(
     return { work: toChangedWork(work), checkId, repaired };
   }
   // A ring has one serial number for its whole life, also after it was made again.
-  const serialNo = work.ring_items.serial_no ?? newSerialNo;
+  const serialNo = work.ring_items.serial_no ?? (await takeSerialNo(tx));
   await moveWork(tx, work, {
     to: 'COMPLETED',
     ring: { from: 'PENDING_QC', to: 'QC_PASSED', serialNo },

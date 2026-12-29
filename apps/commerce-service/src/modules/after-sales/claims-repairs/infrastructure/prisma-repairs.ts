@@ -27,11 +27,13 @@ import {
 import {
   holdStones,
   lockStock,
+  releaseRings,
   serveWaitingRings,
 } from '../../../shared/stock-levels/hold-stock';
 import {
   describePart,
   issuedForWork,
+  issuedOfRings,
   partsForWork,
   undecidedParts,
 } from '../../../shared/stock-levels/issued-parts';
@@ -42,6 +44,7 @@ import {
   scrapIssued,
 } from '../../../shared/stock-levels/move-stock';
 import { PART_NAMES, partName } from '../../../shared/stock-levels/part-name';
+import { partsOfRingAreThere } from '../../../shared/ring-readiness/ring-readiness';
 import type { V3Client } from '../../../shared/v3-client';
 import { vietnamDate } from '../../../shared/vietnam-day';
 import { withNewCode } from '../../../shared/with-new-code';
@@ -71,7 +74,11 @@ import type {
   StopRepair,
   Workshop,
 } from '../application/repairs.port';
-import { instructionsFor, stonesOf } from '../domain/work-instructions';
+import {
+  exchangeInstructions,
+  instructionsFor,
+  stonesOf,
+} from '../domain/work-instructions';
 
 type Transaction = Prisma.TransactionClient;
 interface RingOfClaim {
@@ -91,7 +98,7 @@ export class PrismaRepairs implements Repairs {
         status: 'UNDER_REVIEW',
         accepted_at: { not: null },
         due_at: null,
-        resolution: 'REPAIR',
+        resolution: { in: ['REPAIR', 'EXCHANGE'] },
       },
       select: { id: true },
       orderBy: [{ accepted_at: 'asc' }, { id: 'asc' }],
@@ -108,11 +115,19 @@ export class PrismaRepairs implements Repairs {
     return withNewCode(() =>
       this.prisma.$transaction(async (tx) => {
         const claim = await lockAll(tx, claimId, ring);
-        if (!isReadyToStart(claim) || claim.resolution !== 'REPAIR') {
+        const isExchange = claim.resolution === 'EXCHANGE';
+        if (
+          !isReadyToStart(claim) ||
+          !(isExchange || claim.resolution === 'REPAIR')
+        ) {
           return undefined;
         }
         await lockStock(tx);
         const now = clock();
+        const block = isExchange
+          ? await exchangeBlock(tx, claim.ring.id)
+          : undefined;
+        if (block) return waitFor(tx, claim, block, now);
         const jeweler = await chooseJeweler(tx, workshop);
         if (!jeweler) return waitFor(tx, claim, 'NO_JEWELER', now);
         const places = await readPlaces(tx, claim);
@@ -131,12 +146,14 @@ export class PrismaRepairs implements Repairs {
           jeweler,
           ring,
           holidays: workshop.holidays,
-          instructions: instructionsFor(
-            claim,
-            (componentId) =>
-              places.find((place) => place.componentId === componentId)?.name ??
-              '',
-          ),
+          instructions: isExchange
+            ? exchangeInstructions(claim)
+            : instructionsFor(
+                claim,
+                (componentId) =>
+                  places.find((place) => place.componentId === componentId)
+                    ?.name ?? '',
+              ),
           stones: places.map(({ name, quantity }) => `${quantity} × ${name}`),
           takenOut,
           now,
@@ -165,7 +182,12 @@ export class PrismaRepairs implements Repairs {
       const work = await tx.work_orders.findUniqueOrThrow({
         where: { id: claim.work?.id },
       });
-      const issued = await issuedForWork(tx, work);
+      // Of an exchanged ring every part is of the new one, also what was held before this work order.
+      const isExchange = claim.resolution === 'EXCHANGE';
+      const ofRing = { id: claim.ring.id };
+      const issued = isExchange
+        ? await issuedOfRings(tx, ofRing)
+        : await issuedForWork(tx, work);
       const undecided = undecidedParts(issued, issuedParts);
       if (undecided.length > 0) {
         throw new Refusal(CLAIM_REASONS.PARTS_NOT_DECIDED, undecided);
@@ -180,15 +202,27 @@ export class PrismaRepairs implements Repairs {
       const scrapped = decidedAs('SCRAP');
       await returnIssued(tx, returned, { actorUserId, reason, now });
       await scrapIssued(tx, scrapped, now);
-      await releaseHeld(
-        tx,
-        await tx.stock_allocations.findMany({
-          where: { status: 'RESERVED', ...partsForWork(work) },
-        }),
-        now,
-      );
+      if (isExchange) {
+        await releaseRings(tx, ofRing, now);
+        // Made for this ring and in work already. One that is not given out yet waits for the next plan.
+        await tx.custom_blank_orders.updateMany({
+          where: {
+            status: 'ISSUED',
+            ring_item_components: { ring_item_id: claim.ring.id },
+          },
+          data: { status: 'SCRAPPED', reason, updated_at: now },
+        });
+      } else {
+        await releaseHeld(
+          tx,
+          await tx.stock_allocations.findMany({
+            where: { status: 'RESERVED', ...partsForWork(work) },
+          }),
+          now,
+        );
+      }
       // Until the Jeweler starts, the old stones are still in the ring.
-      if (work.status === 'ASSIGNED') {
+      if (work.status === 'ASSIGNED' && !isExchange) {
         const started = lastOf(claim, CLAIM_ACTION.WORK_STARTED);
         await keepScrapped(
           tx,
@@ -219,7 +253,10 @@ export class PrismaRepairs implements Repairs {
         reason,
         parts_returned: returned.map(describePart),
         parts_scrapped: scrapped.map(describePart),
-        stones_missing: await readMissing(tx, claim.ring.id),
+        // The old ring is scrap, so it misses nothing.
+        ...(!isExchange && {
+          stones_missing: await readMissing(tx, claim.ring.id),
+        }),
       };
       await recordClaim(
         tx,
@@ -265,6 +302,16 @@ export class PrismaRepairs implements Repairs {
     const { order_id, item_no } = claim.ring_items;
     return { orderId: order_id, itemNo: item_no };
   }
+}
+
+/** The parts were held when the exchange was agreed, or when they arrived. */
+async function exchangeBlock(
+  tx: Transaction,
+  ringItemId: string,
+): Promise<ClaimStartBlock | undefined> {
+  const { parts, workshopBlank } = await partsOfRingAreThere(tx, ringItemId);
+  if (!parts) return 'PART_MISSING';
+  return workshopBlank ? undefined : 'WORKSHOP_BLANK_NOT_READY';
 }
 
 async function lockAll(
@@ -380,11 +427,7 @@ async function createWork(
     readonly now: Date;
   },
 ): Promise<EndedWork> {
-  const dueDate = workingDayAfter(
-    vietnamDate(now),
-    daysOf(claim.lines),
-    holidays,
-  );
+  const dueDate = workingDayAfter(vietnamDate(now), daysOf(claim), holidays);
   const work = await tx.work_orders.create({
     data: {
       work_order_code: readableCode('WO-'),

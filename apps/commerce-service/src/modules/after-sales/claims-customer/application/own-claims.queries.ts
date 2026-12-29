@@ -31,7 +31,7 @@ import {
   requireAccount,
   requireClaimant,
 } from '../../claims-shared/application/claimant';
-import { claimantActions } from '../../claims-shared/domain/claim-steps';
+import { actionsOf } from '../../claims-shared/domain/claim-steps';
 import { isUnderWarranty } from '../../claims-shared/domain/repair-offers';
 import { ringRefusal } from '../../claims-shared/domain/ring-refusal';
 import { isOver } from '../../claims-shared/domain/stored-claim';
@@ -68,7 +68,9 @@ export class OwnClaimsQueries {
               now,
             ),
             openClaimId: claims.find(
-              (claim) => !isOver(claim) && claim.requester.userId === userId,
+              (claim) =>
+                !isOver(claim) &&
+                (claim.requester.userId === userId || claim.isShownToOwner),
             )?.id,
             refusal: ringRefusal(ring, claims),
           };
@@ -86,13 +88,19 @@ export class OwnClaimsQueries {
     return answerClaim(async () => {
       const { userId } = requireClaimant(actor);
       const { items, total } = await this.claims.list(
-        { requesterId: userId, isOpen: open, now: clock() },
+        { claimantId: userId, isOpen: open, now: clock() },
         getPaginationOffset(page, limit),
       );
       return {
         data: items.map((claim) => ({
           ...toListItem(claim),
-          actions: claimantActions(claim),
+          actions: actionsOf(
+            {
+              isRequester: claim.requester.userId === userId,
+              isOwner: claim.ownerId === userId,
+            },
+            claim,
+          ),
         })),
         pagination: {
           page,
@@ -112,10 +120,10 @@ export class OwnClaimsQueries {
       const { userId } = requireClaimant(actor);
       const claim = await this.claims.find({
         claimId: requireId(claimId),
-        requesterId: userId,
+        claimantId: userId,
       });
       if (!claim) throw new Refusal(CLAIM_REASONS.NOT_FOUND);
-      return this.views.forClaimant(claim, clock());
+      return this.views.forClaimant(claim, userId, clock());
     });
   }
 }

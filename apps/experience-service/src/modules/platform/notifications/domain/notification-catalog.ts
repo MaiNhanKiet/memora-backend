@@ -93,6 +93,8 @@ function refundCause(v: Variables): string {
       return `Đơn ${v.orderCode} nhận được ${v.amount} không khớp với phí dịch vụ hậu mãi.`;
     case 'OVERPAID':
       return `Khách đổi sang viên đá rẻ hơn nên đơn ${v.orderCode} đã trả dư ${v.amount}.`;
+    case 'RING_RETURNED':
+      return `Khách trả nhẫn theo yêu cầu ${v.claimNo} của đơn ${v.orderCode} và được hoàn ${v.amount}.`;
     default:
       return `Khách hủy đơn ${v.orderCode} vì thiếu nguyên liệu và được hoàn ${v.amount}.`;
   }
@@ -104,6 +106,10 @@ function claimHoldUp(v: Variables): string {
       return 'Khách đã đồng ý nhưng chưa có thợ nào nhận được việc.';
     case 'STONE_MISSING':
       return 'Khách đã đồng ý nhưng kho không đủ đá để thay. Nhẫn được sửa ngay khi có hàng.';
+    case 'PART_MISSING':
+      return 'Khách đã đồng ý làm lại nhẫn nhưng kho không đủ nguyên liệu. Nhẫn được làm ngay khi có hàng.';
+    case 'WORKSHOP_BLANK_NOT_READY':
+      return 'Khách đã đồng ý làm lại nhẫn. Cần đặt phôi ở xưởng, phôi về và đạt kiểm tra thì thợ mới bắt đầu.';
     case 'NOT_COLLECTED':
       return 'Nhẫn đã sẵn sàng 30 ngày mà khách chưa đến nhận.';
     default:
@@ -464,33 +470,57 @@ export const NOTIFICATION_CATALOG: Readonly<
   // `workingDays` instead of `expectedDate`: the store does not have the ring yet.
   CLAIM_DECISION_READY: {
     required: ['claimNo', 'decision', 'actionPath'],
-    choices: { decision: ['PROPOSED', 'REJECTED'] },
-    requiredFor: (v) =>
-      v.decision === 'PROPOSED'
-        ? [
+    // REFUND_PROPOSED is for the buyer; OWNER_DECIDES tells whoever else sent the claim, without the amount.
+    choices: {
+      decision: ['PROPOSED', 'REFUND_PROPOSED', 'OWNER_DECIDES', 'REJECTED'],
+    },
+    requiredFor: (v) => {
+      switch (v.decision) {
+        case 'PROPOSED':
+          return [
             'solution',
             'feeAmount',
             v.workingDays ? 'workingDays' : 'expectedDate',
-          ]
-        : [],
+          ];
+        case 'REFUND_PROPOSED':
+          return ['refundAmount'];
+        default:
+          return [];
+      }
+    },
     email: true,
     title: (v) =>
-      v.decision === 'PROPOSED'
-        ? `Yêu cầu ${v.claimNo} đã có phương án xử lý`
-        : `Yêu cầu ${v.claimNo} chưa được chấp nhận`,
-    body: (v) =>
-      v.decision === 'PROPOSED'
-        ? [
+      v.decision === 'REJECTED'
+        ? `Yêu cầu ${v.claimNo} chưa được chấp nhận`
+        : `Yêu cầu ${v.claimNo} đã có phương án xử lý`,
+    body: (v) => {
+      switch (v.decision) {
+        case 'PROPOSED':
+          return [
             `Cửa hàng đề xuất ${v.solution}, phí ${v.feeAmount}, ${claimDuration(v)}.`,
             'Mở yêu cầu để đồng ý hoặc từ chối.',
-          ]
-        : [
+          ];
+        case 'REFUND_PROPOSED':
+          return [
+            `Cửa hàng đề xuất nhận lại nhẫn và hoàn cho bạn ${v.refundAmount}.`,
+            'Mở yêu cầu để đồng ý hoặc từ chối.',
+          ];
+        case 'OWNER_DECIDES':
+          return [
+            'Cửa hàng đã gửi phương án cho người mua nhẫn, và người mua là người quyết định.',
+            'Bạn không cần làm gì lúc này.',
+          ];
+        default:
+          return [
             'Cửa hàng đã xem xét và chưa thể nhận xử lý yêu cầu này.',
             'Mở yêu cầu để xem lý do.',
-          ],
-    facts: (v) =>
-      v.decision === 'PROPOSED'
-        ? facts(
+          ];
+      }
+    },
+    facts: (v) => {
+      switch (v.decision) {
+        case 'PROPOSED':
+          return facts(
             'Phí xử lý',
             v.feeAmount,
             'Dự kiến xong',
@@ -498,17 +528,26 @@ export const NOTIFICATION_CATALOG: Readonly<
               (v.workingDays === '0'
                 ? 'Trong lúc bạn chờ'
                 : `${v.workingDays} ngày làm việc`),
-          )
-        : facts('Yêu cầu', v.claimNo, 'Kết quả', 'Chưa chấp nhận'),
+          );
+        case 'REFUND_PROPOSED':
+          return facts('Số tiền hoàn', v.refundAmount, 'Yêu cầu', v.claimNo);
+        case 'OWNER_DECIDES':
+          return facts('Yêu cầu', v.claimNo, 'Kết quả', 'Chờ người mua');
+        default:
+          return facts('Yêu cầu', v.claimNo, 'Kết quả', 'Chưa chấp nhận');
+      }
+    },
   },
   // V3 sends `claimNo`, and `feeAmount` when there is something to pay. The old flow sends neither.
+  // `work` EXCHANGE: a new ring instead of the old one.
   CLAIM_SERVICE_READY: {
     required: ['actionPath'],
+    choices: { work: ['EXCHANGE'] },
     requiredFor: orderUnlessClaim,
     email: true,
     title: (v) =>
       v.claimNo
-        ? `Nhẫn của yêu cầu ${v.claimNo} đã sửa xong`
+        ? `Nhẫn của yêu cầu ${v.claimNo} đã ${v.work ? 'làm lại' : 'sửa'} xong`
         : 'Nhẫn hậu mãi đã sẵn sàng nhận',
     body: (v) =>
       v.claimNo
@@ -717,14 +756,24 @@ export const NOTIFICATION_CATALOG: Readonly<
         : 'Mở đơn hàng để chuẩn bị sản xuất.',
     ],
   },
+  // `claimNo`: a ring of the order is made again for this claim, and its customer has nothing to choose.
   MATERIAL_SHORTAGE: {
     required: ['orderCode', 'parts', 'actionPath'],
     email: false,
-    title: (v) => `Đơn ${v.orderCode} thiếu nguyên liệu`,
-    body: (v) => [
-      `Kho không đủ cho đơn ${v.orderCode}: ${v.parts}.`,
-      'Nhập ngày dự kiến có hàng, hoặc báo không mua được, để khách chọn.',
-    ],
+    title: (v) =>
+      v.claimNo
+        ? `Nhẫn làm lại của yêu cầu ${v.claimNo} thiếu nguyên liệu`
+        : `Đơn ${v.orderCode} thiếu nguyên liệu`,
+    body: (v) =>
+      v.claimNo
+        ? [
+            `Kho không đủ để làm lại nhẫn của yêu cầu ${v.claimNo}: ${v.parts}.`,
+            'Nhập thêm hàng để thợ làm tiếp.',
+          ]
+        : [
+            `Kho không đủ cho đơn ${v.orderCode}: ${v.parts}.`,
+            'Nhập ngày dự kiến có hàng, hoặc báo không mua được, để khách chọn.',
+          ],
   },
   PRODUCTION_ISSUE_REPORTED: {
     required: ['workOrderNo', 'actionPath'],
@@ -818,13 +867,21 @@ export const NOTIFICATION_CATALOG: Readonly<
   // Without `cause`: its due time is over.
   CLAIM_OVERDUE: {
     required: ['claimNo', 'actionPath'],
-    choices: { cause: ['NO_JEWELER', 'STONE_MISSING', 'NOT_COLLECTED'] },
+    choices: {
+      cause: [
+        'NO_JEWELER',
+        'STONE_MISSING',
+        'PART_MISSING',
+        'WORKSHOP_BLANK_NOT_READY',
+        'NOT_COLLECTED',
+      ],
+    },
     email: false,
     title: (v) =>
       v.cause === 'NOT_COLLECTED'
         ? `Khách chưa nhận nhẫn của yêu cầu ${v.claimNo}`
         : v.cause
-          ? `Yêu cầu ${v.claimNo} chưa bắt đầu sửa được`
+          ? `Yêu cầu ${v.claimNo} chưa bắt đầu làm được`
           : `Yêu cầu ${v.claimNo} đã quá hạn`,
     body: (v) => [claimHoldUp(v), 'Mở yêu cầu để xem.'],
   },
@@ -840,8 +897,10 @@ export const NOTIFICATION_CATALOG: Readonly<
         'FEE_PAID_TWICE',
         'FEE_WRONG_AMOUNT',
         'CUSTOMER_CANCELLED',
+        'RING_RETURNED',
       ],
     },
+    requiredFor: (v) => (v.cause === 'RING_RETURNED' ? ['claimNo'] : []),
     email: true,
     title: (v) =>
       v.cause

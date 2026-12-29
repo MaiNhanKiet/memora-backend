@@ -21,6 +21,7 @@ export async function readOffers(
     orderBy: [{ service_type: 'asc' }, { name: 'asc' }],
   });
   const lastDone = await readLastDone(client, ring.id);
+  const madeAgainAt = await readMadeAgain(client, ring.id);
   const metal = await readMetal(client, ring);
   const stones = await client.ring_item_components.findMany({
     where: { ring_item_id: ring.id, component_type: 'GEMSTONE' },
@@ -42,7 +43,11 @@ export async function readOffers(
     warrantyUntil:
       ring.warrantyExpiresAt && vietnamDate(ring.warrantyExpiresAt),
     services: services.map((row) => {
-      const doneAt = lastDone.get(row.id);
+      const doneAt = latest(
+        lastDone.get(row.id),
+        // A ring that was made again: every repair of it is free for these days.
+        row.service_type === 'WARRANTY' ? madeAgainAt : undefined,
+      );
       return {
         id: row.id,
         code: row.code,
@@ -94,6 +99,29 @@ async function readLastDone(
       claims.closed_at ? [[service_id, claims.closed_at] as const] : [],
     ),
   );
+}
+
+/** When the ring came back that was made again for its last exchange. */
+async function readMadeAgain(
+  client: V3Client,
+  ringItemId: string,
+): Promise<Date | undefined> {
+  const { _max } = await client.claims.aggregate({
+    where: {
+      ring_item_id: ringItemId,
+      status: 'CLOSED',
+      resolution: 'EXCHANGE',
+    },
+    _max: { closed_at: true },
+  });
+  return _max.closed_at ?? undefined;
+}
+
+function latest(...dates: readonly (Date | undefined)[]): Date | undefined {
+  return dates
+    .filter((date) => date !== undefined)
+    .toSorted((a, b) => a.getTime() - b.getTime())
+    .at(-1);
 }
 
 /**

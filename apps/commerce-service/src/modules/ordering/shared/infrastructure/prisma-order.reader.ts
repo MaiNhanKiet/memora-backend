@@ -183,12 +183,20 @@ export class PrismaOrderReader implements OrderReader {
           ...toStoredPayment(payment),
           refundOf: payment.payments?.payment_type as
             OrderPaymentType | undefined,
+          isForReturn: claims.some(
+            ({ resolution, payment_id }) =>
+              resolution === 'REFUND' && payment_id === payment.id,
+          ),
           fee: feeOf(payment, payments, claims),
         }))
         .filter(
           ({ fee }) => !fee || !customerId || fee.requesterId === customerId,
         ),
-      shortages: await withSubstitutes(this.prisma, shortages),
+      // The shop makes a ring again for a claim: its buyer has nothing to do with the parts.
+      shortages:
+        customerId && row.status === 'COMPLETED'
+          ? []
+          : await withSubstitutes(this.prisma, shortages),
       deliveries,
       deliveryRequest: deliveryRequest
         ? toDeliveryRequest(deliveryRequest, row.delivery_fee_vnd)
