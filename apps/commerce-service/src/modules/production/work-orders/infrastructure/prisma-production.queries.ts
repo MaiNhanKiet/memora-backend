@@ -4,6 +4,7 @@ import { readSnapshot } from '../../../shared/orders/design-snapshot';
 import { OPEN_WORK } from '../../../shared/ring-production/end-production';
 import type { Person } from '../../shared/domain/stored-work-order';
 import { lateOn } from '../../shared/infrastructure/prisma-work-order.reader';
+import { madeRings } from '../../shared/infrastructure/made-rings';
 import { readContents } from '../../shared/infrastructure/ring-contents';
 import { dayOf, personOf } from '../../shared/infrastructure/work-order-row';
 import type {
@@ -19,14 +20,14 @@ export class PrismaProductionQueries implements ProductionQueries {
   /** All of them: whether one is ready is decided by `ringBlocks`, not by the database. */
   async waitingRings(): Promise<WaitingRing[]> {
     const rings = await this.prisma.ring_items.findMany({
-      // A ring leaves PREPARING together with its first work order.
+      // A ring leaves PREPARING together with a work order.
       where: { status: 'PREPARING', orders: { status: 'PROCESSING' } },
       include: {
         orders: { select: { order_code: true } },
         quotes: { select: { expected_completion_date: true } },
       },
     });
-    const [contents, deposits] = await Promise.all([
+    const [contents, deposits, made] = await Promise.all([
       readContents(
         this.prisma,
         rings.map(({ id }) => id),
@@ -39,6 +40,10 @@ export class PrismaProductionQueries implements ProductionQueries {
         },
         select: { order_id: true, paid_at: true },
       }),
+      madeRings(
+        this.prisma,
+        rings.map(({ id }) => id),
+      ),
     ]);
     return rings
       .map((ring): WaitingRing => {
@@ -50,7 +55,9 @@ export class PrismaProductionQueries implements ProductionQueries {
           orderCode: ring.orders.order_code,
           depositPaidAt: deposit?.paid_at ?? ring.created_at,
           design: readSnapshot(ring.design_snapshot),
-          quotedDate: dayOf(ring.quotes?.expected_completion_date),
+          quotedDate: made.has(ring.id)
+            ? undefined
+            : dayOf(ring.quotes?.expected_completion_date),
           parts: contents.get(ring.id)?.parts ?? [],
           engravings: contents.get(ring.id)?.engravings ?? [],
         };

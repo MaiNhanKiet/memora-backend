@@ -130,3 +130,28 @@ export function ApiCancelAdminOrderDocs() {
     }),
   );
 }
+
+export function ApiResolveDeliveryFailureDocs() {
+  return applyDecorators(
+    ApiStaffRoute(
+      'Decide what happens after a delivery that failed',
+      'For an order that is DELIVERY_FAILED and whose rings are back. REDELIVER: it is READY_FOR_FULFILLMENT and the customer picks another day without paying again, or collects the rings after too many failures. REWORK: the rings wait for a Jeweler again and the order is PROCESSING; they keep their parts and serial numbers. To end the order, cancel it. Repeated with the same body: the same answer.',
+      'order.manage',
+    ),
+    ApiSuccessResponse({ type: AdminOrderDto }),
+    ApiBadRequestResponse({
+      description: 'The body is not valid, or `ringItemIds` with REDELIVER',
+    }),
+    ApiNotFoundResponse({
+      description: '`ORDER_NOT_FOUND`, `ORDER_RING_NOT_FOUND`',
+    }),
+    ApiConflictResponse({
+      description:
+        '`ORDER_NOT_DELIVERY_FAILED`: or it was decided in another way. `ORDER_PARCEL_NOT_BACK`: take the rings back first.',
+    }),
+    ApiPreconditionFailedResponse({
+      description:
+        '`ORDER_REWORK_RINGS_REQUIRED`: the order has several rings, say which',
+    }),
+  );
+}

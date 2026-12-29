@@ -24,6 +24,8 @@ service TripPlanningService {
   rpc ReassignTrip (TripReassignRequest) returns (DeliveryTripDetail);
   // Before the trip has started. Its bookings wait for another trip. Again: the same answer.
   rpc CancelTrip (TripCancelRequest) returns (DeliveryTripDetail);
+  // Every parcel is delivered or back in the store. Again: the same answer.
+  rpc CloseTrip (TripRequest) returns (DeliveryTripDetail);
 }
 
 message DeliveryTrip {
@@ -51,8 +53,9 @@ message UnassignedDelivery {
   string address = 5;
   // MORNING, AFTERNOON, ALL_DAY.
   string shift = 6;
-  // NEW, NO_SHIPPER, NO_ROOM, TOO_LATE.
+  // NEW, TAKEN_OFF, NO_SHIPPER, NO_ROOM, TOO_LATE.
   string cause = 7;
+  string recipient_phone = 8;
 }
 
 message TripStop {
@@ -73,6 +76,17 @@ message TripStop {
   // As OrderDelivery.status.
   string status = 14;
   bool is_paid = 15;
+  optional string delivered_at = 16;
+  optional string failure_reason = 17;
+  // CUSTOMER, MEMORA; absent while nobody has said it.
+  optional string fault_party = 18;
+  // What the shipper wrote about it, and their photo (the link ends after ten minutes).
+  optional string failure_note = 19;
+  optional string evidence_url = 20;
+  // The rings are back in the store.
+  optional string returned_at = 21;
+  // What the shipper last said about the parcel before the start.
+  optional string parcel_issue = 22;
 }
 
 message TripCandidate {
@@ -97,6 +111,9 @@ message TripListRequest {
 message TripListResponse {
   repeated DeliveryTrip items = 1;
   repeated UnassignedDelivery unassigned = 2;
+  bool is_planned = 3;
+  // From then on no customer books the day, so it can be planned. Absent when it is not known now.
+  optional string planned_from = 4;
 }
 
 message TripRequest {

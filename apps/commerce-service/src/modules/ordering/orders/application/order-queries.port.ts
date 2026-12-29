@@ -1,10 +1,12 @@
 import type {
+  DeliveryShift,
   FulfillmentMethod,
   OrderActionCounts,
   OrderStageCounts,
   OrderStatus,
 } from '@app/contracts';
 import type { DeliveryProgress } from '../../shared/domain/delivery-progress';
+import type { TimelineStep } from '../domain/order-timeline';
 
 export const ORDER_QUERIES = Symbol('ORDER_QUERIES');
 
@@ -46,6 +48,8 @@ export interface ListedOrder {
   /** The next two only say something once the rings are ready. */
   readonly paidVnd: bigint;
   readonly delivery: DeliveryProgress;
+  /** The delivery that is booked or on its way. `date`: `YYYY-MM-DD` */
+  readonly booked?: { readonly date: string; readonly shift: DeliveryShift };
 }
 
 export interface RecordedEvent {
@@ -67,4 +71,6 @@ export interface OrderQueries {
   actionCounts(): Promise<Required<OrderActionCounts>>;
   /** Newest first. */
   events(orderId: string): Promise<RecordedEvent[]>;
+  /** What happened to its deliveries, in no order. */
+  deliverySteps(orderId: string): Promise<TimelineStep[]>;
 }

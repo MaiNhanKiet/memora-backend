@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   CUSTOMER_ACTIONS,
+  DELIVERY_NEXT_STEPS,
   DELIVERY_SHIFTS,
   DELIVERY_STATES,
   DESIGN_TYPES,
@@ -11,6 +12,7 @@ import {
   RING_ENGRAVING_STATUSES,
   RING_ITEM_STATUSES,
   type CustomerAction,
+  type DeliveryNextStep,
   type DeliveryShift,
   type DeliveryState,
   type DesignType,
@@ -327,6 +329,14 @@ export class OrderRingDto {
       'When the ring should be finished: the day of the quote, or a later one the customer was told. Null for a ring without a quote.',
   })
   expectedCompletionDate!: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'Null until the customer has the ring',
+  })
+  warrantyExpiresAt!: string | null;
 }
 
 export class OrderDeliveryAddressDto {
@@ -402,6 +412,23 @@ export class OrderDeliveryDto {
     description: 'FAILED, REJECTED: when the rings were in the store again',
   })
   returnedAt!: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description:
+      'BOOKED: until then the customer can pick another day. Null when it is fixed.',
+  })
+  changeableUntil!: string | null;
+
+  @ApiProperty({
+    enum: DELIVERY_NEXT_STEPS,
+    nullable: true,
+    description:
+      'After the last delivery failed. WAIT_FOR_RETURN: the rings are on their way back. STORE_DECIDES: the store checks them. REWORK: a Jeweler works on them. CHOOSE_DATE, COLLECT_AT_STORE: the customer.',
+  })
+  nextStep!: DeliveryNextStep | null;
 }
 
 /** What the buyer and the staff both see of an order. */
@@ -456,6 +483,14 @@ export class OrderFieldsDto {
 
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   completedAt!: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'Lan Anh',
+    description: 'COMPLETED: who received the rings',
+  })
+  receivedBy!: string | null;
 
   @ApiProperty({ format: 'date-time' })
   updatedAt!: string;
@@ -519,6 +554,18 @@ export class OrderListItemDto {
     description: 'What the customer has to do now, as in the order',
   })
   customerActions!: CustomerAction[];
+
+  @ApiProperty({
+    type: String,
+    format: 'date',
+    nullable: true,
+    example: '2027-01-16',
+    description: 'The day that is booked, or on which the rings are on the way',
+  })
+  deliveryDate!: string | null;
+
+  @ApiProperty({ enum: DELIVERY_SHIFTS, nullable: true })
+  deliveryShift!: DeliveryShift | null;
 
   @ApiProperty({ format: 'date-time' })
   createdAt!: string;

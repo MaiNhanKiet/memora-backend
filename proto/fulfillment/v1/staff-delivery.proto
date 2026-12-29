@@ -17,6 +17,10 @@ service StaffDeliveryService {
   // The store cannot keep the day: the customer picks another one and pays nothing more. Again: the same
   // answer.
   rpc CancelStaffDelivery (StaffDeliveryCancelRequest) returns (StaffDelivery);
+  // The customer gets a new code to give to the shipper, on the page of the order. It is not in the answer.
+  rpc RenewDeliveryCode (StaffDeliveryRequest) returns (StaffDelivery);
+  // The rings of a delivery that failed are back in the store. Again: the same answer.
+  rpc ReturnDelivery (StaffDeliveryReturnRequest) returns (StaffDelivery);
 }
 
 message StaffDelivery {
@@ -43,6 +47,12 @@ message StaffDelivery {
   optional string fault_party = 17;
   optional string returned_at = 18;
   string created_at = 19;
+  // What the shipper wrote about a delivery that failed, and their photo (the link ends after ten minutes).
+  optional string failure_note = 20;
+  optional string evidence_url = 21;
+  // INTACT, DAMAGED: how the rings came back.
+  optional string return_condition = 22;
+  optional string return_note = 23;
 }
 
 message StaffDeliveryListRequest {
@@ -59,6 +69,21 @@ message StaffDeliveryListRequest {
 message StaffDeliveryListResponse {
   repeated StaffDelivery data = 1;
   memora.common.v1.PaginationMeta pagination = 2;
+}
+
+message StaffDeliveryRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string delivery_id = 2;
+}
+
+message StaffDeliveryReturnRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string delivery_id = 2;
+  // INTACT, DAMAGED.
+  string condition = 3;
+  // CUSTOMER, MEMORA. Needed while nobody has said it.
+  optional string fault_party = 4;
+  optional string note = 5;
 }
 
 message StaffDeliveryCancelRequest {

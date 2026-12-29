@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { dayMonthYear } from '../../../shared/experience-grpc/notice-text';
 import { Notices } from '../../../shared/experience-grpc/notices';
-import { vietnamDate } from '../../../shared/vietnam-day';
+import { completedNotice } from '../../../shared/orders/completed-notice';
 import type { NoticedOrder } from '../../shared/application/received-money';
 import type { WaitingOrder } from './handover.repository';
 
@@ -11,20 +10,8 @@ export class HandoverNotices {
   constructor(private readonly notices: Notices) {}
 
   /** Sent after the commit. */
-  completed(
-    { orderId, orderCode, customerId }: NoticedOrder,
-    warrantyUntil: Date,
-  ): void {
-    void this.notices.send({
-      eventKey: `order:${orderId}:completed`,
-      notificationType: 'ORDER_COMPLETED',
-      userId: customerId,
-      variables: {
-        orderCode,
-        warrantyUntil: dayMonthYear(vietnamDate(warrantyUntil)),
-        actionPath: `/orders/${orderId}`,
-      },
-    });
+  completed(order: NoticedOrder, warrantyUntil: Date): void {
+    void this.notices.send(completedNotice(order, warrantyUntil));
   }
 
   remind(order: WaitingOrder, days: number): void {

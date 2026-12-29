@@ -23,6 +23,7 @@ import {
   requireState,
   toChangedWork,
 } from '../../shared/infrastructure/change-work-order';
+import { madeRings } from '../../shared/infrastructure/made-rings';
 import { readContents } from '../../shared/infrastructure/ring-contents';
 import { withNewCode } from '../../shared/infrastructure/with-new-code';
 import {
@@ -85,8 +86,13 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
       if (blocks.length > 0) {
         throw new Refusal(WORK_ORDER_REASONS.RING_NOT_READY, blocks);
       }
+      const workType: RingWorkType =
+        (await madeRings(tx, [ringItemId])).size > 0 ? 'REWORK' : 'PRODUCTION';
       const tellDelayTo = checkDelay({
-        promised: dayOf(ring.quotes?.expected_completion_date),
+        promised: promisedDate({
+          workType,
+          quotedDate: dayOf(ring.quotes?.expected_completion_date),
+        }),
         dueDate,
         reason: delayReason,
       });
@@ -94,7 +100,7 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
         data: {
           work_order_code: code,
           ring_item_id: ringItemId,
-          work_type: 'PRODUCTION',
+          work_type: workType,
           jeweler_user_id: jewelerUserId,
           assigned_by_user_id: actorUserId,
           status: 'ASSIGNED',

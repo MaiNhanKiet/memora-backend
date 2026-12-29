@@ -5,6 +5,8 @@ import {
   type DeliveryTripDetail,
   type TripListResponse,
 } from '@app/contracts';
+import { cutoffOf } from '../../../shared/deliveries/delivery-days';
+import { EvidenceFiles } from '../../../shared/experience-grpc/evidence-files';
 import { PlatformSettings } from '../../../shared/experience-grpc/platform-settings';
 import { Refusal } from '../../../shared/refusal';
 import { DrivingTimes } from '../../../shared/roads/driving-times';
@@ -26,6 +28,7 @@ export class TripViews {
     @Inject(TRIP_READER) private readonly trips: TripReader,
     private readonly settings: PlatformSettings,
     private readonly drivingTimes: DrivingTimes,
+    private readonly evidence: EvidenceFiles,
   ) {}
 
   async day(
@@ -39,7 +42,20 @@ export class TripViews {
     return {
       items: trips.map((trip) => toDeliveryTrip(trip, minutes.get(trip.id))),
       unassigned: unassignedOf(day, date, filter.shift, now),
+      isPlanned: day.leftOut !== undefined,
+      plannedFrom: await this.plannedFrom(date),
     };
+  }
+
+  /** Without the settings the day is still worth showing. */
+  private async plannedFrom(date: string): Promise<string | undefined> {
+    try {
+      const cutoffTime = await this.settings.get('delivery_cutoff_time');
+      return cutoffOf(date, cutoffTime).toISOString();
+    } catch (error: unknown) {
+      if (!(error instanceof RpcException)) throw error;
+      return undefined;
+    }
   }
 
   /** `shipperUserIds`: active ones. Ask for them before a change, so its answer does not fail. */
@@ -50,13 +66,21 @@ export class TripViews {
     const trip = await this.trips.trip(tripId);
     if (!trip) throw new Refusal(TRIP_REASONS.NOT_FOUND);
     const isOpen = trip.status === 'DRAFT' || trip.status === 'PUBLISHED';
-    const [minutes, candidates] = await Promise.all([
+    const [minutes, candidates, stops] = await Promise.all([
       this.minutesOf([trip]),
       isOpen ? this.trips.candidates(trip, shipperUserIds) : [],
+      Promise.all(
+        trip.stops.map(async (stop) =>
+          toTripStop(
+            stop,
+            stop.evidence && (await this.evidence.link(stop.evidence)),
+          ),
+        ),
+      ),
     ]);
     return {
       trip: toDeliveryTrip(trip, minutes.get(trip.id)),
-      stops: trip.stops.map(toTripStop),
+      stops,
       candidates,
     };
   }

@@ -23,17 +23,18 @@ export async function isPlanned(db: V3Client, date: string): Promise<boolean> {
   return plan !== null;
 }
 
-/** By delivery, what the last plan had no place for. */
+/** By delivery, what the last plan had no place for. Undefined: the day is not planned. */
 export async function lastLeftOut(
   db: V3Client,
   date: string,
-): Promise<ReadonlyMap<string, NoTripCause>> {
+): Promise<ReadonlyMap<string, NoTripCause> | undefined> {
   const plan = await db.audit_events.findFirst({
     where: ofDay(date),
     orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
     select: { changes: true },
   });
-  const { left_out: leftOut = {} } = (plan?.changes ?? {}) as {
+  if (!plan) return undefined;
+  const { left_out: leftOut = {} } = (plan.changes ?? {}) as {
     left_out?: Record<string, NoTripCause>;
   };
   return new Map(Object.entries(leftOut));

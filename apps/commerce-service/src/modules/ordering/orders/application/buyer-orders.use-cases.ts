@@ -84,12 +84,17 @@ export class BuyerOrdersUseCases {
   async timeline({ actor, orderId }: OrderRequest): Promise<OrderTimeline> {
     const { customerId } = requireBuyer(actor);
     const order = await this.orders.require(orderId, customerId);
-    const events = await this.queries.events(order.id);
+    const [events, deliverySteps] = await Promise.all([
+      this.queries.events(order.id),
+      this.queries.deliverySteps(order.id),
+    ]);
     return {
-      items: orderTimeline(order, events).map(({ code, at }) => ({
-        code,
-        at: at.toISOString(),
-      })),
+      items: orderTimeline(order, events, deliverySteps).map(
+        ({ code, at }) => ({
+          code,
+          at: at.toISOString(),
+        }),
+      ),
     };
   }
 }
@@ -118,5 +123,7 @@ export function toListItem(
       },
       now,
     ),
+    deliveryDate: order.booked?.date,
+    deliveryShift: order.booked?.shift,
   };
 }

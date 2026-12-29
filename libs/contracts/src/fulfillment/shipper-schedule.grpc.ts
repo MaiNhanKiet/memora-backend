@@ -59,6 +59,8 @@ export interface ShipperDay {
   /** The shift of this one day wins over the weekly schedule. */
   isSpecial?: boolean;
   reason?: string;
+  /** The shop delivers nothing on this day, whoever works. */
+  isHoliday?: boolean;
 }
 
 export interface ShipperSchedule {

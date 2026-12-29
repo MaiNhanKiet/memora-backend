@@ -11,12 +11,16 @@ import {
 } from 'class-validator';
 import {
   DELIVERY_STATES,
+  FAULT_PARTIES,
+  PARCEL_CONDITIONS,
   STAFF_DELIVERY_LIMITS,
   type DeliveryState,
+  type FaultParty,
+  type ParcelCondition,
 } from '@app/contracts';
 import { PaginationQueryDto } from '../../../../common/dto/pagination-query.dto';
 
-const { REASON_LENGTH, SEARCH_LENGTH } = STAFF_DELIVERY_LIMITS;
+const { NOTE_LENGTH, REASON_LENGTH, SEARCH_LENGTH } = STAFF_DELIVERY_LIMITS;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export class ListDeliveriesQueryDto extends PaginationQueryDto {
@@ -72,4 +76,34 @@ export class CancelDeliveryBodyDto {
   @IsNotEmpty()
   @MaxLength(REASON_LENGTH)
   reason!: string;
+}
+
+export class ReturnDeliveryBodyDto {
+  @ApiProperty({ enum: PARCEL_CONDITIONS })
+  @IsIn(PARCEL_CONDITIONS)
+  condition!: ParcelCondition;
+
+  @ApiPropertyOptional({
+    enum: FAULT_PARTIES,
+    nullable: true,
+    description:
+      'Needed while `faultParty` of the delivery is `null`; otherwise it corrects it',
+  })
+  @IsOptional()
+  @IsIn(FAULT_PARTIES)
+  faultParty?: FaultParty | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    maxLength: NOTE_LENGTH,
+    description: 'Only the shop reads it',
+  })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsOptional()
+  @IsString()
+  @MaxLength(NOTE_LENGTH)
+  note?: string | null;
 }

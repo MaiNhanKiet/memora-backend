@@ -6,6 +6,7 @@ import {
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOperation,
+  ApiServiceUnavailableResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
@@ -48,6 +49,39 @@ export function ApiCancelDeliveryDocs() {
     ApiConflictResponse({
       description:
         '`DELIVERY_NOT_BOOKED`: it is not booked, or it is on its way already',
+    }),
+  );
+}
+
+export function ApiRenewDeliveryCodeDocs() {
+  return applyDecorators(
+    ApiDeliveryRoute(
+      'Make a new code for the customer',
+      'While the rings are on their way: the old code was locked, or somebody else saw it. The customer reads the new one on the page of the order; it is not in this answer.',
+    ),
+    ApiSuccessResponse({ type: StaffDeliveryDto }),
+    ApiNotFoundResponse({ description: '`DELIVERY_NOT_FOUND`' }),
+    ApiConflictResponse({ description: '`DELIVERY_NOT_ON_THE_WAY`' }),
+    ApiServiceUnavailableResponse({
+      description: '`DELIVERY_CODES_UNAVAILABLE`: try again',
+    }),
+  );
+}
+
+export function ApiReturnDeliveryDocs() {
+  return applyDecorators(
+    ApiDeliveryRoute(
+      'The rings are back in the store',
+      'After FAILED with INTACT rings the customer picks another day, or collects them after too many failures. REJECTED or DAMAGED: the order is DELIVERY_FAILED until `POST /admin/orders/:orderId/delivery-failure/resolve`. Repeated with the same body: the same answer.',
+    ),
+    ApiSuccessResponse({ type: StaffDeliveryDto }),
+    ApiNotFoundResponse({ description: '`DELIVERY_NOT_FOUND`' }),
+    ApiConflictResponse({
+      description:
+        '`DELIVERY_NOT_FAILED`: it is not FAILED or REJECTED. `DELIVERY_ALREADY_BACK`: something else was written before.',
+    }),
+    ApiServiceUnavailableResponse({
+      description: '`SETTINGS_UNAVAILABLE`: nothing was changed, try again',
     }),
   );
 }

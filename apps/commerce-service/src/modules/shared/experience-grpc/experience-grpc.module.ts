@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { OutboundGrpcConnection, type OutboundGrpcTarget } from '@app/common';
 import { EXPERIENCE_PACKAGE } from '@app/contracts';
 import { AssetFiles } from './asset-files';
+import { EvidenceFiles } from './evidence-files';
 import { EXPERIENCE_GRPC } from './experience-grpc.token';
 import { Notices } from './notices';
 import { PlatformSettings } from './platform-settings';
@@ -25,9 +26,16 @@ import { PlatformSettings } from './platform-settings';
         }),
     },
     AssetFiles,
+    EvidenceFiles,
     Notices,
     PlatformSettings,
   ],
-  exports: [EXPERIENCE_GRPC, AssetFiles, Notices, PlatformSettings],
+  exports: [
+    EXPERIENCE_GRPC,
+    AssetFiles,
+    EvidenceFiles,
+    Notices,
+    PlatformSettings,
+  ],
 })
 export class ExperienceGrpcModule {}

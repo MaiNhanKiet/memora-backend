@@ -19,6 +19,7 @@ import {
   type OrderEngravingDropRequest,
   type OrderEventListResponse,
   type OrderFulfillmentRequest,
+  type DeliveryFailureResolveRequest,
   type OrderHandoverRequest,
   type OrderListItem,
   type OrderListRequest,
@@ -219,6 +220,14 @@ export class OrdersGrpcClient extends DomainGrpcClient implements OnModuleInit {
   handOverOrder(request: OrderHandoverRequest): Promise<OrderDetail> {
     return this.unary((metadata) =>
       this.staff.handOverOrder(request, metadata),
+    );
+  }
+
+  resolveDeliveryFailure(
+    request: DeliveryFailureResolveRequest,
+  ): Promise<OrderDetail> {
+    return this.unary((metadata) =>
+      this.staff.resolveDeliveryFailure(request, metadata),
     );
   }
 

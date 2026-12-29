@@ -11,7 +11,7 @@ import {
 } from '@nestjs/swagger';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
 import {
-  DeliveryTripDayDto,
+  ListedDeliveryDayDto,
   DeliveryTripDetailDto,
   PlannedDeliveryDayDto,
 } from '../dto/delivery-trips.response.dto';
@@ -59,7 +59,7 @@ export function ApiListDeliveryTripsDocs() {
       'The trips of a day, and the bookings without one',
       'The trips of a day are made on their own once the day cannot be booked any more. Bookings that found no place wait in `unassigned`.',
     ),
-    ApiSuccessResponse({ type: DeliveryTripDayDto }),
+    ApiSuccessResponse({ type: ListedDeliveryDayDto }),
   );
 }
 
@@ -133,5 +133,16 @@ export function ApiCancelDeliveryTripDocs() {
     'Cancel a trip',
     'Until it has started. Its orders keep their day and wait without a trip. Of a published trip the shipper is told. Repeated: the same answer.',
     { conflicts: '`TRIP_NOT_CHANGEABLE`: it has started.' },
+  );
+}
+
+export function ApiCloseDeliveryTripDocs() {
+  return ApiOneTrip(
+    'Close a trip',
+    'Every parcel is delivered or back in the store. Only then the shipper can start another trip. Repeated: the same answer.',
+    {
+      conflicts:
+        '`TRIP_NOT_STARTED`. `TRIP_PARCELS_OPEN`: `details` has one entry for each order that is still out or not back, `field` is its code.',
+    },
   );
 }

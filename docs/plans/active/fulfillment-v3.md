@@ -151,7 +151,7 @@ Gone from the Gateway in 7a: the appointment routes A319 to A322, A324 to A326, 
 | R1 | `POST /admin/fulfillment/deliveries/:deliveryId/new-code` | `delivery.manage` | After 5 wrong tries; the Manager does not see it |
 | R2 | `POST /admin/fulfillment/deliveries/:deliveryId/return` | `delivery.manage` | `{ condition, faultParty?, note? }` |
 | R3 | `POST /admin/fulfillment/delivery-trips/:tripId/close` | `delivery.manage` | FUL-11 |
-| R4 | `POST /admin/orders/:orderId/delivery-failure/resolve` | `order.manage` | `{ action: REDELIVER or REWORK, faultParty, note }` |
+| R4 | `POST /admin/orders/:orderId/delivery-failure/resolve` | `order.manage` | `{ action: REDELIVER or REWORK, faultParty, note, ringItemIds? }`: the rings to make again, needed when the order has several |
 
 - J3: today, the shipper's own PUBLISHED trip, no other trip IN_PROGRESS, all parcels named. Trip IN_PROGRESS, deliveries OUT_FOR_DELIVERY, one 6-digit code per delivery in Redis (FUL-07). `DELIVERY_DEPARTED`. Again: the same answer, no new code. A code Redis has lost is made again when the customer looks.
 - J6: the right code only. DELIVERED and the order COMPLETED in one transaction (FUL-08), `completeOrder`. Wrong: counted in Redis, 5 times then locked. No connection: nothing counted, nothing changed. Again after success: the same answer.
@@ -202,6 +202,19 @@ Gone from the Gateway in 7a: the appointment routes A319 to A322, A324 to A326, 
 - [x] Live on the local stack with two instances: planning at the cutoff (once, and not while a hold is open), changing drafts, publishing, another shipper, late bookings, cancelling a trip, a delivery and an order, calls at the same moment: PASS
 - [x] Live checks of 7a, ordering (5b, 5c) and production (6b) again: 356 of 356 PASS
 - [ ] Real OSRM: NOT RUN
-- [ ] Nobody is told yet when a draft is still not published shortly before it leaves: part of 7c
+- [x] The Manager is told when a draft is still not published shortly before it leaves: built in 7c
+
+### 7c
+
+- [x] `tsc` for commerce-service, api-gateway, experience-service and the root: PASS
+- [x] `eslint` on the changed files, `proto:check`, boundaries (2231 files, 0 findings), guardrails: PASS
+- [x] Jest for commerce-service, libs, api-gateway, experience-service and iam-service: PASS, except the known `pickup-holiday.spec.ts`
+- [x] Delivering, codes, returns, making again, trips, planning, booking, schedules, ordering and production against a real PostgreSQL 17 and Redis 7, with two calls at once: PASS
+- [x] commerce-service and the Gateway started once with stand-in settings: every method answers, the new routes ask for a login: PASS
+- [x] `nest build` of the four apps: PASS
+- [x] Live on the local stack with two instances: start, wrong and locked codes, ten guesses at once, a new code, delivered, not delivered, back in the store, made again, delivered again, closing, a late trip; no code in a log, a notice or the audit log: 105 of 105 PASS
+- [x] Live checks of 7a, 7b, ordering (5b, 5c) and production (6b) again: 423 of 423 PASS
+- [ ] Real OSRM and VietMap: NOT RUN
+- [ ] A lost parcel: the order can be cancelled with a full refund (C1), but its trip cannot be closed and the shipper cannot start another one. Needs a decision
 
 To set up before the first use: `OPERATIONS_VIETMAP_API_KEY` on the server, and a weekly schedule for every shipper. Without a schedule no day can be chosen.

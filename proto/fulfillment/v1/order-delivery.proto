@@ -22,4 +22,12 @@ message OrderDelivery {
   optional string failure_reason = 9;
   // The rings are back in the store.
   optional string returned_at = 10;
+  // BOOKED, only in OrderDetail: until then the customer can pick another day. Absent when it is fixed.
+  optional string changeable_until = 11;
+  // WAIT_FOR_RETURN, STORE_DECIDES, REWORK, CHOOSE_DATE, COLLECT_AT_STORE. Only of the last one, when it is
+  // FAILED or REJECTED and the order still waits for it.
+  optional string next_step = 12;
+  // Only for staff, when it is on a trip.
+  optional string trip_id = 13;
+  optional string trip_code = 14;
 }

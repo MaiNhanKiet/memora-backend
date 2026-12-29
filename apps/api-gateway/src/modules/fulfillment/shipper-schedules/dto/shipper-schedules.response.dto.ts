@@ -38,6 +38,11 @@ export class ShipperDayDto {
     description: 'Of a special day',
   })
   reason!: string | null;
+
+  @ApiProperty({
+    description: 'The shop delivers nothing on this day, whoever works',
+  })
+  isHoliday!: boolean;
 }
 
 export class ShipperScheduleDto {

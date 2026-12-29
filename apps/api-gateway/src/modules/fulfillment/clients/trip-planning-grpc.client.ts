@@ -107,4 +107,11 @@ export class TripPlanningGrpcClient
       PLANNING_TIMEOUT_MS,
     );
   }
+
+  close(request: TripRequest): Promise<DeliveryTripDetail> {
+    return this.unary(
+      (metadata) => this.trips.closeTrip(request, metadata),
+      PLANNING_TIMEOUT_MS,
+    );
+  }
 }

@@ -60,7 +60,7 @@ export function ApiListShipperSchedulesDocs() {
     ApiScheduleRoute(
       'When the shippers work',
       'Every active shipper, by name.',
-      '`STAFF_UNAVAILABLE`: who is a shipper cannot be asked now, try again.',
+      '`STAFF_UNAVAILABLE`, `SETTINGS_UNAVAILABLE`: who is a shipper or what is a holiday cannot be asked now, try again.',
     ),
     ApiSuccessResponse({ type: ShipperScheduleDto, isArray: true }),
   );

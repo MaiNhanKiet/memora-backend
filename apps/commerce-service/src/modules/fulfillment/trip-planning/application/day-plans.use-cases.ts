@@ -60,10 +60,8 @@ export class DayPlansUseCases {
         { date: day, cutoffTime, actorUserId },
         clock,
       );
-      return {
-        leftOutCount: leftOut.size,
-        ...(await this.views.day(day, {}, clock())),
-      };
+      const { items, unassigned } = await this.views.day(day, {}, clock());
+      return { leftOutCount: leftOut.size, items, unassigned };
     });
   }
 

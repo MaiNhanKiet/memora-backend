@@ -1,5 +1,12 @@
-import type { DeliveryShift, DeliveryState } from '@app/contracts';
+import type {
+  DeliveryShift,
+  DeliveryState,
+  FaultParty,
+  ParcelCondition,
+} from '@app/contracts';
 import type { ShortenedTrip } from '../../../shared/deliveries/close-gap';
+import type { RingsBack } from '../../../shared/deliveries/rebook-notice';
+import type { DeliveryRecord } from '../../shared/domain/delivery-record';
 
 export const STAFF_DELIVERY_REPOSITORY = Symbol('STAFF_DELIVERY_REPOSITORY');
 
@@ -24,6 +31,8 @@ export interface ListedDelivery {
   readonly faultParty?: string;
   readonly returnedAt?: Date;
   readonly createdAt: Date;
+  /** What the shipper wrote when it failed, and the Manager when it came back. */
+  readonly record?: DeliveryRecord;
 }
 
 export interface DeliveryFilter {
@@ -52,5 +61,24 @@ export interface StaffDeliveryRepository {
     readonly delivery: ListedDelivery;
     readonly isNew: boolean;
     readonly shortenedTrip?: ShortenedTrip;
+  }>;
+  /** Writes down that the customer gets another code. Only while the rings are on their way. */
+  noteNewCode(input: {
+    readonly deliveryId: string;
+    readonly actorUserId: string;
+  }): Promise<ListedDelivery>;
+  /** The Manager has the rings. `ringsBack` is there when the customer can get them again. */
+  takeBack(input: {
+    readonly deliveryId: string;
+    readonly condition: ParcelCondition;
+    readonly faultParty?: FaultParty;
+    readonly note?: string;
+    /** `delivery_max_customer_failures` of the settings. */
+    readonly maxFailures: number;
+    readonly actorUserId: string;
+    readonly now: Date;
+  }): Promise<{
+    readonly delivery: ListedDelivery;
+    readonly ringsBack?: RingsBack;
   }>;
 }

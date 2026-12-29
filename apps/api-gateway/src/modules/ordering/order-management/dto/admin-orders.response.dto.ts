@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { ORDER_COMPONENT_TYPES, type OrderComponentType } from '@app/contracts';
 import {
+  OrderDeliveryDto,
   OrderFieldsDto,
   OrderListItemDto,
   OrderRingDto,
@@ -115,7 +116,27 @@ export class AdminOrderPaymentDto extends OrderPaymentDto {
   transactionCode!: string | null;
 }
 
+class AdminOrderDeliveryDto extends OrderDeliveryDto {
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description:
+      'For staff with `delivery.manage` or `order.manage`, when it is on a trip',
+  })
+  tripId!: string | null;
+
+  @ApiProperty({ type: String, nullable: true, example: 'TRIP-150127-S1' })
+  tripCode!: string | null;
+}
+
 export class AdminOrderDto extends OrderFieldsDto {
+  @ApiProperty({
+    type: [AdminOrderDeliveryDto],
+    description: 'Newest first, without those that were cancelled',
+  })
+  declare deliveries: AdminOrderDeliveryDto[];
+
   @ApiProperty({ type: OrderCustomerDto, nullable: true })
   customer!: OrderCustomerDto | null;
 

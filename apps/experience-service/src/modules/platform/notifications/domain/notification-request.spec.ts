@@ -267,6 +267,60 @@ describe('notification catalog', () => {
       'buổi chiều ngày 02/03/2027',
     );
   });
+
+  it.each<[NotificationType, Record<string, string>, string, string]>([
+    ['DELIVERY_DEPARTED', {}, 'MEM1', 'mã nhận hàng'],
+    ['DELIVERY_ETA_NEAR', { estimatedArrival: '08:35' }, 'MEM1', '08:35'],
+    ['DELIVERY_FAILED', {}, 'MEM1', ''],
+    ['DELIVERY_REBOOK', {}, 'chọn lại ngày', 'chọn ngày khác'],
+    [
+      'DELIVERY_REBOOK',
+      { nextStep: 'COLLECT_AT_STORE' },
+      'đến cửa hàng nhận',
+      'nhận tại cửa hàng',
+    ],
+    ['DELIVERY_EXCEPTION', { cause: 'PARCEL_ISSUE' }, 'MEM1', 'kiện hàng'],
+    ['DELIVERY_EXCEPTION', { cause: 'CODE_LOCKED' }, 'MEM1', 'tạo mã mới'],
+  ])(
+    '%s %j tells of a delivery on its day',
+    (notificationType, more, title, body) => {
+      const { draft } = parseNotificationRequest(
+        request({
+          notificationType,
+          variables: {
+            orderCode: 'MEM1',
+            actionPath: `/orders/${USER}`,
+            ...more,
+          },
+        }),
+      );
+      expect(draft.title).toContain(title);
+      expect(draft.body).toContain(body);
+      expect(draft.body).not.toMatch(/mã QR|QR/);
+      // Who may not pick a day is not told to pick one.
+      if (more.nextStep) {
+        expect(draft.title + draft.body).not.toMatch(/chọn (lại|ngày)/);
+      }
+    },
+  );
+
+  it('tells the Manager why a trip is late', () => {
+    const late = (more: object) =>
+      parseNotificationRequest(
+        request({
+          notificationType: 'DELIVERY_TRIP_LATE',
+          userId: '',
+          roleCode: 'MANAGER',
+          variables: {
+            tripDate: '02/03/2027',
+            actionPath: '/admin/fulfillment/delivery-trips?date=2027-03-02',
+            ...more,
+          },
+        }),
+      ).draft.title;
+    expect(late({ cause: 'NOT_PUBLISHED' })).toContain('chưa công bố');
+    expect(late({})).toContain('đang trễ hoặc chưa đóng');
+  });
 });
 
 describe('parseNotificationRequest', () => {

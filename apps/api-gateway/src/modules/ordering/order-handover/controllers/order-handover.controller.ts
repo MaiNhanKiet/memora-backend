@@ -79,6 +79,7 @@ export class OrderHandoverController {
         ringsChecked: body.ringsChecked,
         note: body.note ?? undefined,
       }),
+      false,
     );
   }
 }

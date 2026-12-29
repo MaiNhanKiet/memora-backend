@@ -7,18 +7,30 @@ import {
 } from '@app/common';
 import {
   DELIVERY_STATES,
+  FAULT_PARTIES,
+  PARCEL_CONDITIONS,
   STAFF_DELIVERY_LIMITS,
   STAFF_DELIVERY_REASONS,
   type PaginatedGrpcResult,
   type StaffDelivery,
   type StaffDeliveryCancelRequest,
   type StaffDeliveryListRequest,
+  type StaffDeliveryRequest,
+  type StaffDeliveryReturnRequest,
 } from '@app/contracts';
 import { arrivalWindow } from '../../../shared/deliveries/arrival-window';
 import { DeliveryNotices } from '../../../shared/deliveries/delivery-notices';
+import { rebookNotice } from '../../../shared/deliveries/rebook-notice';
+import { EvidenceFiles } from '../../../shared/experience-grpc/evidence-files';
 import { dayMonthYear } from '../../../shared/experience-grpc/notice-text';
 import { Notices } from '../../../shared/experience-grpc/notices';
+import { PlatformSettings } from '../../../shared/experience-grpc/platform-settings';
 import {
+  DELIVERY_CODES,
+  type DeliveryCodes,
+} from '../../handover-codes/application/delivery-codes.port';
+import {
+  readNote,
   refused,
   requireDay,
   requireId,
@@ -32,7 +44,7 @@ import {
 } from './staff-delivery.repository';
 
 const { DATA_INVALID, NOT_FOUND } = STAFF_DELIVERY_REASONS;
-const { REASON_LENGTH, SEARCH_LENGTH } = STAFF_DELIVERY_LIMITS;
+const { NOTE_LENGTH, REASON_LENGTH, SEARCH_LENGTH } = STAFF_DELIVERY_LIMITS;
 
 /** The Gateway has checked `delivery.manage`. */
 @Injectable()
@@ -42,6 +54,9 @@ export class StaffDeliveriesUseCases {
     private readonly deliveries: StaffDeliveryRepository,
     private readonly notices: Notices,
     private readonly deliveryNotices: DeliveryNotices,
+    @Inject(DELIVERY_CODES) private readonly codes: DeliveryCodes,
+    private readonly evidence: EvidenceFiles,
+    private readonly settings: PlatformSettings,
   ) {}
 
   async list({
@@ -73,7 +88,7 @@ export class StaffDeliveriesUseCases {
       getPaginationOffset(page, limit),
     );
     return {
-      data: items.map(toStaffDelivery),
+      data: await Promise.all(items.map((item) => this.show(item))),
       pagination: {
         page,
         limit,
@@ -99,8 +114,66 @@ export class StaffDeliveriesUseCases {
       });
       if (isNew) this.askForAnotherDay(delivery);
       this.deliveryNotices.tripShortened(shortenedTrip);
-      return toStaffDelivery(delivery);
+      return this.show(delivery);
     });
+  }
+
+  /** After too many wrong tries. The customer sees it on the page of the order; nobody else does. */
+  async renewCode(
+    { actor, deliveryId }: StaffDeliveryRequest,
+    now = new Date(),
+  ): Promise<StaffDelivery> {
+    const { userId: actorUserId } = requireUserActor(parseVerifiedActor(actor));
+    return answerStaffDelivery(async () => {
+      const id = requireId(deliveryId, NOT_FOUND);
+      const delivery = await this.deliveries.noteNewCode({
+        deliveryId: id,
+        actorUserId,
+      });
+      await this.codes.renew(id, now);
+      return this.show(delivery);
+    });
+  }
+
+  /** The rings are in the store again (FUL-10). The same words again: the same answer. */
+  async takeBack(
+    request: StaffDeliveryReturnRequest,
+    now = new Date(),
+  ): Promise<StaffDelivery> {
+    const { userId: actorUserId } = requireUserActor(
+      parseVerifiedActor(request.actor),
+    );
+    const { condition, faultParty } = request;
+    if (!PARCEL_CONDITIONS.includes(condition)) {
+      const conditions = PARCEL_CONDITIONS.join(', ');
+      throw refused('condition', `phải là ${conditions}`, DATA_INVALID);
+    }
+    if (faultParty && !FAULT_PARTIES.includes(faultParty)) {
+      const parties = FAULT_PARTIES.join(', ');
+      throw refused('faultParty', `phải là ${parties}`, DATA_INVALID);
+    }
+    const note = readNote(request.note, NOTE_LENGTH, DATA_INVALID);
+    return answerStaffDelivery(async () => {
+      const { delivery, ringsBack } = await this.deliveries.takeBack({
+        deliveryId: requireId(request.deliveryId, NOT_FOUND),
+        condition,
+        faultParty: faultParty || undefined,
+        note,
+        maxFailures: await this.settings.get('delivery_max_customer_failures'),
+        actorUserId,
+        now,
+      });
+      if (ringsBack) void this.notices.send(rebookNotice(ringsBack));
+      return this.show(delivery);
+    });
+  }
+
+  private async show(delivery: ListedDelivery): Promise<StaffDelivery> {
+    const evidence = delivery.record?.failure?.evidence;
+    return {
+      ...toStaffDelivery(delivery),
+      evidenceUrl: evidence && (await this.evidence.link(evidence)),
+    };
   }
 
   private askForAnotherDay(delivery: ListedDelivery): void {
@@ -118,7 +191,7 @@ export class StaffDeliveriesUseCases {
 }
 
 function toStaffDelivery(delivery: ListedDelivery): StaffDelivery {
-  const { trip, arrivesAt } = delivery;
+  const { trip, arrivesAt, record } = delivery;
   const arrival = arrivesAt && arrivalWindow(arrivesAt);
   return {
     deliveryId: delivery.id,
@@ -140,5 +213,8 @@ function toStaffDelivery(delivery: ListedDelivery): StaffDelivery {
     faultParty: delivery.faultParty,
     returnedAt: delivery.returnedAt?.toISOString(),
     createdAt: delivery.createdAt.toISOString(),
+    failureNote: record?.failure?.note,
+    returnCondition: record?.back?.condition,
+    returnNote: record?.back?.note,
   };
 }

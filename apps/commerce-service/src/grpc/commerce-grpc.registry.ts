@@ -43,7 +43,15 @@ export const COMMERCE_GRPC_PROTOS = [
   },
   {
     package: 'memora.fulfillment.v1',
+    file: 'fulfillment/v1/handover-code.proto',
+  },
+  {
+    package: 'memora.fulfillment.v1',
     file: 'fulfillment/v1/shipper-schedule.proto',
+  },
+  {
+    package: 'memora.fulfillment.v1',
+    file: 'fulfillment/v1/shipper-trip.proto',
   },
   {
     package: 'memora.fulfillment.v1',

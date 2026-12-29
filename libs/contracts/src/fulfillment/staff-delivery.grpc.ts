@@ -8,14 +8,22 @@ import type {
   GrpcPaginationRequest,
   PaginatedGrpcResult,
 } from '../common/pagination';
-import type { DeliveryShift, DeliveryState } from './order-delivery.grpc';
+import type {
+  DeliveryShift,
+  DeliveryState,
+  FaultParty,
+} from './order-delivery.grpc';
 
 export const STAFF_DELIVERY_SERVICE_NAME = 'StaffDeliveryService';
 
 export const STAFF_DELIVERY_LIMITS = {
   SEARCH_LENGTH: 100,
   REASON_LENGTH: 500,
+  NOTE_LENGTH: 500,
 } as const;
+
+export const PARCEL_CONDITIONS = ['INTACT', 'DAMAGED'] as const;
+export type ParcelCondition = (typeof PARCEL_CONDITIONS)[number];
 
 export const STAFF_DELIVERY_REASONS = {
   /** 400 with details. */
@@ -24,6 +32,10 @@ export const STAFF_DELIVERY_REASONS = {
   NOT_FOUND: 'DELIVERY_NOT_FOUND',
   /** 409: only a booking that is not out for delivery can be cancelled. */
   NOT_BOOKED: 'DELIVERY_NOT_BOOKED',
+  /** 409: only a delivery that failed comes back. */
+  NOT_FAILED: 'DELIVERY_NOT_FAILED',
+  /** 409: it is back already, and something else was written then. */
+  ALREADY_BACK: 'DELIVERY_ALREADY_BACK',
 } as const;
 
 export interface StaffDelivery {
@@ -49,6 +61,13 @@ export interface StaffDelivery {
   faultParty?: string;
   returnedAt?: string;
   createdAt: string;
+  /** What the shipper wrote about a delivery that failed. */
+  failureNote?: string;
+  /** Their photo of it. The link ends after ten minutes. */
+  evidenceUrl?: string;
+  /** How the rings came back, and what the Manager wrote then. */
+  returnCondition?: ParcelCondition;
+  returnNote?: string;
 }
 
 export interface StaffDeliveryListRequest {
@@ -68,6 +87,20 @@ export interface StaffDeliveryCancelRequest {
   reason: string;
 }
 
+export interface StaffDeliveryRequest {
+  actor: VerifiedActor;
+  deliveryId: string;
+}
+
+export interface StaffDeliveryReturnRequest {
+  actor: VerifiedActor;
+  deliveryId: string;
+  condition: ParcelCondition;
+  /** Needed while nobody has said it. Otherwise it corrects what the shipper said. */
+  faultParty?: FaultParty;
+  note?: string;
+}
+
 export interface StaffDeliveryServiceHandler {
   listStaffDeliveries(
     request: StaffDeliveryListRequest,
@@ -75,6 +108,8 @@ export interface StaffDeliveryServiceHandler {
   cancelStaffDelivery(
     request: StaffDeliveryCancelRequest,
   ): Promise<StaffDelivery>;
+  renewDeliveryCode(request: StaffDeliveryRequest): Promise<StaffDelivery>;
+  returnDelivery(request: StaffDeliveryReturnRequest): Promise<StaffDelivery>;
 }
 
 export interface StaffDeliveryServiceClient {
@@ -84,6 +119,14 @@ export interface StaffDeliveryServiceClient {
   ): Observable<PaginatedGrpcResult<StaffDelivery>>;
   cancelStaffDelivery(
     request: StaffDeliveryCancelRequest,
+    metadata?: Metadata,
+  ): Observable<StaffDelivery>;
+  renewDeliveryCode(
+    request: StaffDeliveryRequest,
+    metadata?: Metadata,
+  ): Observable<StaffDelivery>;
+  returnDelivery(
+    request: StaffDeliveryReturnRequest,
     metadata?: Metadata,
   ): Observable<StaffDelivery>;
 }

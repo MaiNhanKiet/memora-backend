@@ -8,6 +8,7 @@ import type {
   OrderStageCounts,
 } from '@app/contracts';
 import {
+  toOrderDeliveryDto,
   toOrderFieldsDto,
   toOrderListItemDto,
   toOrderRingDto,
@@ -36,10 +37,19 @@ export function toAdminOrderListItemDto(
   };
 }
 
-export function toAdminOrderDto(order: OrderDetail): AdminOrderDto {
+/** `showsTrips`: the reader has `delivery.manage` or `order.manage`. */
+export function toAdminOrderDto(
+  order: OrderDetail,
+  showsTrips: boolean,
+): AdminOrderDto {
   const { customer } = order;
   return {
     ...toOrderFieldsDto(order),
+    deliveries: (order.deliveries ?? []).map((delivery) => ({
+      ...toOrderDeliveryDto(delivery),
+      tripId: (showsTrips && delivery.tripId) || null,
+      tripCode: (showsTrips && delivery.tripCode) || null,
+    })),
     customer: customer
       ? {
           userId: customer.userId,

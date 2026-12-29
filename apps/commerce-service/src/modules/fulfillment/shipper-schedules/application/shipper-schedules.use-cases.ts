@@ -61,13 +61,14 @@ export class ShipperSchedulesUseCases {
       throw refused('days', `phải là số từ 1 đến ${DAYS}`, DATA_INVALID);
     }
     const ids = await this.staff.activeUserIds('DELIVERY_STAFF');
-    const [shippers, schedules] = await Promise.all([
+    const [shippers, schedules, holidays] = await Promise.all([
       this.schedules.shippers(ids),
       this.schedules.schedules(ids, start),
+      this.settings.get('store_holidays'),
     ]);
     return {
       items: shippers.map((shipper) =>
-        toShipperSchedule(shipper, schedules, start, days),
+        toShipperSchedule(shipper, schedules, holidays, start, days),
       ),
     };
   }
@@ -131,9 +132,10 @@ export class ShipperSchedulesUseCases {
     return answerSchedule(async () => {
       const { SHIPPER_NOT_FOUND, TRY_AGAIN } = SCHEDULE_REASONS;
       const change = read(requireId(shipperUserId, SHIPPER_NOT_FOUND));
-      const [shipperUserIds, stopMinutes] = await Promise.all([
+      const [shipperUserIds, stopMinutes, holidays] = await Promise.all([
         this.staff.activeUserIds('DELIVERY_STAFF'),
         this.settings.get('delivery_stop_minutes'),
+        this.settings.get('store_holidays'),
       ]);
       if (!shipperUserIds.includes(change.shipperUserId)) {
         throw new Refusal(SHIPPER_NOT_FOUND);
@@ -149,20 +151,23 @@ export class ShipperSchedulesUseCases {
           roads,
           actorUserId,
         });
-        if (isSaved) return this.show(change);
+        if (isSaved) return this.show(change, holidays);
       }
       throw new Refusal(TRY_AGAIN);
     });
   }
 
-  private async show(change: ScheduleChange): Promise<ShipperSchedule> {
+  private async show(
+    change: ScheduleChange,
+    holidays: readonly string[],
+  ): Promise<ShipperSchedule> {
     const from = change.kind === 'WEEKLY' ? change.effectiveFrom : change.date;
     const ids = [change.shipperUserId];
     const [[shipper], schedules] = await Promise.all([
       this.schedules.shippers(ids),
       this.schedules.schedules(ids, from),
     ]);
-    return toShipperSchedule(shipper, schedules, from, WEEK);
+    return toShipperSchedule(shipper, schedules, holidays, from, WEEK);
   }
 }
 

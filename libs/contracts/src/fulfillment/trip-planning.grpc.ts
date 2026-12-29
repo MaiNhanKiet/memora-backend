@@ -23,11 +23,13 @@ export const TRIP_STATES = [
 export type TripState = (typeof TRIP_STATES)[number];
 
 /**
- * Why a booking has no trip. NEW: no plan has looked at it yet, or it was taken off its trip. The last
- * plan of the day found NO_SHIPPER without a trip in its shift, or NO_ROOM. TOO_LATE: its shift has left.
+ * Why a booking has no trip. NEW: no plan has looked at it yet. TAKEN_OFF: it was on a trip that was
+ * cancelled, or its stop was left out. The last plan of the day found NO_SHIPPER without a trip in its
+ * shift, or NO_ROOM. TOO_LATE: its shift has left.
  */
 export const NO_TRIP_CAUSES = [
   'NEW',
+  'TAKEN_OFF',
   'NO_SHIPPER',
   'NO_ROOM',
   'TOO_LATE',
@@ -66,6 +68,10 @@ export const TRIP_REASONS = {
   SHIPPER_NOT_FREE: 'TRIP_SHIPPER_NOT_FREE',
   /** 409 with details, one for each order that is not ready or not paid in full. */
   ORDER_NOT_READY: 'TRIP_ORDER_NOT_READY',
+  /** 409: only a trip that has started is closed. */
+  NOT_STARTED: 'TRIP_NOT_STARTED',
+  /** 409 with details, one for each order that is still out or not back in the store: `field` is its code. */
+  PARCELS_OPEN: 'TRIP_PARCELS_OPEN',
   /** 409: bookings changed all the time meanwhile. */
   TRY_AGAIN: 'TRIP_TRY_AGAIN',
 } as const;
@@ -93,6 +99,7 @@ export interface UnassignedDelivery {
   orderId: string;
   orderCode: string;
   recipientName: string;
+  recipientPhone: string;
   address: string;
   shift: DeliveryShift;
   cause: NoTripCause;
@@ -115,6 +122,17 @@ export interface TripStop {
   ringCount: number;
   status: DeliveryState;
   isPaid?: boolean;
+  deliveredAt?: string;
+  failureReason?: string;
+  /** CUSTOMER or MEMORA; absent while nobody has said it. */
+  faultParty?: string;
+  /** What the shipper wrote about it, and their photo. The link ends after ten minutes. */
+  failureNote?: string;
+  evidenceUrl?: string;
+  /** The rings are back in the store. */
+  returnedAt?: string;
+  /** What the shipper last said about the parcel before the start. */
+  parcelIssue?: string;
 }
 
 export interface TripCandidate {
@@ -140,6 +158,9 @@ export interface TripListResponse {
   items?: DeliveryTrip[];
   /** Bookings of the day without a trip, whatever `status` says. */
   unassigned?: UnassignedDelivery[];
+  isPlanned?: boolean;
+  /** From then on no customer books the day, so it can be planned. Absent when the settings do not answer. */
+  plannedFrom?: string;
 }
 
 export interface TripRequest {
@@ -187,6 +208,7 @@ export interface TripPlanningServiceHandler {
   publishTrip(request: TripRequest): Promise<DeliveryTripDetail>;
   reassignTrip(request: TripReassignRequest): Promise<DeliveryTripDetail>;
   cancelTrip(request: TripCancelRequest): Promise<DeliveryTripDetail>;
+  closeTrip(request: TripRequest): Promise<DeliveryTripDetail>;
 }
 
 export interface TripPlanningServiceClient {
@@ -216,6 +238,10 @@ export interface TripPlanningServiceClient {
   ): Observable<DeliveryTripDetail>;
   cancelTrip(
     request: TripCancelRequest,
+    metadata?: Metadata,
+  ): Observable<DeliveryTripDetail>;
+  closeTrip(
+    request: TripRequest,
     metadata?: Metadata,
   ): Observable<DeliveryTripDetail>;
 }
