@@ -6,29 +6,32 @@ import {
   type payments,
 } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
-import {
-  recordAudit,
-  recordAuditOnce,
-} from '../../../shared/audit-trail/record-audit';
+import { recordAudit } from '../../../shared/audit-trail/record-audit';
 import {
   neededStock,
   stockIssues,
 } from '../../../shared/cart-rings/stock-issues';
+import { remainingOf } from '../../../shared/orders/remaining';
 import { lockDesigns } from '../../../shared/ring-designs/lock-design';
 import { availableStock } from '../../../shared/stock-levels/available-stock';
 import {
   lockStock,
   serveWaitingRings,
 } from '../../../shared/stock-levels/hold-stock';
-import { newRequestCode } from '../../shared/domain/order-codes';
+import type { ReceivedMoney } from '../../shared/application/received-money';
 import { lockOrder } from '../../shared/infrastructure/lock-order';
 import { readSnapshot } from '../../shared/infrastructure/stored-order-json';
+import {
+  amountChange,
+  keepForRefund,
+  noticedOrder,
+  recordOtherAmount,
+  takeMoney,
+} from '../../shared/infrastructure/take-money';
 import type {
   CancelledOrder,
   DepositRepository,
-  NoticedOrder,
   Receipt,
-  ReceivedMoney,
 } from '../application/deposit.repository';
 
 type Transaction = Prisma.TransactionClient;
@@ -56,14 +59,18 @@ export class PrismaDepositRepository implements DepositRepository {
         deposit.amount_vnd !== money.amountVnd &&
         deposit.status !== 'EXPIRED'
       ) {
-        return refuseAmount(tx, order, deposit, money);
+        await recordOtherAmount(tx, deposit, money);
+        return { kind: 'OTHER_AMOUNT', order: await noticedOrder(tx, order) };
       }
       if (deposit.status === 'SUCCEEDED') return { kind: 'REPEATED' };
       await takeMoney(tx, deposit, money, now);
       const isInTime =
         deposit.status === 'PENDING' && order.status === 'PENDING_DEPOSIT';
-      if (!isInTime) return keepForRefund(tx, order, deposit, money, now);
-      return startOrder(tx, order, deposit, now);
+      if (!isInTime) {
+        await keepForRefund(tx, order, deposit, money, now);
+        return { kind: 'LATE', order: await noticedOrder(tx, order) };
+      }
+      return startOrder(tx, order, deposit, payments, now);
     });
   }
 
@@ -120,7 +127,7 @@ export class PrismaDepositRepository implements DepositRepository {
         changes: {
           status: [order.status, status],
           cancel_reason: [null, reason],
-          ...(received && { deposit_vnd: amountsOf(deposit, received) }),
+          ...(received && amountChange(deposit, received)),
         },
       });
       return {
@@ -191,23 +198,6 @@ export class PrismaDepositRepository implements DepositRepository {
       })),
     );
   }
-
-  async renewRequestCode(
-    paymentId: string,
-    requestCode: string,
-    now: Date,
-  ): Promise<string | undefined> {
-    const next = newRequestCode(now);
-    const { count } = await this.prisma.payments.updateMany({
-      where: {
-        id: paymentId,
-        status: 'PENDING',
-        request_code: BigInt(requestCode),
-      },
-      data: { request_code: BigInt(next) },
-    });
-    return count > 0 ? next : undefined;
-  }
 }
 
 /** PENDING_DEPOSIT to PROCESSING, with everything the deposit locks. */
@@ -215,6 +205,7 @@ async function startOrder(
   tx: Transaction,
   order: orders,
   deposit: payments,
+  known: readonly payments[],
   now: Date,
 ): Promise<Receipt> {
   await tx.orders.update({
@@ -237,13 +228,8 @@ async function startOrder(
   const designIds = await orderedDesignIds(tx, order.id);
   await lockDesigns(tx, order.customer_id, designIds);
   await closeQuotes(tx, designIds);
-  const rings = await tx.ring_items.findMany({
-    where: { order_id: order.id },
-    select: { price_vnd: true },
-  });
   await lockStock(tx);
   const shortOrders = await serveWaitingRings(tx, now);
-  const ringsVnd = rings.reduce((sum, { price_vnd }) => sum + price_vnd, 0n);
   // Only fingerprints: the others were confirmed above.
   const waiting = await tx.ring_engravings.findMany({
     where: {
@@ -257,11 +243,12 @@ async function startOrder(
     kind: 'APPLIED',
     paymentId: deposit.id,
     order: await noticedOrder(tx, order),
-    remainingVnd:
-      ringsVnd +
-      order.delivery_fee_vnd +
-      order.extra_fee_vnd -
-      deposit.amount_vnd,
+    remainingVnd: await remainingOf(tx, {
+      order,
+      payments: known.map((item) =>
+        item === deposit ? { ...item, status: 'SUCCEEDED' } : item,
+      ),
+    }),
     engravingTask: isPrintMissing
       ? 'FINGERPRINT'
       : waiting.length > 0
@@ -269,72 +256,6 @@ async function startOrder(
         : undefined,
     shortOrders,
   };
-}
-
-/** The deposit is what came, so that this can be given back. */
-async function takeMoney(
-  tx: Transaction,
-  deposit: payments,
-  { amountVnd, paidAt, transactionCode }: Omit<ReceivedMoney, 'requestCode'>,
-  now: Date,
-): Promise<void> {
-  await tx.payments.update({
-    where: { id: deposit.id },
-    data: {
-      status: 'SUCCEEDED',
-      amount_vnd: amountVnd,
-      paid_at: paidAt ?? now,
-      transaction_code: transactionCode,
-    },
-  });
-}
-
-/** What was asked for and what came. */
-function amountsOf(
-  deposit: payments,
-  { amountVnd }: Pick<ReceivedMoney, 'amountVnd'>,
-): [number, number] {
-  return [Number(deposit.amount_vnd), Number(amountVnd)];
-}
-
-/** The order is over: the money is written down and goes back in the refunds. */
-async function keepForRefund(
-  tx: Transaction,
-  order: orders,
-  deposit: payments,
-  money: ReceivedMoney,
-  now: Date,
-): Promise<Receipt> {
-  await tx.orders.update({
-    where: { id: order.id },
-    data: { status: 'REFUND_PENDING', updated_at: now },
-  });
-  await recordAudit(tx, {
-    action: 'ORDER_LATE_DEPOSIT',
-    entityType: 'orders',
-    entityId: order.id,
-    changes: {
-      status: [order.status, 'REFUND_PENDING'],
-      deposit_vnd: amountsOf(deposit, money),
-    },
-  });
-  return { kind: 'LATE', order: await noticedOrder(tx, order) };
-}
-
-/** Written down once, however often PayOS says it. */
-async function refuseAmount(
-  tx: Transaction,
-  order: orders,
-  deposit: payments,
-  money: ReceivedMoney,
-): Promise<Receipt> {
-  await recordAuditOnce(tx, {
-    action: 'ORDER_OTHER_AMOUNT_RECEIVED',
-    entityType: 'orders',
-    entityId: order.id,
-    changes: { deposit_vnd: amountsOf(deposit, money) },
-  });
-  return { kind: 'OTHER_AMOUNT', order: await noticedOrder(tx, order) };
 }
 
 /** Nothing about an ordered design is for sale any more. Its accepted quote stays: it is the price. */
@@ -374,20 +295,4 @@ async function orderedDesignIds(
       rings.map((ring) => readSnapshot(ring.design_snapshot).designId),
     ),
   ];
-}
-
-async function noticedOrder(
-  tx: Transaction,
-  order: orders,
-): Promise<NoticedOrder> {
-  const customer = await tx.users.findUniqueOrThrow({
-    where: { id: order.customer_id },
-    select: { account_type: true },
-  });
-  return {
-    orderId: order.id,
-    orderCode: order.order_code,
-    customerId: order.customer_id,
-    isGuest: customer.account_type === 'GUEST',
-  };
 }

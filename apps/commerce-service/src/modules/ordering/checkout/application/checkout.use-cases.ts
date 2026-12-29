@@ -25,8 +25,7 @@ import {
 import { codeOf } from '../../../shared/experience-grpc/asset-files';
 import { AssetLinks } from '../../../shared/experience-grpc/asset-links';
 import { PlatformSettings } from '../../../shared/experience-grpc/platform-settings';
-import { requireBuyer } from '../../shared/application/buyer';
-import { DepositLinks } from '../../shared/application/deposit-links';
+import { requireBuyer } from '../../../shared/buyer';
 import { readRecipient } from '../../shared/application/fulfillment-choice';
 import { refusal } from '../../shared/application/order-errors';
 import { toOrderPayment } from '../../shared/application/order-view';
@@ -36,6 +35,7 @@ import {
   type PaymentLink,
   type PaymentLinks,
 } from '../../shared/application/payment-links.port';
+import { PaymentQrs } from '../../shared/application/payment-qrs';
 import {
   engravingToken,
   isTakenInStore,
@@ -63,7 +63,7 @@ export class CheckoutUseCases {
     private readonly checkout: AssessCheckout,
     private readonly drawings: EngravingDrawings,
     private readonly settings: PlatformSettings,
-    private readonly depositLinks: DepositLinks,
+    private readonly qrs: PaymentQrs,
     private readonly orders: OrderViews,
     @Inject(CHECKOUT_REPOSITORY)
     private readonly repository: CheckoutRepository,
@@ -232,7 +232,7 @@ export class CheckoutUseCases {
     urls: { returnUrl: string; cancelUrl: string },
   ): Promise<PaymentLink | undefined> {
     try {
-      return await this.depositLinks.make(deposit, urls);
+      return await this.qrs.make(deposit, urls);
     } catch (error: unknown) {
       this.logger.warn(
         `Order ${deposit.orderCode} has no payment link yet (${codeOf(error)})`,

@@ -1,4 +1,5 @@
 import type {
+  DeliveryShift,
   PricedEngravingType,
   FulfillmentMethod,
   OrderComponentType,
@@ -10,6 +11,7 @@ import type {
   RingItemStatus,
 } from '@app/contracts';
 import type { OrderedDesign } from '../../../shared/orders/design-snapshot';
+import type { DeliveryTry } from './delivery-progress';
 import type { StoredShortage } from './shortage';
 
 export interface DeliveryPoint {
@@ -31,6 +33,17 @@ export interface StoredPayment {
   /** Of a REFUND: what kind of payment it gives back. */
   readonly refundOf?: OrderPaymentType;
   readonly createdAt: Date;
+}
+
+export interface StoredDelivery extends DeliveryTry {
+  readonly id: string;
+  /** `YYYY-MM-DD` */
+  readonly deliveryDate: string;
+  readonly shift: DeliveryShift;
+  /** When it is expected to arrive, once the customer was told. */
+  readonly announcedAt?: Date;
+  readonly deliveredAt?: Date;
+  readonly failureReason?: string;
 }
 
 export interface StoredEngraving {
@@ -111,6 +124,15 @@ export interface StoredOrder {
   readonly payments: readonly StoredPayment[];
   /** The open ones, oldest first. */
   readonly shortages: readonly StoredShortage[];
+  /** Newest first, without those that were cancelled. */
+  readonly deliveries: readonly StoredDelivery[];
+}
+
+/** The QR of a balance that can still be paid. */
+export interface OpenBalance {
+  readonly orderId: string;
+  readonly paymentId: string;
+  readonly requestCode: string;
 }
 
 /** The open or paid one; of an order that is over, the last one. */
@@ -120,8 +142,27 @@ export function depositOfOrder({
   return payments.filter(({ type }) => type === 'DEPOSIT').at(-1);
 }
 
+export function openBalanceOf({
+  id: orderId,
+  payments,
+}: Pick<StoredOrder, 'id' | 'payments'>): OpenBalance | undefined {
+  const balance = payments.find(
+    ({ type, status }) => type === 'BALANCE' && status === 'PENDING',
+  );
+  return balance?.requestCode
+    ? { orderId, paymentId: balance.id, requestCode: balance.requestCode }
+    : undefined;
+}
+
 /** Money of the order that came in, minus what went back. Fees of a claim are not part of it. */
-export function paidOf({ payments }: Pick<StoredOrder, 'payments'>): bigint {
+export function paidOf({
+  payments,
+}: {
+  readonly payments: readonly Pick<
+    StoredPayment,
+    'type' | 'status' | 'amountVnd' | 'refundOf'
+  >[];
+}): bigint {
   const isOfOrder = (type?: OrderPaymentType) =>
     type === 'DEPOSIT' || type === 'BALANCE';
   return payments.reduce((sum, { type, status, amountVnd, refundOf }) => {

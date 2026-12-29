@@ -24,7 +24,7 @@ import {
   type CheckedLine,
 } from '../../../shared/cart-rings/check-lines';
 import { PlatformSettings } from '../../../shared/experience-grpc/platform-settings';
-import type { Buyer } from '../../shared/application/buyer';
+import type { Buyer } from '../../../shared/buyer';
 import { DeliveryFees } from '../../shared/application/delivery-fees';
 import {
   readFulfillment,

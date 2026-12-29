@@ -2,7 +2,7 @@
 
 > File này được SINH TỰ ĐỘNG từ code, không sửa tay.
 > Lệnh: `npm run docs:api-by-role` (kiểm tra lỗi thời: `npm run docs:api-by-role -- --check`)
-> Ngày sinh: 2026-12-28
+> Ngày sinh: 2026-12-29
 
 ## Cách tính quyền
 
@@ -17,15 +17,15 @@
 
 | Đối tượng | Số route |
 |---|---|
-| Tổng route phân biệt | 324 |
+| Tổng route phân biệt | 291 |
 | Public | 37 |
-| Khách vãng lai | 22 |
-| Mọi user đã đăng nhập | 75 |
+| Khách vãng lai | 14 |
+| Mọi user đã đăng nhập | 77 |
 | CUSTOMER (chỉ route có quyền riêng) | 18 |
-| STORE_STAFF (chỉ route có quyền riêng) | 34 |
-| MANAGER (chỉ route có quyền riêng) | 113 |
+| STORE_STAFF (chỉ route có quyền riêng) | 27 |
+| MANAGER (chỉ route có quyền riêng) | 100 |
 | JEWELER (chỉ route có quyền riêng) | 9 |
-| DELIVERY_STAFF (chỉ route có quyền riêng) | 8 |
+| DELIVERY_STAFF (chỉ route có quyền riêng) | 0 |
 | ADMIN (chỉ route có quyền riêng) | 31 |
 | Chưa phân loại | 0 |
 
@@ -89,14 +89,6 @@
 | GET | `/api/v1/delivery-addresses/places/:refId` | khách (session + verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/delivery-areas/controllers/delivery-areas.controller.ts` |
 | GET | `/api/v1/delivery-addresses/reverse` | khách (session + verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/delivery-areas/controllers/delivery-areas.controller.ts` |
 | GET | `/api/v1/delivery-addresses/suggestions` | khách (session + verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/delivery-areas/controllers/delivery-areas.controller.ts` |
-| GET | `/api/v1/fulfillment/handover-sessions/:sessionId` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/handover/controllers/pickup-handover.controller.ts` |
-| PUT | `/api/v1/orders/:orderId/delivery-appointment` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/appointments/controllers/pickup-appointments.controller.ts` |
-| POST | `/api/v1/orders/:orderId/delivery-appointment/change-requests` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/appointments/controllers/pickup-appointments.controller.ts` |
-| POST | `/api/v1/orders/:orderId/delivery-appointment/window-response` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/appointments/controllers/pickup-appointments.controller.ts` |
-| GET | `/api/v1/orders/:orderId/handover` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/handover/controllers/pickup-handover.controller.ts` |
-| POST | `/api/v1/orders/:orderId/handover/qr-reissue` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/handover/controllers/pickup-handover.controller.ts` |
-| POST | `/api/v1/orders/:orderId/handover/qr-reissue/challenge` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/handover/controllers/pickup-handover.controller.ts` |
-| PUT | `/api/v1/orders/:orderId/pickup-appointment` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/appointments/controllers/pickup-appointments.controller.ts` |
 
 ## Mọi user đã đăng nhập (service kiểm chủ sở hữu)
 
@@ -164,6 +156,8 @@
 | POST | `/api/v1/orders` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/ordering/checkout-orders/controllers/checkout-orders.controller.ts` |
 | GET | `/api/v1/orders/:orderId` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/ordering/checkout-orders/controllers/checkout-orders.controller.ts` |
 | POST | `/api/v1/orders/:orderId/cancel` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/ordering/checkout-orders/controllers/checkout-orders.controller.ts` |
+| PUT | `/api/v1/orders/:orderId/delivery-appointment` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/fulfillment/delivery-booking/controllers/delivery-booking.controller.ts` |
+| GET | `/api/v1/orders/:orderId/delivery-slots` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/fulfillment/delivery-booking/controllers/delivery-booking.controller.ts` |
 | PUT | `/api/v1/orders/:orderId/fulfillment-method` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/ordering/checkout-orders/controllers/checkout-orders.controller.ts` |
 | GET | `/api/v1/orders/:orderId/invoice` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/ordering/receipts-invoices/controllers/receipts-invoices.controller.ts` |
 | GET | `/api/v1/orders/:orderId/items/:ringItemId` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/ordering/checkout-orders/controllers/checkout-orders.controller.ts` |
@@ -211,16 +205,11 @@
 | GET | `/api/v1/admin/claims/:claimId/handback-session` | store.handover | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
 | POST | `/api/v1/admin/claims/:claimId/handback-sessions` | store.handover | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
 | POST | `/api/v1/admin/claims/:claimId/intake` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
-| GET | `/api/v1/admin/fulfillment/handover-sessions` | store.handover | `apps/api-gateway/src/modules/fulfillment/handover/controllers/pickup-handover.controller.ts` |
-| POST | `/api/v1/admin/fulfillment/handover-sessions` | store.handover | `apps/api-gateway/src/modules/fulfillment/handover/controllers/pickup-handover.controller.ts` |
-| GET | `/api/v1/admin/fulfillment/handover-sessions/:sessionId` | store.handover | `apps/api-gateway/src/modules/fulfillment/handover/controllers/pickup-handover.controller.ts` |
-| GET | `/api/v1/admin/fulfillment/pickup-appointments` | store.handover | `apps/api-gateway/src/modules/fulfillment/appointments/controllers/pickup-appointments.controller.ts` |
 | GET | `/api/v1/admin/orders` | order.read | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | GET | `/api/v1/admin/orders/:orderId` | order.read | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | GET | `/api/v1/admin/orders/:orderId/events` | order.read | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
-| GET | `/api/v1/admin/orders/:orderId/pickup-exceptions` | store.handover | `apps/api-gateway/src/modules/fulfillment/handover/controllers/pickup-handover.controller.ts` |
-| POST | `/api/v1/admin/orders/:orderId/pickup-exceptions` | store.handover | `apps/api-gateway/src/modules/fulfillment/handover/controllers/pickup-handover.controller.ts` |
-| GET | `/api/v1/admin/orders/:orderId/pickup-exceptions/:exceptionId` | store.handover | `apps/api-gateway/src/modules/fulfillment/handover/controllers/pickup-handover.controller.ts` |
+| POST | `/api/v1/admin/orders/:orderId/handover` | store.handover | `apps/api-gateway/src/modules/ordering/order-handover/controllers/order-handover.controller.ts` |
+| POST | `/api/v1/admin/orders/:orderId/payments` | store.handover | `apps/api-gateway/src/modules/ordering/order-handover/controllers/order-handover.controller.ts` |
 | GET | `/api/v1/admin/orders/action-counts` | order.read | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | GET | `/api/v1/admin/orders/stage-counts` | order.read | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | GET | `/api/v1/admin/payments` | order.read | `apps/api-gateway/src/modules/ordering/payments/controllers/admin-payments.controller.ts` |
@@ -235,8 +224,6 @@
 | POST | `/api/v1/fingerprint/capture-sessions/:sessionId/close` | fingerprint.capture | `apps/api-gateway/src/modules/personalization/fingerprint-capture/controllers/fingerprint-capture.controller.ts` |
 | POST | `/api/v1/fingerprint/capture-sessions/:sessionId/complete` | fingerprint.capture | `apps/api-gateway/src/modules/personalization/fingerprint-capture/controllers/fingerprint-capture.controller.ts` |
 | POST | `/api/v1/fingerprint/capture-sessions/:sessionId/next-attempt` | fingerprint.capture | `apps/api-gateway/src/modules/personalization/fingerprint-capture/controllers/fingerprint-capture.controller.ts` |
-| POST | `/api/v1/fulfillment/handover-sessions/:sessionId/complete` | store.handover | `apps/api-gateway/src/modules/fulfillment/handover/controllers/pickup-handover.controller.ts` |
-| POST | `/api/v1/fulfillment/handover-sessions/:sessionId/verify` | store.handover | `apps/api-gateway/src/modules/fulfillment/handover/controllers/pickup-handover.controller.ts` |
 | GET | `/api/v1/orders/:orderId/fingerprint/capture-sessions` | fingerprint.capture | `apps/api-gateway/src/modules/personalization/fingerprint-capture/controllers/fingerprint-capture.controller.ts` |
 | POST | `/api/v1/orders/:orderId/fingerprint/capture-sessions` | fingerprint.capture | `apps/api-gateway/src/modules/personalization/fingerprint-capture/controllers/fingerprint-capture.controller.ts` |
 
@@ -279,18 +266,10 @@
 | PUT | `/api/v1/admin/claims/:claimId/target-completion` | claim.manage | `apps/api-gateway/src/modules/after-sales/claims/controllers/claim-sla.controller.ts` |
 | GET | `/api/v1/admin/claims/:claimId/work-order-options` | claim.manage | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
 | POST | `/api/v1/admin/claims/:claimId/work-orders` | claim.manage | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
-| GET | `/api/v1/admin/fulfillment/couriers` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery-couriers.controller.ts` |
-| GET | `/api/v1/admin/fulfillment/deliveries` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery.controller.ts` |
-| POST | `/api/v1/admin/fulfillment/deliveries` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery.controller.ts` |
-| POST | `/api/v1/admin/fulfillment/deliveries/:deliveryId/assign` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery.controller.ts` |
-| POST | `/api/v1/admin/fulfillment/deliveries/:deliveryId/redeliver` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery.controller.ts` |
-| GET | `/api/v1/admin/fulfillment/deliveries/unbooked-overdue` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery-scheduling.controller.ts` |
-| POST | `/api/v1/admin/fulfillment/deliveries/unbooked-overdue/:orderId/note` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery-scheduling.controller.ts` |
-| GET | `/api/v1/admin/fulfillment/delivery-trips` | một trong: delivery.manage \| delivery.manage | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery-trip.controller.ts` |
-| POST | `/api/v1/admin/fulfillment/delivery-trips` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery-trip.controller.ts` |
-| POST | `/api/v1/admin/fulfillment/delivery-trips/:tripId/actions` | một trong: delivery.manage \| delivery.manage \| delivery.manage | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery-trip.controller.ts` |
-| GET | `/api/v1/admin/fulfillment/delivery-trips/:tripId/incidents/:incidentId/resolution-preview` | một trong: delivery.manage \| delivery.manage \| delivery.manage | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery-trip.controller.ts` |
-| POST | `/api/v1/admin/fulfillment/orders/:orderId/delivery-unschedule` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery-scheduling.controller.ts` |
+| GET | `/api/v1/admin/fulfillment/shipper-schedules` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/shipper-schedules/controllers/shipper-schedules.controller.ts` |
+| DELETE | `/api/v1/admin/fulfillment/shippers/:shipperUserId/special-days/:date` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/shipper-schedules/controllers/shipper-schedules.controller.ts` |
+| PUT | `/api/v1/admin/fulfillment/shippers/:shipperUserId/special-days/:date` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/shipper-schedules/controllers/shipper-schedules.controller.ts` |
+| PUT | `/api/v1/admin/fulfillment/shippers/:shipperUserId/weekly-schedule` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/shipper-schedules/controllers/shipper-schedules.controller.ts` |
 | POST | `/api/v1/admin/inventory/adjustments` | inventory.manage | `apps/api-gateway/src/modules/inventory/stock/controllers/admin-stock.controller.ts` |
 | POST | `/api/v1/admin/inventory/allocations/:allocationId/release` | inventory.manage | `apps/api-gateway/src/modules/inventory/allocations/controllers/admin-allocations.controller.ts` |
 | POST | `/api/v1/admin/inventory/allocations/:allocationId/scrap` | inventory.manage | `apps/api-gateway/src/modules/inventory/allocations/controllers/admin-allocations.controller.ts` |
@@ -318,11 +297,8 @@
 | GET | `/api/v1/admin/orders` | order.read | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | GET | `/api/v1/admin/orders/:orderId` | order.read | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/cancel` | order.manage | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
-| GET | `/api/v1/admin/orders/:orderId/delivery-change-requests` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/appointments/controllers/pickup-appointments.controller.ts` |
-| POST | `/api/v1/admin/orders/:orderId/delivery-change-requests/:requestId/decision` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/appointments/controllers/pickup-appointments.controller.ts` |
 | GET | `/api/v1/admin/orders/:orderId/events` | order.read | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/items/:ringItemId/engravings/:zoneCode/drop` | order.manage | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
-| PUT | `/api/v1/admin/orders/:orderId/pickup-appointment` | order.manage | `apps/api-gateway/src/modules/fulfillment/appointments/controllers/pickup-appointments.controller.ts` |
 | GET | `/api/v1/admin/orders/:orderId/refund-destinations` | order.manage | `apps/api-gateway/src/modules/ordering/payments/controllers/admin-refunds.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/refunds` | order.manage | `apps/api-gateway/src/modules/ordering/payments/controllers/admin-refunds.controller.ts` |
 | GET | `/api/v1/admin/orders/action-counts` | order.read | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
@@ -355,8 +331,6 @@
 | POST | `/api/v1/admin/quote-requests/:requestId/return` | quote.approve | `apps/api-gateway/src/modules/design/quotes/controllers/admin-quote-requests.controller.ts` |
 | GET | `/api/v1/admin/quote-requests/:requestId/waves/:zoneCode` | một trong: quote.assess \| quote.approve | `apps/api-gateway/src/modules/design/quotes/controllers/admin-quote-requests.controller.ts` |
 | GET | `/api/v1/admin/settings` | một trong: delivery.manage \| setting.manage | `apps/api-gateway/src/modules/platform/settings/controllers/settings.controller.ts` |
-| POST | `/api/v1/fulfillment/deliveries/:deliveryId/dispatch` | một trong: delivery.manage \| delivery.execute | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery.controller.ts` |
-| GET | `/api/v1/fulfillment/delivery-trips/:tripId/dispatch-manifest` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery.controller.ts` |
 
 ## JEWELER
 
@@ -374,16 +348,7 @@
 
 ## DELIVERY_STAFF
 
-| Method | Route | Quyền kiểm tra | Controller |
-|---|---|---|---|
-| GET | `/api/v1/fulfillment/deliveries/:deliveryId` | delivery.execute | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery.controller.ts` |
-| POST | `/api/v1/fulfillment/deliveries/:deliveryId/complete` | delivery.execute | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery.controller.ts` |
-| POST | `/api/v1/fulfillment/deliveries/:deliveryId/dispatch` | một trong: delivery.manage \| delivery.execute | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery.controller.ts` |
-| POST | `/api/v1/fulfillment/deliveries/:deliveryId/failed` | delivery.execute | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery.controller.ts` |
-| POST | `/api/v1/fulfillment/deliveries/:deliveryId/recipient-verify` | delivery.execute | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery.controller.ts` |
-| GET | `/api/v1/fulfillment/deliveries/assigned` | delivery.execute | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery.controller.ts` |
-| GET | `/api/v1/fulfillment/deliveries/history` | delivery.execute | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery.controller.ts` |
-| POST | `/api/v1/fulfillment/delivery-trips/:tripId/actions` | delivery.execute | `apps/api-gateway/src/modules/fulfillment/delivery/controllers/delivery.controller.ts` |
+_Không có route._
 
 ## ADMIN
 

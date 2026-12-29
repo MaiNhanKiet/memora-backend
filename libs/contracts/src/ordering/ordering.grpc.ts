@@ -1,4 +1,4 @@
-// gRPC contracts of the V3 orders and their deposit, mirrors proto/ordering/v1/ordering.proto.
+// gRPC contracts of the V3 orders and their payments, mirrors proto/ordering/v1/ordering.proto.
 // int64 is a string on the wire (`longs: String`).
 
 import type { Metadata } from '@grpc/grpc-js';
@@ -11,6 +11,7 @@ import type {
 } from '../common/pagination';
 import type { CartItemStone } from '../design/cart.grpc';
 import type { DesignType } from '../design/design.grpc';
+import type { OrderDelivery } from '../fulfillment/order-delivery.grpc';
 import type { PriceEstimateLine } from '../pricing/pricing.grpc';
 import type { OrderShortage } from './shortage.grpc';
 
@@ -65,8 +66,14 @@ export const RING_ITEM_STATUSES = [
 ] as const;
 export type RingItemStatus = (typeof RING_ITEM_STATUSES)[number];
 
-/** What a ring of a PROCESSING order can wait for. */
-export const ORDER_WAITS = ['STOCK', 'FINGERPRINT'] as const;
+export const ORDER_WAITS = [
+  /** A ring of a PROCESSING order waits for a part or a print. */
+  'STOCK',
+  'FINGERPRINT',
+  /** The rings are ready: they are collected at the store, or need a delivery day. */
+  'PICKUP',
+  'DELIVERY_DATE',
+] as const;
 export type OrderWait = (typeof ORDER_WAITS)[number];
 
 export const CUSTOMER_ACTIONS = [
@@ -75,6 +82,11 @@ export const CUSTOMER_ACTIONS = [
   /** A ring with all its prints waits for the choice or the confirmation of the customer. */
   'CONFIRM_ENGRAVING',
   'DECIDE_SHORTAGE',
+  /** The rings are ready and no delivery is on its way or being paid. */
+  'CHOOSE_DELIVERY_DATE',
+  'PAY_BALANCE',
+  /** Paid in full: the rings wait in the store. */
+  'COLLECT_AT_STORE',
 ] as const;
 export type CustomerAction = (typeof CUSTOMER_ACTIONS)[number];
 
@@ -131,11 +143,21 @@ export const ORDER_REASONS = {
   ENGRAVING_CHANGED: 'ORDER_ENGRAVING_CHANGED',
   /** 412: the customer has to agree to come to the store for the fingerprint. */
   STORE_VISIT_NOT_ACCEPTED: 'ORDER_STORE_VISIT_NOT_ACCEPTED',
-  /** 409: the deposit is paid. */
+  /** 409: the deposit is paid; with rings that are ready, everything is. */
   ALREADY_PAID: 'ORDER_ALREADY_PAID',
   /** 409: the order waits for no deposit any more. */
   DEPOSIT_CLOSED: 'ORDER_DEPOSIT_CLOSED',
-  /** 409: the balance is paid, or the order is over. */
+  /** 409: the QR of the balance ended or was made at the same moment. Try again. */
+  BALANCE_CHANGED: 'ORDER_BALANCE_CHANGED',
+  /** 412: the balance of a delivery is paid while its day is held. */
+  DELIVERY_DATE_REQUIRED: 'DELIVERY_DATE_REQUIRED',
+  /** 409: the rings are not ready, or the order is over. */
+  NOT_READY: 'ORDER_NOT_READY',
+  /** 412 with details: `message` of ORDER_REMAINING is what is left in VND. */
+  NOT_PAID: 'ORDER_NOT_PAID',
+  /** 409: the rings are delivered; the store gives them only after a delivery that failed. */
+  HANDOVER_IS_DELIVERY: 'HANDOVER_IS_DELIVERY',
+  /** 409: the balance is paid, a delivery is booked, or the order is over. */
   FULFILLMENT_LOCKED: 'ORDER_FULFILLMENT_LOCKED',
   /** 412: see DELIVERY_ISSUES in the details. */
   DELIVERY_NOT_POSSIBLE: 'ORDER_DELIVERY_NOT_POSSIBLE',
@@ -163,6 +185,8 @@ export const ORDER_REASONS = {
 
 /** Code of the only detail of PRICE_CHANGED. */
 export const ORDER_CURRENT_TOTAL = 'CURRENT_TOTAL_VND';
+/** Code of the only detail of NOT_PAID. */
+export const ORDER_REMAINING = 'REMAINING_VND';
 
 /** Codes in `issues` of a preview besides those of the cart. */
 export const ORDER_ISSUES = {
@@ -275,6 +299,7 @@ export interface OrderPayment {
   createdAt: string;
 }
 
+/** The deposit or the balance, and how to pay it. */
 export interface DepositPayment {
   payment: OrderPayment;
   /** A payment instruction: never log it. */
@@ -372,6 +397,8 @@ export interface OrderDetail {
   customer?: OrderCustomer;
   /** Parts that are missing now, the oldest first. */
   shortages?: OrderShortage[];
+  /** Newest first, without those that were cancelled. */
+  deliveries?: OrderDelivery[];
 }
 
 export interface OrderListRequest {
@@ -467,6 +494,13 @@ export interface DepositOpenRequest extends OrderRequest {
   cancelUrl: string;
 }
 
+export interface OrderHandoverRequest extends OrderRequest {
+  recipientName: string;
+  recipientChecked?: boolean;
+  ringsChecked?: boolean;
+  note?: string;
+}
+
 export interface PayosNoticeRequest {
   dataJson: string;
   signature: string;
@@ -516,6 +550,7 @@ export interface OrderServiceClient {
 
 export interface OrderPaymentServiceClient {
   openDeposit: Call<DepositOpenRequest, DepositPayment>;
+  openBalance: Call<DepositOpenRequest, DepositPayment>;
   listOrderPayments: Call<OrderRequest, OrderPaymentListResponse>;
   getOrderPayment: Call<OrderPaymentRequest, OrderPayment>;
   handlePayosWebhook: Call<PayosNoticeRequest, PayosNoticeResponse>;
@@ -531,4 +566,5 @@ export interface OrderStaffServiceClient {
   getStaffOrder: Call<OrderStaffRequest, OrderDetail>;
   listOrderEvents: Call<OrderStaffRequest, OrderEventListResponse>;
   dropOrderEngraving: Call<OrderEngravingDropRequest, OrderDetail>;
+  handOverOrder: Call<OrderHandoverRequest, OrderDetail>;
 }

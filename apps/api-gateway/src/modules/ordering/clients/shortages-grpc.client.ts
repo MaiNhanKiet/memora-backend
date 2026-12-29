@@ -6,6 +6,7 @@ import {
   ORDER_REASONS,
   ORDER_SHORTAGE_SERVICE_NAME,
   ORDERING_PACKAGE,
+  SETTING_REASONS,
   SHORTAGE_STAFF_SERVICE_NAME,
   type MissingPart,
   type MissingRingPart,
@@ -28,7 +29,7 @@ import {
 
 const SHORTAGES_GRPC_CLIENT = 'SHORTAGES_GRPC_CLIENT';
 
-/** An order without its deposit is cancelled with a few calls to PayOS, each 5 s at most. */
+/** A QR that is open is closed with a few calls to PayOS, each 5 s at most. */
 const CANCEL_TIMEOUT_MS = 40_000;
 
 export function shortagesGrpcClientOptions() {
@@ -58,7 +59,10 @@ export class ShortagesGrpcClient
   ) {
     super(configService, 'apiGateway.commerceInternalGrpcSecret', {
       optional: true,
-      outageReasons: [ORDER_REASONS.PAYMENT_UNAVAILABLE],
+      outageReasons: [
+        ORDER_REASONS.PAYMENT_UNAVAILABLE,
+        SETTING_REASONS.UNAVAILABLE,
+      ],
     });
   }
 

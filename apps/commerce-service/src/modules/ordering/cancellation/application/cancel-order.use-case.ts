@@ -21,11 +21,14 @@ import { vnd } from '../../../shared/experience-grpc/notice-text';
 import { Notices } from '../../../shared/experience-grpc/notices';
 import { WithdrawnWorkNotices } from '../../../shared/ring-production/withdrawn-work-notices';
 import { ShortageNotices } from '../../../shared/stock-levels/shortage-notices';
+import { BalanceSettlement } from '../../balances/application/balance-settlement';
 import { DepositSettlement } from '../../deposits/application/deposit-settlement';
+import { ATTEMPTS } from '../../shared/application/attempts';
 import { refusal } from '../../shared/application/order-errors';
 import { OrderViews } from '../../shared/application/order-views';
 import {
   depositOfOrder,
+  openBalanceOf,
   type StoredOrder,
 } from '../../shared/domain/stored-order';
 import {
@@ -40,6 +43,7 @@ export class CancelOrderUseCase {
   constructor(
     private readonly orders: OrderViews,
     private readonly settlement: DepositSettlement,
+    private readonly balances: BalanceSettlement,
     @Inject(PAID_ORDERS) private readonly paidOrders: PaidOrders,
     private readonly notices: Notices,
     private readonly shortageNotices: ShortageNotices,
@@ -89,7 +93,7 @@ export class CancelOrderUseCase {
     order: StoredOrder,
     cancel: StaffCancel,
   ): Promise<void> {
-    const cancelled = await this.paidOrders.cancel(cancel);
+    const cancelled = await this.cancelWithoutQr(cancel);
     if ('refused' in cancelled) {
       if (!cancelled.details) throw refusal(cancelled.refused);
       throw new ReasonedException(
@@ -101,6 +105,23 @@ export class CancelOrderUseCase {
     this.tell(order, cancelled.paidVnd);
     this.shortageNotices.opened(cancelled.shortOrders);
     this.workNotices.orderCancelled(cancelled.endedWork);
+  }
+
+  /** A QR of the balance is closed first, so nobody pays an order that is over. */
+  private async cancelWithoutQr(cancel: StaffCancel) {
+    let result = await this.paidOrders.cancel(cancel);
+    for (let attempt = 1; attempt < ATTEMPTS; attempt += 1) {
+      const isAskedFor =
+        'refused' in result && result.refused === ORDER_REASONS.BALANCE_CHANGED;
+      if (!isAskedFor) break;
+      const balance = openBalanceOf(await this.orders.require(cancel.orderId));
+      // Paid or over since then: the refund the Manager chose may not fit any more.
+      if (!balance) break;
+      const end = await this.balances.close(balance, cancel.reason, cancel.now);
+      if (end === 'PAID') throw refusal(ORDER_REASONS.ALREADY_PAID);
+      result = await this.paidOrders.cancel(cancel);
+    }
+    return result;
   }
 
   /** With an email when the customer had paid. */

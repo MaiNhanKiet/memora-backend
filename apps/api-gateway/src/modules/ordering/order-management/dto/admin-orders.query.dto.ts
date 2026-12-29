@@ -28,7 +28,7 @@ export class ListAdminOrdersQueryDto extends PaginationQueryDto {
   @ApiPropertyOptional({
     enum: ORDER_WAITS,
     description:
-      'Paid orders with a ring that waits for a blank or a stone, or for a fingerprint',
+      'STOCK, FINGERPRINT: orders with a ring that waits for a blank or a stone, or for a print. PICKUP, DELIVERY_DATE: the rings are ready and no delivery is booked; they are collected at the store, or the customer has to pick a day.',
   })
   @IsOptional()
   @IsIn(ORDER_WAITS)

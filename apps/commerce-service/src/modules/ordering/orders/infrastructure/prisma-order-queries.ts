@@ -9,11 +9,20 @@ import { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { RING_IS_READY } from '../../../shared/ring-readiness/ring-readiness';
 import { MISSING_STOCK } from '../../../shared/stock-levels/hold-stock';
+import { deliveryProgress } from '../../shared/domain/delivery-progress';
+import { paidOf } from '../../shared/domain/stored-order';
+import { toStored } from '../../shared/infrastructure/open-refund';
+import { storedDeliveries } from '../../shared/infrastructure/stored-deliveries';
+import {
+  isCollected,
+  WAITS_FOR_CUSTOMER,
+} from '../../shared/infrastructure/waits-for-customer';
 import type {
   ListedOrder,
   OrderFilter,
   OrderQueries,
   RecordedEvent,
+  WaitFilter,
 } from '../application/order-queries.port';
 
 /** Conditions on an order `o`. The numbers of the staff and their lists use the same ones. */
@@ -107,7 +116,23 @@ export class PrismaOrderQueries implements OrderQueries {
       this.prisma.$queryRaw<[{ total: number }]>`
         SELECT count(*)::int AS total FROM ordering.orders o WHERE ${where}`,
     ]);
-    return { items: rows.map(toListed), total };
+    const readyIds = rows
+      .filter(({ status }) => status === 'READY_FOR_FULFILLMENT')
+      .map(({ id }) => id);
+    const [payments, deliveries] = await Promise.all([
+      this.prisma.payments.findMany({ where: { order_id: { in: readyIds } } }),
+      storedDeliveries(this.prisma, readyIds),
+    ]);
+    const items = rows.map((row) => ({
+      ...toListed(row),
+      paidVnd: paidOf({
+        payments: toStored(
+          payments.filter(({ order_id }) => order_id === row.id),
+        ),
+      }),
+      delivery: deliveryProgress(deliveries.get(row.id) ?? []),
+    }));
+    return { items, total };
   }
 
   async stageCounts(): Promise<Required<OrderStageCounts>> {
@@ -176,15 +201,24 @@ function toWhere({
       o.order_code ILIKE ${text} OR o.recipient_name ILIKE ${text}
       OR o.recipient_phone ILIKE ${text})`);
   }
-  if (waiting) {
-    conditions.push(
-      waiting === 'STOCK' ? WAITS_FOR_STOCK : WAITS_FOR_FINGERPRINT,
-    );
-  }
+  if (waiting) conditions.push(waitsFor(waiting));
   return Prisma.join(conditions, ' AND ');
 }
 
-function toListed(row: ListedRow): ListedOrder {
+function waitsFor(waiting: WaitFilter): Prisma.Sql {
+  switch (waiting.for) {
+    case 'STOCK':
+      return WAITS_FOR_STOCK;
+    case 'FINGERPRINT':
+      return WAITS_FOR_FINGERPRINT;
+    case 'PICKUP':
+      return Prisma.sql`(${WAITS_FOR_CUSTOMER} AND ${isCollected(waiting.maxFailures)})`;
+    case 'DELIVERY_DATE':
+      return Prisma.sql`(${WAITS_FOR_CUSTOMER} AND NOT ${isCollected(waiting.maxFailures)})`;
+  }
+}
+
+function toListed(row: ListedRow): Omit<ListedOrder, 'paidVnd' | 'delivery'> {
   return {
     id: row.id,
     orderCode: row.order_code,

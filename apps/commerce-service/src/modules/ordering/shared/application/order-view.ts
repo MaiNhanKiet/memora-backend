@@ -1,5 +1,6 @@
 import type {
   OrderAmounts,
+  OrderDelivery,
   OrderDetail,
   OrderEngraving,
   OrderPayment,
@@ -8,6 +9,7 @@ import type {
 } from '@app/contracts';
 import type { AssetLinks } from '../../../shared/experience-grpc/asset-links';
 import { customerActions, type OrderTodo } from '../domain/customer-actions';
+import { deliveryProgress, isStoreOnly } from '../domain/delivery-progress';
 import { orderAmounts } from '../domain/order-amounts';
 import {
   choicesFor,
@@ -20,11 +22,15 @@ import {
   isMissingStock,
   needsStoreVisit,
   paidOf,
+  type StoredDelivery,
   type StoredEngraving,
   type StoredOrder,
   type StoredPayment,
   type StoredRing,
 } from '../domain/stored-order';
+
+/** The customer hears of half an hour (section 4.1 of the Fulfillment document). */
+const ARRIVAL_MARGIN_MS = 15 * 60_000;
 
 export interface OrderViewer {
   readonly links: AssetLinks;
@@ -33,9 +39,14 @@ export interface OrderViewer {
   readonly isStaff: boolean;
 }
 
+export interface OrderDetailViewer extends OrderViewer {
+  /** See `failureLimit`. */
+  readonly maxFailures: number;
+}
+
 export function toOrderDetail(
   order: StoredOrder,
-  viewer: OrderViewer,
+  viewer: OrderDetailViewer,
 ): OrderDetail {
   const { customer } = order;
   return {
@@ -51,7 +62,10 @@ export function toOrderDetail(
     payments: order.payments.map((payment) =>
       toOrderPayment(payment, viewer.isStaff),
     ),
-    customerActions: customerActions(todoOf(order), viewer.now),
+    customerActions: customerActions(
+      todoOf(order, viewer.maxFailures),
+      viewer.now,
+    ),
     cancelReason: order.cancelReason,
     createdAt: order.createdAt.toISOString(),
     completedAt: order.completedAt?.toISOString(),
@@ -60,6 +74,7 @@ export function toOrderDetail(
     shortages: order.shortages.map((shortage) =>
       toOrderShortage(shortage, viewer.isStaff),
     ),
+    deliveries: order.deliveries.map(toOrderDelivery),
   };
 }
 
@@ -163,6 +178,24 @@ function toOrderShortage(
   };
 }
 
+function toOrderDelivery(delivery: StoredDelivery): OrderDelivery {
+  const { announcedAt } = delivery;
+  const around = (marginMs: number) =>
+    announcedAt && new Date(announcedAt.getTime() + marginMs).toISOString();
+  return {
+    deliveryId: delivery.id,
+    deliveryDate: delivery.deliveryDate,
+    shift: delivery.shift,
+    status: delivery.status,
+    holdExpiresAt: delivery.holdExpiresAt?.toISOString(),
+    estimatedFrom: around(-ARRIVAL_MARGIN_MS),
+    estimatedTo: around(ARRIVAL_MARGIN_MS),
+    deliveredAt: delivery.deliveredAt?.toISOString(),
+    failureReason: delivery.failureReason,
+    returnedAt: delivery.returnedAt?.toISOString(),
+  };
+}
+
 function toEngraving(
   engraving: StoredEngraving,
   links: AssetLinks,
@@ -185,7 +218,8 @@ function toEngraving(
   };
 }
 
-function todoOf(order: StoredOrder): OrderTodo {
+function todoOf(order: StoredOrder, maxFailures: number): OrderTodo {
+  const delivery = deliveryProgress(order.deliveries);
   return {
     status: order.status,
     depositExpiresAt: depositOfOrder(order)?.expiresAt,
@@ -196,6 +230,10 @@ function todoOf(order: StoredOrder): OrderTodo {
     hasShortageToDecide: order.shortages.some(
       (item) => isAnswered(item) && !item.choice,
     ),
+    fulfillmentMethod: order.fulfillmentMethod,
+    isPaid: BigInt(amountsOf(order).remainingVnd) <= 0n,
+    delivery,
+    isStoreOnly: isStoreOnly(delivery, maxFailures),
   };
 }
 

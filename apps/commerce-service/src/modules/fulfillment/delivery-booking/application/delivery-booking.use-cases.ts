@@ -11,7 +11,7 @@ import {
   type DeliverySlotShift,
   type OrderDelivery,
 } from '@app/contracts';
-import { requireBuyerId } from '../../../shared/buyer';
+import { requireBuyer } from '../../../shared/buyer';
 import { weekdayOf } from '../../../shared/deliveries/delivery-days';
 import { DeliveryNotices } from '../../../shared/deliveries/delivery-notices';
 import { PlatformSettings } from '../../../shared/experience-grpc/platform-settings';
@@ -62,7 +62,7 @@ export class DeliveryBookingUseCases {
     { actor, orderId }: DeliverySlotListRequest,
     now = new Date(),
   ): Promise<DeliverySlotListResponse> {
-    const customerId = requireBuyerId(actor);
+    const { customerId } = requireBuyer(actor);
     return answerBooking(async () => {
       const order = await this.require(orderId, customerId);
       const rules = await this.rules();
@@ -96,7 +96,7 @@ export class DeliveryBookingUseCases {
     { actor, orderId, deliveryDate, shift }: DeliveryDayChooseRequest,
     clock = () => new Date(),
   ): Promise<OrderDelivery> {
-    const customerId = requireBuyerId(actor);
+    const { customerId } = requireBuyer(actor);
     const { DATA_INVALID } = DELIVERY_REASONS;
     const choice = {
       date: requireDay('deliveryDate', deliveryDate, DATA_INVALID),

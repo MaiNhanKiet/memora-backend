@@ -148,10 +148,14 @@ export class AdminPaymentsController {
       paymentId,
     });
     // The webhook changes nothing any more, and the page of the customer still waits for it.
+    const paidStatus =
+      payment.paymentType === 'DEPOSIT'
+        ? 'PROCESSING'
+        : 'READY_FOR_FULFILLMENT';
     if (
-      payment.paymentType === 'DEPOSIT' &&
+      payment.paymentType !== 'REFUND' &&
       payment.status === 'SUCCEEDED' &&
-      payment.orderStatus === 'PROCESSING'
+      payment.orderStatus === paidStatus
     ) {
       this.events.emitPaymentSucceeded({
         orderId: payment.orderId,

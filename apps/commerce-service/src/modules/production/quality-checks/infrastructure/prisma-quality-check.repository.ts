@@ -1,12 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { WORK_ORDER_REASONS } from '@app/contracts';
-import type {
-  orders,
-  payments,
-  Prisma,
-} from '../../../../../generated/prisma/client';
+import type { orders, Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { recordAudit } from '../../../shared/audit-trail/record-audit';
+import { remainingOf } from '../../../shared/orders/remaining';
 import { readableCode } from '../../../shared/readable-code';
 import { Refusal } from '../../../shared/refusal';
 import {
@@ -85,7 +82,7 @@ async function recordCheck(
     work: toChangedWork(work),
     checkId,
     orderReady: isReady
-      ? { remainingVnd: await remainingOf(tx, order, paid) }
+      ? { remainingVnd: await remainingOf(tx, { order, payments: paid }) }
       : undefined,
   };
 }
@@ -114,34 +111,4 @@ async function finishOrder(
     changes: { status: ['PROCESSING', 'READY_FOR_FULFILLMENT'] },
   });
   return true;
-}
-
-/** `remainingVnd` of `orderAmounts` in Ordering. */
-async function remainingOf(
-  tx: Transaction,
-  order: orders,
-  rows: readonly payments[],
-): Promise<bigint> {
-  const { _sum: rings } = await tx.ring_items.aggregate({
-    where: { order_id: order.id },
-    _sum: { price_vnd: true },
-  });
-  const sourceIds = new Set(
-    rows
-      .filter(
-        ({ payment_type: type }) => type === 'DEPOSIT' || type === 'BALANCE',
-      )
-      .map(({ id }) => id),
-  );
-  const paidVnd = rows
-    .filter(({ status }) => status === 'SUCCEEDED')
-    .reduce((sum, { id, source_payment_id, amount_vnd }) => {
-      if (sourceIds.has(id)) return sum + amount_vnd;
-      // Money that went back. Fees of a claim are not part of the order.
-      return source_payment_id && sourceIds.has(source_payment_id)
-        ? sum - amount_vnd
-        : sum;
-    }, 0n);
-  const ringsVnd = rings.price_vnd ?? 0n;
-  return ringsVnd + order.delivery_fee_vnd + order.extra_fee_vnd - paidVnd;
 }

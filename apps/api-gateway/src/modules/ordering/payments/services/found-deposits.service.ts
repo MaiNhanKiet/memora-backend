@@ -27,16 +27,19 @@ export class FoundDepositsService {
   private async tell(order: OrderRequest): Promise<void> {
     try {
       const { items = [] } = await this.orders.listOrderPayments(order);
-      const deposit = items.find(
+      // Oldest first: the balance comes after the deposit.
+      const paid = items.filter(
         ({ paymentType, status }) =>
-          paymentType === 'DEPOSIT' && status === 'SUCCEEDED',
+          (paymentType === 'DEPOSIT' || paymentType === 'BALANCE') &&
+          status === 'SUCCEEDED',
       );
-      if (!deposit) return;
+      const last = paid.at(-1);
+      if (!last) return;
       this.events.emitPaymentSucceeded({
         orderId: order.orderId,
-        transactionId: deposit.paymentId,
-        status: deposit.status,
-        amount: Number(deposit.amountVnd),
+        transactionId: last.paymentId,
+        status: last.status,
+        amount: Number(last.amountVnd),
       });
     } catch {
       // The answer of the call itself matters more; the page can still ask for the order.

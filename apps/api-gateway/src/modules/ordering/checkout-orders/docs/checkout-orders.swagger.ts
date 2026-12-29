@@ -154,15 +154,15 @@ export function ApiChangeFulfillmentDocs() {
   return applyDecorators(
     ApiBuyerRoute(
       'Change how the order is received, the address or the recipient',
-      'Send all of it again. The delivery fee and what remains to be paid are calculated again; the deposit stays as it is.',
-      '`DELIVERY_ROUTING_UNAVAILABLE`, `ADDRESS_LOOKUP_UNAVAILABLE`: the distance or the city cannot be looked up now; `STORE_PICKUP` works. `SETTINGS_UNAVAILABLE`.',
+      'Send all of it again. With another method or another point on the map the delivery fee and what remains to be paid are calculated again, an open QR of the balance is closed, and a day that is held is given back. The deposit stays as it is. Another name, phone or note changes nothing else.',
+      '`DELIVERY_ROUTING_UNAVAILABLE`, `ADDRESS_LOOKUP_UNAVAILABLE`: the distance or the city cannot be looked up now; `STORE_PICKUP` works. `PAYMENT_UNAVAILABLE`: PayOS does not say whether the open QR is paid. `SETTINGS_UNAVAILABLE`. Nothing was changed.',
     ),
     ApiSuccessResponse({ type: OrderDto }),
     ApiBadRequestResponse({ description: 'The body is not valid' }),
     orderNotFound(),
     ApiConflictResponse({
       description:
-        '`ORDER_FULFILLMENT_LOCKED`: the balance is paid, or the order is over',
+        '`ORDER_FULFILLMENT_LOCKED`: the balance is paid, a delivery is booked, or the order is over. `ORDER_ALREADY_PAID`: the balance was paid this very moment. `ORDER_BALANCE_CHANGED`: the order changed at the same time; read it again.',
     }),
     ApiPreconditionFailedResponse({
       description:
