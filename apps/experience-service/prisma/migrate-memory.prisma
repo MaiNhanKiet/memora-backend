@@ -1,0 +1,7 @@
+// Only `prisma migrate` uses this file (prisma.memory.config.ts). schema.prisma also lists platform, whose
+// migrations ran before; with it, migrate would refuse the database ("schema is not empty").
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["memory"]
+}

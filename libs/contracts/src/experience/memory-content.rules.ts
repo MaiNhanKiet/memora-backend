@@ -1,61 +1,34 @@
-// Digital Memory content and template limits shared by the Gateway (DTO validation) and
-// experience-service (re-checked before every write). docs/plans/archive/memory-templates.md T8, T10.
+import type { AssetType } from './asset.rules';
+import type { MemorySlotType } from './memory.grpc';
 
-/** T8: most content items one card holds. */
-export const MEMORY_CONTENT_MAX_ITEMS = 50;
-/** T8: most sample sections one template holds. */
-export const MEMORY_TEMPLATE_MAX_SAMPLE_SECTIONS = 50;
-/** T8: largest layoutJson, counted in UTF-8 bytes. */
-export const MEMORY_LAYOUT_JSON_MAX_BYTES = 8 * 1024;
+const MB = 1024 * 1024;
 
-/** MIME types a card media upload may declare, by content type (T10). */
-export const MEMORY_MEDIA_MIME_TYPES = {
-  IMAGE: ['image/jpeg', 'image/png', 'image/webp', 'image/heic'],
-  AUDIO: ['audio/mpeg', 'audio/mp4', 'audio/aac', 'audio/wav'],
-  VIDEO: ['video/mp4', 'video/quicktime'],
+/** Of one memory, so also of the slots of one template. */
+export const MEMORY_LIMITS = {
+  IMAGES: 6,
+  SOUNDS: 1,
+  IMAGE_BYTES: 5 * MB,
+  /** Technical limits. */
+  SLOTS: 30,
+  /** Of a text in a slot that says nothing about it. */
+  TEXT_LENGTH: 2000,
+  TEMPLATE_NAME_LENGTH: 100,
+  SORT_ORDER: 10_000,
 } as const;
 
-export type MemoryMediaKind = keyof typeof MEMORY_MEDIA_MIME_TYPES;
+/** The format of the PIN of a memory. */
+export const MEMORY_PIN_PATTERN = /^\d{4,6}$/;
+export const MEMORY_TEMPLATE_CODE_PATTERN = /^[A-Z0-9_]{2,50}$/;
+/** Of a slot, in `config` and in `content`. */
+export const MEMORY_SLOT_KEY_PATTERN = /^[a-z][a-z0-9_]{0,49}$/;
+export const MEMORY_COLOR_PATTERN = /^#[0-9A-Fa-f]{6}$/;
 
-export const MEMORY_MEDIA_ALLOWED_MIME_TYPES: readonly string[] = [
-  ...MEMORY_MEDIA_MIME_TYPES.IMAGE,
-  ...MEMORY_MEDIA_MIME_TYPES.AUDIO,
-  ...MEMORY_MEDIA_MIME_TYPES.VIDEO,
-];
+/** What kind of file a slot takes. A TEXT takes none. */
+export const MEMORY_SLOT_FILES: Readonly<
+  Partial<Record<MemorySlotType, AssetType>>
+> = { IMAGE: 'IMAGE', AUDIO: 'AUDIO' };
 
-/** Template preview and background images (MT-06). */
-export const MEMORY_TEMPLATE_IMAGE_MIME_TYPES = [
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-] as const;
-export const MEMORY_TEMPLATE_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
-
-/**
- * True when `value` parses as a JSON object (not an array, null or scalar) and is at most
- * MEMORY_LAYOUT_JSON_MAX_BYTES UTF-8 bytes long.
- */
-export function isMemoryLayoutJson(value: string): boolean {
-  if (Buffer.byteLength(value, 'utf8') > MEMORY_LAYOUT_JSON_MAX_BYTES) {
-    return false;
-  }
-  try {
-    const parsed: unknown = JSON.parse(value);
-    return (
-      typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
-    );
-  } catch {
-    return false;
-  }
-}
-
-/** Media kind of a MIME type by its top-level type (`image/`, `audio/`, `video/`). */
-export function memoryMediaKindOf(
-  mimeType: string | undefined,
-): MemoryMediaKind | undefined {
-  const top = mimeType?.split('/')[0]?.trim().toLowerCase();
-  if (top === 'image') return 'IMAGE';
-  if (top === 'audio') return 'AUDIO';
-  if (top === 'video') return 'VIDEO';
-  return undefined;
+/** The length a person sees: Unicode code points after NFC. */
+export function memoryTextLength(text: string): number {
+  return [...text.normalize('NFC')].length;
 }

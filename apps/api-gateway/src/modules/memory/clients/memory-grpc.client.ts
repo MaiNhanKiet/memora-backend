@@ -1,76 +1,57 @@
-import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ClientGrpc } from '@nestjs/microservices';
 import {
+  AR_SCAN_UNAVAILABLE,
+  ASSET_REASONS,
   EXPERIENCE_PACKAGE,
+  MEMORY_REASONS,
   MEMORY_SERVICE_NAME,
-  type ActivateCardRequest,
-  type ChangePinRequest,
-  type ChangePinResponse,
-  type ClaimInvitationRequest,
-  type ClaimInvitationResponse,
-  type CreateAccessGrantRequest,
-  type CreateAccessGrantResponse,
-  type CreateMemoryTemplateRequest,
-  type DeleteMemoryTemplateRequest,
-  type DeleteMemoryTemplateResponse,
-  type GetMemoryTemplateRequest,
-  type InitiateTemplateMediaUploadRequest,
-  type ListActiveTemplatesRequest,
-  type ListActiveTemplatesResponse,
-  type ListMemoryTemplatesRequest,
-  type ListMemoryTemplatesResponse,
-  type MemoryTemplateItem,
-  type SetCardTemplateRequest,
-  type SetCardTemplateResponse,
-  type UpdateMemoryTemplateRequest,
-  type GetCardByRingItemIdRequest,
-  type GetCardDetailRequest,
-  type GetMemoryByArScanRequest,
-  type GetMemoryBySessionRequest,
-  type MemoryUnlockResponse,
-  type ScanMemoryArRequest,
-  type ScanMemoryArResponse,
-  type UnlockMemoryByArScanRequest,
-  type GetMemoryBySessionResponse,
-  type InitiateMediaUploadRequest,
-  type InitiateMediaUploadResponse,
-  type ListAccessGrantsRequest,
-  type ListAccessGrantsResponse,
-  type ListCardContentsRequest,
-  type ListCardContentsResponse,
-  type ListMyCardsRequest,
-  type ListMyCardsResponse,
-  type ListSharedCardContentsRequest,
-  type MemoryCardDetailResponse,
+  MEMORY_TEMPLATE_SERVICE_NAME,
+  SHARED_MEMORY_SERVICE_NAME,
+  type ActiveTemplatesRequest,
+  type ActiveTemplatesResponse,
+  type Memory,
+  type MemoryContent,
+  type MemoryContentSaveRequest,
+  type MemoryListRequest,
+  type MemoryListResponse,
+  type MemoryPinRequest,
+  type MemoryRequest,
   type MemoryServiceClient,
-  type ProvisionMemoryCardRequest,
-  type RedeemInvitationRequest,
-  type RedeemInvitationResponse,
-  type ResetPinRequest,
-  type RequestPinResetChallengeRequest,
-  type RequestInvitationChallengeRequest,
-  type ResetPinResponse,
-  type RevokeAccessGrantRequest,
-  type RevokeAccessGrantResponse,
-  type SetupPinRequest,
-  type SetupPinResponse,
-  type UnlockCardContentsRequest,
-  type UnlockMemoryBySessionRequest,
-  type UnlockSharedCardContentsRequest,
-  type UpdateCardContentsRequest,
-  type UpdateCardContentsResponse,
+  type MemoryTemplate,
+  type MemoryTemplateChoiceRequest,
+  type MemoryTemplateCreateRequest,
+  type MemoryTemplateListRequest,
+  type MemoryTemplateListResponse,
+  type MemoryTemplateRequest,
+  type MemoryTemplateServiceClient,
+  type MemoryTemplateUpdateRequest,
+  type MemoryUnlockRequest,
+  type MemoryUnlockResponse,
+  type RingScanRequest,
+  type RingScanResponse,
+  type ScannedMemoryRequest,
+  type ScannedMemoryUnlockRequest,
+  type SharedMemory,
+  type SharedMemoryRequest,
+  type SharedMemoryServiceClient,
 } from '@app/contracts';
 import {
   DomainGrpcClient,
   domainGrpcClientOptions,
 } from '../../../common/grpc/domain-grpc';
 
-export const EXPERIENCE_MEMORY_GRPC_CLIENT = 'EXPERIENCE_MEMORY_GRPC_CLIENT';
+const MEMORY_GRPC_CLIENT = 'MEMORY_GRPC_CLIENT';
 
-export function experienceMemoryGrpcClientOptions() {
+/** Commerce is asked whose ring it is, and the storage whether the files are there. */
+const SAVE_TIMEOUT_MS = 15_000;
+/** A frame goes on to Commerce and to the worker. */
+const SCAN_TIMEOUT_MS = 15_000;
+
+export function memoryGrpcClientOptions() {
   return domainGrpcClientOptions({
-    name: EXPERIENCE_MEMORY_GRPC_CLIENT,
+    name: MEMORY_GRPC_CLIENT,
     urlConfigKey: 'apiGateway.experienceGrpcUrl',
     protoPackage: EXPERIENCE_PACKAGE,
     protoFile: 'experience/v1/memory.proto',
@@ -78,286 +59,142 @@ export function experienceMemoryGrpcClientOptions() {
   });
 }
 
-/** Worker 10 s + Experience -> Operations 12 s; the camera client waits for one frame. */
-const AR_SCAN_RPC_TIMEOUT_MS = 15_000;
-
 @Injectable()
 export class MemoryGrpcClient extends DomainGrpcClient implements OnModuleInit {
-  private memoryService!: MemoryServiceClient;
+  private memories!: MemoryServiceClient;
+  private shared!: SharedMemoryServiceClient;
+  private templates!: MemoryTemplateServiceClient;
 
   constructor(
-    @Inject(EXPERIENCE_MEMORY_GRPC_CLIENT)
-    private readonly grpcClient: ClientGrpc,
+    @Inject(MEMORY_GRPC_CLIENT) private readonly grpcClient: ClientGrpc,
     configService: ConfigService,
   ) {
     super(configService, 'apiGateway.experienceInternalGrpcSecret', {
       optional: true,
+      outageReasons: [
+        ASSET_REASONS.STORAGE_UNAVAILABLE,
+        MEMORY_REASONS.SHARE_UNAVAILABLE,
+        AR_SCAN_UNAVAILABLE,
+      ],
     });
   }
 
   onModuleInit(): void {
-    this.memoryService =
-      this.grpcClient.getService<MemoryServiceClient>(MEMORY_SERVICE_NAME);
+    this.memories = this.grpcClient.getService(MEMORY_SERVICE_NAME);
+    this.shared = this.grpcClient.getService(SHARED_MEMORY_SERVICE_NAME);
+    this.templates = this.grpcClient.getService(MEMORY_TEMPLATE_SERVICE_NAME);
   }
 
-  // Memory Cards
-  listMyCards(request: ListMyCardsRequest): Promise<ListMyCardsResponse> {
+  list(request: MemoryListRequest): Promise<MemoryListResponse> {
     return this.unary((metadata) =>
-      this.memoryService.listMyCards(request, metadata),
+      this.memories.listMemories(request, metadata),
     );
   }
 
-  getCardDetail(
-    request: GetCardDetailRequest,
-  ): Promise<MemoryCardDetailResponse> {
+  get(request: MemoryRequest): Promise<Memory> {
+    return this.unary((metadata) => this.memories.getMemory(request, metadata));
+  }
+
+  content(request: MemoryRequest): Promise<MemoryContent> {
     return this.unary((metadata) =>
-      this.memoryService.getCardDetail(request, metadata),
+      this.memories.getMemoryContent(request, metadata),
     );
   }
 
-  activateCard(
-    request: ActivateCardRequest,
-  ): Promise<MemoryCardDetailResponse> {
-    return this.unary((metadata) =>
-      this.memoryService.activateCard(request, metadata),
-    );
-  }
-
-  provisionMemoryCard(
-    request: ProvisionMemoryCardRequest,
-  ): Promise<MemoryCardDetailResponse> {
-    return this.unary((metadata) =>
-      this.memoryService.provisionMemoryCard(request, metadata),
-    );
-  }
-
-  getCardByRingItemId(
-    request: GetCardByRingItemIdRequest,
-  ): Promise<MemoryCardDetailResponse> {
-    return this.unary((metadata) =>
-      this.memoryService.getCardByRingItemId(request, metadata),
-    );
-  }
-
-  // PIN Protection
-  setupPin(request: SetupPinRequest): Promise<SetupPinResponse> {
-    return this.unary((metadata) =>
-      this.memoryService.setupPin(request, metadata),
-    );
-  }
-
-  changePin(request: ChangePinRequest): Promise<ChangePinResponse> {
-    return this.unary((metadata) =>
-      this.memoryService.changePin(request, metadata),
-    );
-  }
-
-  resetPin(request: ResetPinRequest): Promise<ResetPinResponse> {
-    return this.unary((metadata) =>
-      this.memoryService.resetPin(request, metadata),
-    );
-  }
-
-  requestPinResetChallenge(request: RequestPinResetChallengeRequest) {
-    return this.unary((metadata) =>
-      this.memoryService.requestPinResetChallenge(request, metadata),
-    );
-  }
-
-  // Memory Contents & Media Upload
-  unlockCardContents(request: UnlockCardContentsRequest) {
-    return this.unary((metadata) =>
-      this.memoryService.unlockCardContents(request, metadata),
-    );
-  }
-
-  listCardContents(
-    request: ListCardContentsRequest,
-  ): Promise<ListCardContentsResponse> {
-    return this.unary((metadata) =>
-      this.memoryService.listCardContents(request, metadata),
-    );
-  }
-
-  updateCardContents(
-    request: UpdateCardContentsRequest,
-  ): Promise<UpdateCardContentsResponse> {
-    return this.unary((metadata) =>
-      this.memoryService.updateCardContents(request, metadata),
-    );
-  }
-
-  initiateMediaUpload(
-    request: InitiateMediaUploadRequest,
-  ): Promise<InitiateMediaUploadResponse> {
-    return this.unary((metadata) =>
-      this.memoryService.initiateMediaUpload(request, metadata),
-    );
-  }
-
-  // Access Grants & Web Session Access
-  createAccessGrant(
-    request: CreateAccessGrantRequest,
-  ): Promise<CreateAccessGrantResponse> {
-    return this.unary((metadata) =>
-      this.memoryService.createAccessGrant(request, metadata),
-    );
-  }
-
-  listAccessGrants(
-    request: ListAccessGrantsRequest,
-  ): Promise<ListAccessGrantsResponse> {
-    return this.unary((metadata) =>
-      this.memoryService.listAccessGrants(request, metadata),
-    );
-  }
-
-  revokeAccessGrant(
-    request: RevokeAccessGrantRequest,
-  ): Promise<RevokeAccessGrantResponse> {
-    return this.unary((metadata) =>
-      this.memoryService.revokeAccessGrant(request, metadata),
-    );
-  }
-
-  redeemInvitation(
-    request: RedeemInvitationRequest,
-  ): Promise<RedeemInvitationResponse> {
-    return this.unary((metadata) =>
-      this.memoryService.redeemInvitation(request, metadata),
-    );
-  }
-
-  requestInvitationChallenge(request: RequestInvitationChallengeRequest) {
-    return this.unary((metadata) =>
-      this.memoryService.requestInvitationChallenge(request, metadata),
-    );
-  }
-
-  getMemoryBySession(
-    request: GetMemoryBySessionRequest,
-  ): Promise<GetMemoryBySessionResponse> {
-    return this.unary((metadata) =>
-      this.memoryService.getMemoryBySession(request, metadata),
-    );
-  }
-
-  unlockMemoryBySession(request: UnlockMemoryBySessionRequest) {
-    return this.unary((metadata) =>
-      this.memoryService.unlockMemoryBySession(request, metadata),
-    );
-  }
-
-  // AR scan (2026-12-11): public ring scan with a PIN-protected scan session.
-  scanMemoryAr(request: ScanMemoryArRequest): Promise<ScanMemoryArResponse> {
+  saveContent(request: MemoryContentSaveRequest): Promise<MemoryContent> {
     return this.unary(
-      (metadata) => this.memoryService.scanMemoryAr(request, metadata),
-      AR_SCAN_RPC_TIMEOUT_MS,
+      (metadata) => this.memories.saveMemoryContent(request, metadata),
+      SAVE_TIMEOUT_MS,
     );
   }
 
-  unlockMemoryByArScan(
-    request: UnlockMemoryByArScanRequest,
+  chooseTemplate(request: MemoryTemplateChoiceRequest): Promise<MemoryContent> {
+    return this.unary(
+      (metadata) => this.memories.chooseMemoryTemplate(request, metadata),
+      SAVE_TIMEOUT_MS,
+    );
+  }
+
+  setPin(request: MemoryPinRequest): Promise<Memory> {
+    return this.unary((metadata) =>
+      this.memories.setMemoryPin(request, metadata),
+    );
+  }
+
+  removePin(request: MemoryRequest): Promise<Memory> {
+    return this.unary((metadata) =>
+      this.memories.removeMemoryPin(request, metadata),
+    );
+  }
+
+  activeTemplates(
+    request: ActiveTemplatesRequest,
+  ): Promise<ActiveTemplatesResponse> {
+    return this.unary((metadata) =>
+      this.memories.listActiveTemplates(request, metadata),
+    );
+  }
+
+  unlock(request: MemoryUnlockRequest): Promise<MemoryUnlockResponse> {
+    return this.unary((metadata) =>
+      this.shared.unlockMemory(request, metadata),
+    );
+  }
+
+  getShared(request: SharedMemoryRequest): Promise<SharedMemory> {
+    return this.unary((metadata) =>
+      this.shared.getSharedMemory(request, metadata),
+    );
+  }
+
+  scan(request: RingScanRequest): Promise<RingScanResponse> {
+    return this.unary(
+      (metadata) => this.shared.scanRing(request, metadata),
+      SCAN_TIMEOUT_MS,
+    );
+  }
+
+  unlockScanned(
+    request: ScannedMemoryUnlockRequest,
   ): Promise<MemoryUnlockResponse> {
     return this.unary((metadata) =>
-      this.memoryService.unlockMemoryByArScan(request, metadata),
+      this.shared.unlockScannedMemory(request, metadata),
     );
   }
 
-  getMemoryByArScan(
-    request: GetMemoryByArScanRequest,
-  ): Promise<GetMemoryBySessionResponse> {
+  getScanned(request: ScannedMemoryRequest): Promise<SharedMemory> {
     return this.unary((metadata) =>
-      this.memoryService.getMemoryByArScan(request, metadata),
+      this.shared.getScannedMemory(request, metadata),
     );
   }
 
-  // Account claim (app)
-  claimInvitation(
-    request: ClaimInvitationRequest,
-  ): Promise<ClaimInvitationResponse> {
+  listTemplates(
+    request: MemoryTemplateListRequest,
+  ): Promise<MemoryTemplateListResponse> {
     return this.unary((metadata) =>
-      this.memoryService.claimInvitation(request, metadata),
+      this.templates.listTemplates(request, metadata),
     );
   }
 
-  unlockSharedCardContents(request: UnlockSharedCardContentsRequest) {
+  getTemplate(request: MemoryTemplateRequest): Promise<MemoryTemplate> {
     return this.unary((metadata) =>
-      this.memoryService.unlockSharedCardContents(request, metadata),
+      this.templates.getTemplate(request, metadata),
     );
   }
 
-  listSharedCardContents(
-    request: ListSharedCardContentsRequest,
-  ): Promise<GetMemoryBySessionResponse> {
+  createTemplate(
+    request: MemoryTemplateCreateRequest,
+  ): Promise<MemoryTemplate> {
     return this.unary((metadata) =>
-      this.memoryService.listSharedCardContents(request, metadata),
+      this.templates.createTemplate(request, metadata),
     );
   }
 
-  // Memory templates (admin catalog)
-  listMemoryTemplates(
-    request: ListMemoryTemplatesRequest,
-  ): Promise<ListMemoryTemplatesResponse> {
+  updateTemplate(
+    request: MemoryTemplateUpdateRequest,
+  ): Promise<MemoryTemplate> {
     return this.unary((metadata) =>
-      this.memoryService.listMemoryTemplates(request, metadata),
-    );
-  }
-
-  getMemoryTemplate(
-    request: GetMemoryTemplateRequest,
-  ): Promise<MemoryTemplateItem> {
-    return this.unary((metadata) =>
-      this.memoryService.getMemoryTemplate(request, metadata),
-    );
-  }
-
-  createMemoryTemplate(
-    request: CreateMemoryTemplateRequest,
-  ): Promise<MemoryTemplateItem> {
-    return this.unary((metadata) =>
-      this.memoryService.createMemoryTemplate(request, metadata),
-    );
-  }
-
-  updateMemoryTemplate(
-    request: UpdateMemoryTemplateRequest,
-  ): Promise<MemoryTemplateItem> {
-    return this.unary((metadata) =>
-      this.memoryService.updateMemoryTemplate(request, metadata),
-    );
-  }
-
-  deleteMemoryTemplate(
-    request: DeleteMemoryTemplateRequest,
-  ): Promise<DeleteMemoryTemplateResponse> {
-    return this.unary((metadata) =>
-      this.memoryService.deleteMemoryTemplate(request, metadata),
-    );
-  }
-
-  initiateTemplateMediaUpload(
-    request: InitiateTemplateMediaUploadRequest,
-  ): Promise<InitiateMediaUploadResponse> {
-    return this.unary((metadata) =>
-      this.memoryService.initiateTemplateMediaUpload(request, metadata),
-    );
-  }
-
-  // Memory templates (customer)
-  listActiveTemplates(
-    request: ListActiveTemplatesRequest,
-  ): Promise<ListActiveTemplatesResponse> {
-    return this.unary((metadata) =>
-      this.memoryService.listActiveTemplates(request, metadata),
-    );
-  }
-
-  setCardTemplate(
-    request: SetCardTemplateRequest,
-  ): Promise<SetCardTemplateResponse> {
-    return this.unary((metadata) =>
-      this.memoryService.setCardTemplate(request, metadata),
+      this.templates.updateTemplate(request, metadata),
     );
   }
 }

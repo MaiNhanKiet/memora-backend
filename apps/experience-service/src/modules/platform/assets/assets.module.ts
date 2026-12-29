@@ -48,5 +48,6 @@ function createAssetStorage(config: ConfigService): AssetStorage {
       useFactory: createAssetStorage,
     },
   ],
+  exports: [ASSET_REPOSITORY, ASSET_STORAGE],
 })
 export class AssetsModule {}

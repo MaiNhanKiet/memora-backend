@@ -52,6 +52,18 @@ histories in `apps/commerce-service/prisma/legacy/` are frozen and are never app
    npm run prisma:experience:migrate:deploy
    ```
 
+   On `memora_v3` the services depend on each other, so the order is fixed: IAM, Experience, Commerce, and
+   then the memories, which belong to the rings of Commerce:
+
+   ```bash
+   npm run prisma:iam:migrate:deploy
+   npm run prisma:experience:migrate:deploy
+   npm run prisma:commerce:migrate:deploy
+   npm run prisma:experience:memory:migrate:deploy
+   ```
+
+   The last step has its own status command, `npm run prisma:experience:memory:migrate:status`.
+
 5. Run the status commands again: each must print `Database schema is up to date!`.
 6. Deploy the release. Migrations must stay backward compatible with the running images, because
    a failed health check rolls back images only, never migrations.

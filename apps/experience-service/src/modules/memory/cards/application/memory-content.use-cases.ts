@@ -1,0 +1,142 @@
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { ReasonedException, type ErrorReason } from '@app/common';
+import {
+  MEMORY_REASONS,
+  type MemoryContent,
+  type MemoryContentSaveRequest,
+  type MemoryRequest,
+  type MemoryTemplateChoiceRequest,
+  type VerifiedActor,
+} from '@app/contracts';
+import { memoryRefusal } from '../../shared/application/memory-errors';
+import { MemoryFiles } from '../../shared/application/memory-files';
+import { MemoryViews } from '../../shared/application/memory-views';
+import {
+  MEMORY_REPOSITORY,
+  type MemoryRepository,
+} from '../../shared/application/memory.repository';
+import {
+  fileIdsOf,
+  moveContent,
+  revisionOf,
+} from '../../shared/domain/memory-content';
+import {
+  TEMPLATE_REPOSITORY,
+  type TemplateRepository,
+} from '../../templates/application/template.repository';
+import { readContent } from '../domain/read-content';
+import { OwnMemories, type OwnMemory } from './own-memories';
+
+/** What is in a memory. Only its owner comes here, and nothing of it is ever logged. */
+@Injectable()
+export class MemoryContentUseCases {
+  constructor(
+    private readonly own: OwnMemories,
+    private readonly files: MemoryFiles,
+    private readonly views: MemoryViews,
+    @Inject(MEMORY_REPOSITORY) private readonly memories: MemoryRepository,
+    @Inject(TEMPLATE_REPOSITORY) private readonly templates: TemplateRepository,
+  ) {}
+
+  async get({ actor, memoryId }: MemoryRequest): Promise<MemoryContent> {
+    const { memory } = await this.own.require(actor, memoryId);
+    return this.views.content(memory);
+  }
+
+  /** All of it at once: what is left out is empty afterwards. */
+  async save({
+    actor,
+    memoryId,
+    slots = [],
+    expectedRevision,
+  }: MemoryContentSaveRequest): Promise<MemoryContent> {
+    const own = await this.requireUnchanged(actor, memoryId, expectedRevision);
+    const { template, content: before } = own.memory;
+    if (!template) throw memoryRefusal(MEMORY_REASONS.TEMPLATE_REQUIRED);
+    const read = readContent(template.slots, slots);
+    if ('problems' in read) throw contentInvalid(read.problems);
+    const { content } = read;
+    // What was already in this slot was checked when it came.
+    const problems = await this.files.problems(
+      template.slots.flatMap(({ key, type }) =>
+        type !== 'TEXT' && content[key] && content[key] !== before[key]
+          ? [{ key, type, assetId: content[key] }]
+          : [],
+      ),
+      own.userId,
+    );
+    if (problems.length > 0) throw contentInvalid(problems);
+    return this.write(own, template.id, content);
+  }
+
+  async chooseTemplate({
+    actor,
+    memoryId,
+    templateId,
+    expectedRevision,
+  }: MemoryTemplateChoiceRequest): Promise<MemoryContent> {
+    const own = await this.requireUnchanged(actor, memoryId, expectedRevision);
+    const { memory } = own;
+    if (memory.template?.id === templateId) return this.views.content(memory);
+    const template = await this.templates.find(templateId);
+    if (!template) throw memoryRefusal(MEMORY_REASONS.TEMPLATE_NOT_FOUND);
+    return this.write(
+      own,
+      template.id,
+      moveContent(memory.content, memory.template?.slots ?? [], template.slots),
+    );
+  }
+
+  private async requireUnchanged(
+    actor: VerifiedActor,
+    memoryId: string,
+    expectedRevision: string,
+  ): Promise<OwnMemory> {
+    const own = await this.own.requireEditable(actor, memoryId);
+    const { template, content } = own.memory;
+    if (revisionOf(template?.id, content) !== expectedRevision) {
+      throw memoryRefusal(MEMORY_REASONS.CHANGED);
+    }
+    return own;
+  }
+
+  private async write(
+    { memory, userId }: OwnMemory,
+    templateId: string,
+    content: Readonly<Record<string, string>>,
+  ): Promise<MemoryContent> {
+    const kept = fileIdsOf(content);
+    const saved = await this.memories.saveContent({
+      memoryId: memory.id,
+      actorUserId: userId,
+      expectedRevision: revisionOf(memory.template?.id, memory.content),
+      templateId,
+      content,
+      removableFileIds: await this.files.removable(
+        fileIdsOf(memory.content).filter((id) => !kept.includes(id)),
+      ),
+    });
+    switch (saved.outcome) {
+      case 'SAVED':
+        await this.files.discard(saved.unusedFiles);
+        return this.views.content(saved.memory);
+      case 'FILE_TAKEN':
+        throw contentInvalid([
+          {
+            code: 'FILE_IN_USE',
+            message: 'Một tệp đã được dùng ở kỷ niệm khác hoặc đã bị xóa.',
+          },
+        ]);
+      default:
+        throw memoryRefusal(MEMORY_REASONS[saved.outcome]);
+    }
+  }
+}
+
+function contentInvalid(problems: readonly ErrorReason[]): ReasonedException {
+  return new ReasonedException(
+    HttpStatus.BAD_REQUEST,
+    MEMORY_REASONS.CONTENT_INVALID,
+    problems,
+  );
+}

@@ -33,6 +33,8 @@
     "prisma:experience:generate": "node apps/experience-service/prisma/generate-if-ready.cjs",
     "prisma:experience:migrate:status": "prisma migrate status --config apps/experience-service/prisma.config.ts",
     "prisma:experience:migrate:deploy": "prisma migrate deploy --config apps/experience-service/prisma.config.ts",
+    "prisma:experience:memory:migrate:status": "prisma migrate status --config apps/experience-service/prisma.memory.config.ts",
+    "prisma:experience:memory:migrate:deploy": "prisma migrate deploy --config apps/experience-service/prisma.memory.config.ts",
     "prisma:iam:validate": "prisma validate --config apps/iam-service/prisma.config.ts",
     "prisma:iam:generate": "prisma generate --config apps/iam-service/prisma.config.ts",
     "prisma:iam:migrate:dev": "prisma migrate dev --config apps/iam-service/prisma.config.ts",
@@ -56,7 +58,6 @@
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:commerce:e2e": "tsx test/automation/commerce/run-commerce-e2e.ts",
-    "test:memory:e2e": "tsx test/automation/experience/run-memory-e2e.ts",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand"
   },
   "dependencies": {

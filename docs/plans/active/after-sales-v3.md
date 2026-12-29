@@ -323,6 +323,20 @@ Gone: activate, `POST …/pin`, PIN reset and its code, grants and invitations, 
 - Editing never touches the engraving (MEM-06). A template that is switched off stays with the memories that use it (MEM-07).
 - The demo templates have no slots yet. Real ones are typed on the page of the Manager, or come from the old data with the user's word.
 
+### 8d as built
+
+- Two tables, `memory.memory_templates` and `memory.memories`, in a migration folder of their own (`apps/experience-service/prisma/migrations-v3-memory`): they point to `ordering.ring_items`, so they come after the Commerce step. Order: iam, experience, commerce, experience memory (`npm run prisma:experience:memory:migrate:deploy`). A database that has the tables already answers P3005 and needs `migrate resolve --applied` once; the command is in the migration.
+- Commerce reads whose memory should be in which state from its own rows and tells Experience ids only: after a deposit, a handover at the store, a delivered parcel, a cancelled order and a closed refund of a claim, and for every ring once a minute (`ring-memories.timer.ts`). A memory only goes DRAFT, ACTIVE, DISABLED, so a message that comes late or twice does no harm. A fingerprint that is given up after the deposit does not take a memory away that is there.
+- Whose memory it is, is asked in Commerce each time (`MemoryRingService.ListOwnRings`), so an order that moves from a guest to an account takes its memory along. A guest orders plain rings only, and gets 403 here.
+- M4 and M5 need `expectedRevision` of the last read (409 `MEMORY_CHANGED`). M4 replaces everything; a slot that is not sent is empty.
+- M5: what does not fit the new template is dropped, and its files are deleted. When the Manager changes a template, content without a slot stays stored and is not shown.
+- A file is in one memory only. It is deleted when it leaves, unless a claim or an engraving source points to it; while Commerce does not answer it stays.
+- The server checks the type and the size of a sound, not its 60 seconds: the clients do that.
+- A text without `max_length` has at most 2000 characters. A template has at most 30 slots, 6 IMAGE and 1 AUDIO, and its preview is a public picture.
+- M9: five wrong PINs (`memory_pin_max_attempts`) close the link for 15 minutes, counted for the PIN and not for the caller. Another PIN has its own tries and ends every view session. A session is 15 minutes. No PIN, DRAFT, DISABLED and unknown: the same 404 `MEMORY_NOT_SHARED`. Without Redis: 503 `MEMORY_SHARE_UNAVAILABLE`, and the owner goes on.
+- M11: the engraving is stored as SVG and the scanner reads only pictures in the bucket of the worker, so Commerce draws a PNG of each sound wave at its first scan (`personalization/ar/<asset>.png`, needs `OPERATIONS_OBJECT_STORAGE_*`). At most 200 rings are compared, of the memories that were changed last. The public answer has the look of the ring and the sound wave, not the text, the fingerprint, the order or the serial number.
+- IAM still has the codes of the PIN reset and of the invitations. Nothing calls them any more.
+
 ## 7. Checks
 
 ### 8a
@@ -361,5 +375,12 @@ Gone: activate, `POST …/pin`, PIN reset and its code, grants and invitations, 
 
 ### 8d
 
-- [ ] Typecheck, lint, contracts, boundaries, guardrails, unit tests, real PostgreSQL and Redis
-- [ ] Live run on the local stack
+- [x] `tsc` for the root, `eslint` on the changed files, `proto:check`, boundaries (2362 files, 0 findings), guardrails (16 of 16), `docs:api-by-role -- --check`: PASS
+- [x] Jest for the whole repository: 3201 PASS, and the known `pickup-holiday.spec.ts`
+- [x] The new specs of the memories and the specs of commerce-service that touch orders, claims, work orders and deliveries, against a real PostgreSQL 17 and Redis, each with an empty database: PASS. Two instances: two changes of one memory, one file for two memories, wrong PINs counted together, one memory for a ring however the webhook and the sweep come, one end
+- [x] The four migration steps on an empty database, twice, and with the tables already there: PASS
+- [x] `nest build` of the four apps. Started together with dummy settings: every memory call refuses a caller without the internal secret, and the two services reach each other: PASS
+- [x] Live on the local stack with two instances, the real worker and the local stand-ins of PayOS and of the file storage: 140 of 140 PASS. A memory only after the deposit, the same content saved twice at once, files of somebody else, never sent, of another type and too big, another template and the files it drops, a ring collected at the store and one delivered to the door, the link and the PIN on another device, five wrong ones, a new PIN and none, two rings told apart by the camera from drawn pictures, a cancelled order, a ring paid back, memories that were lost and are repaired within a minute, the demo memories, the old routes gone
+- [x] No PIN, content or key in a log or the audit log: PASS
+- [x] The live checks of 3, 5b, 5c, 6b, 7a to 7e and 8a to 8c again: 1223 of 1223 PASS
+- [ ] The scanner with a real camera and a real ring, and the real file storage: NOT RUN

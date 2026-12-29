@@ -1,444 +1,183 @@
-// gRPC contract for Experience Memory Cards & Digital Memories, mirrors proto/experience/v1/memory.proto.
+// gRPC contract of the Digital Memory of a ring, mirrors proto/experience/v1/memory.proto.
+// int64 is a string on the wire (`longs: String`).
 
-import type { RingDisplay } from '../personalization/ar-target.grpc';
-import type { Observable } from 'rxjs';
 import type { Metadata } from '@grpc/grpc-js';
+import type { Observable } from 'rxjs';
+import type { CatalogAssetLink } from '../catalog/catalog.grpc';
 import type { VerifiedActor } from '../common/actor';
+import type { MemoryRing, ScannedRing } from '../ordering/memory-ring.grpc';
 
 export const EXPERIENCE_PACKAGE = 'memora.experience.v1';
 export const MEMORY_SERVICE_NAME = 'MemoryService';
+export const SHARED_MEMORY_SERVICE_NAME = 'SharedMemoryService';
+export const MEMORY_TEMPLATE_SERVICE_NAME = 'MemoryTemplateService';
+export const RING_MEMORY_SERVICE_NAME = 'RingMemoryService';
 
-export const MEMORY_CARD_STATUSES = [
-  'PENDING',
-  'ACTIVE',
-  'DISABLED',
-  'DELETED',
-  // DATA-01 (WP-C3): contents erased on the owner's request; never refilled, AR shows nothing.
-  'ERASED',
-] as const;
-export type MemoryCardStatus = (typeof MEMORY_CARD_STATUSES)[number];
+export const MEMORY_STATUSES = ['DRAFT', 'ACTIVE', 'DISABLED'] as const;
+export type MemoryStatus = (typeof MEMORY_STATUSES)[number];
 
-export const MEMORY_CONTENT_TYPES = [
-  'TEXT',
-  'IMAGE',
-  'AUDIO',
-  'VIDEO',
-] as const;
-export type MemoryContentType = (typeof MEMORY_CONTENT_TYPES)[number];
+export const MEMORY_SLOT_TYPES = ['IMAGE', 'TEXT', 'AUDIO'] as const;
+export type MemorySlotType = (typeof MEMORY_SLOT_TYPES)[number];
 
-export const MEMORY_CONTENT_INPUT_STATUSES = ['ACTIVE', 'HIDDEN'] as const;
-export type MemoryContentInputStatus =
-  (typeof MEMORY_CONTENT_INPUT_STATUSES)[number];
+export const MEMORY_REASONS = {
+  /** 403: staff and guests never open a memory here. */
+  CUSTOMER_ONLY: 'MEMORY_CUSTOMER_ONLY',
+  /** 404: also for a memory of somebody else. */
+  NOT_FOUND: 'MEMORY_NOT_FOUND',
+  /** 400 with details. */
+  CONTENT_INVALID: 'MEMORY_CONTENT_INVALID',
+  /** 409: the content or the template was changed first. */
+  CHANGED: 'MEMORY_CHANGED',
+  /** 409: there is no content without a template. */
+  TEMPLATE_REQUIRED: 'MEMORY_TEMPLATE_REQUIRED',
+  /** 409: the order is not handed over yet, so it cannot be shared. */
+  NOT_ACTIVE: 'MEMORY_NOT_ACTIVE',
+  /** 409: it can only be read. */
+  DISABLED: 'MEMORY_DISABLED',
+  /** 400: 4 to 6 digits. */
+  PIN_INVALID: 'MEMORY_PIN_INVALID',
+  /** 404 for every link that is closed, whatever the reason. */
+  NOT_SHARED: 'MEMORY_NOT_SHARED',
+  /** 403 with details. */
+  PIN_WRONG: 'MEMORY_PIN_WRONG',
+  /** 403 with details. The owner can set another PIN meanwhile. */
+  PIN_LOCKED: 'MEMORY_PIN_LOCKED',
+  /** 403: no view session, or the PIN was changed or removed since. */
+  UNLOCK_REQUIRED: 'MEMORY_UNLOCK_REQUIRED',
+  /** 503: the sessions and the tries cannot be read. The page of the owner still works. */
+  SHARE_UNAVAILABLE: 'MEMORY_SHARE_UNAVAILABLE',
+  /** 404. */
+  SCAN_NOT_FOUND: 'AR_SCAN_SESSION_NOT_FOUND',
+  /** 404. */
+  TEMPLATE_NOT_FOUND: 'MEMORY_TEMPLATE_NOT_FOUND',
+  /** 409: switched off, so only the memories that have it keep it. */
+  TEMPLATE_NOT_ACTIVE: 'MEMORY_TEMPLATE_NOT_ACTIVE',
+  /** 400 with details. */
+  TEMPLATE_INVALID: 'MEMORY_TEMPLATE_INVALID',
+  /** 409. */
+  TEMPLATE_CODE_EXISTS: 'MEMORY_TEMPLATE_CODE_EXISTS',
+  /** 409: another change was saved first. */
+  TEMPLATE_STALE: 'MEMORY_TEMPLATE_STALE',
+} as const;
 
-export const ACCESS_GRANT_STATUSES = [
-  'PENDING',
-  'ACTIVE',
-  'REVOKED',
-  'EXPIRED',
-] as const;
-export type AccessGrantStatus = (typeof ACCESS_GRANT_STATUSES)[number];
+/** 400: the camera frame. */
+export const AR_FRAME_REASONS = {
+  INVALID: 'AR_FRAME_INVALID',
+  TOO_LARGE: 'AR_FRAME_TOO_LARGE',
+  UNREADABLE: 'AR_FRAME_UNREADABLE',
+} as const;
 
-// ---------------------------------------------------------------------------
-// Memory Templates (docs/plans/archive/memory-templates.md)
-// ---------------------------------------------------------------------------
-
-export const MEMORY_TEMPLATE_STATUSES = ['ACTIVE', 'INACTIVE'] as const;
-export type MemoryTemplateStatus = (typeof MEMORY_TEMPLATE_STATUSES)[number];
-
-export const MEMORY_TEMPLATE_FRAME_STYLES = [
-  'NONE',
-  'ROUNDED',
-  'POLAROID',
-  'ORNATE',
-] as const;
-export type MemoryTemplateFrameStyle =
-  (typeof MEMORY_TEMPLATE_FRAME_STYLES)[number];
-
-export const MEMORY_TEMPLATE_DELETE_RESULTS = [
-  'DELETED',
-  'DEACTIVATED',
-] as const;
-export type MemoryTemplateDeleteResult =
-  (typeof MEMORY_TEMPLATE_DELETE_RESULTS)[number];
-
-/** Colors are #RRGGBB. frameStyle defaults to NONE. */
-export interface MemoryTemplateTheme {
-  primaryColor: string;
-  backgroundColor: string;
-  textColor: string;
-  fontFamily?: string;
-  frameStyle?: MemoryTemplateFrameStyle;
-}
-
-/** A section the app pre-fills into an empty card. Never carries an asset. */
-export interface MemoryTemplateSampleSection {
-  contentType: MemoryContentType;
-  title?: string;
-  placeholderText?: string;
-  layoutJson?: string;
-}
-
-/** Presence wrapper: an update without it keeps the stored sections. */
-export interface MemoryTemplateSampleSectionList {
-  items?: MemoryTemplateSampleSection[];
-}
-
-/** Admin view of one template. */
-export interface MemoryTemplateItem {
-  id: string;
-  code: string;
-  name: string;
-  description?: string;
-  status: MemoryTemplateStatus;
-  sortOrder: number;
-  theme: MemoryTemplateTheme;
-  sampleSections: MemoryTemplateSampleSection[];
-  previewAssetKey?: string;
-  backgroundAssetKey?: string;
-  previewUrl?: string;
-  backgroundUrl?: string;
-  /** Template id in the MEMORA Digital Memory Kit registry (e.g. `sweet-ribbon`); absent for non-kit templates. */
-  kitTemplateId?: string;
-  /** Current version of the template (>= 1). */
-  templateVersion: number;
-  /** Cards that reference the template. */
-  usageCount: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-/** Customer view of an ACTIVE template (MT-07). */
-export interface MemoryTemplateOption {
-  id: string;
-  code: string;
-  name: string;
-  description?: string;
-  theme: MemoryTemplateTheme;
-  sampleSections: MemoryTemplateSampleSection[];
-  previewUrl?: string;
-  backgroundUrl?: string;
-  /** Template id in the MEMORA Digital Memory Kit registry (e.g. `sweet-ribbon`); absent for non-kit templates. */
-  kitTemplateId?: string;
-  /** Current version: send it back on SetCardTemplate to pin it. */
-  templateVersion: number;
-}
-
-/** Template of a card on the read paths. Still returned when the template is INACTIVE. */
-export interface MemoryCardTemplate {
-  id: string;
-  code: string;
-  name: string;
-  theme: MemoryTemplateTheme;
-  backgroundUrl?: string;
-  /** Template id in the MEMORA Digital Memory Kit registry (e.g. `sweet-ribbon`); absent for non-kit templates. */
-  kitTemplateId?: string;
-  /** Version pinned on the card when the owner chose the template (MK-03), not the latest one. */
-  templateVersion: number;
-  /** Card setting: show the processed FP/SW signature on the memory artwork (MK-03). */
-  signatureVisible: boolean;
-  /**
-   * MK-SIG: the processed engraving artwork (SVG) for the signature slot. Single-card reads only;
-   * absent when the ring has no production-locked FP/SW design or it cannot be signed now.
-   */
-  signatureArtwork?: MemorySignatureArtwork;
-}
-
-export interface MemorySignatureArtwork {
-  /** Signed read URL of the engraving SVG, about 15 minutes. */
-  svgUrl: string;
-  kind: 'FINGERPRINT' | 'SOUNDWAVE';
-  expiresAt: string;
-}
-
-export interface ListMemoryTemplatesRequest {
+export interface MemoryListRequest {
   actor: VerifiedActor;
-  status?: MemoryTemplateStatus;
-}
-
-export interface ListMemoryTemplatesResponse {
-  items: MemoryTemplateItem[];
-}
-
-export interface GetMemoryTemplateRequest {
-  actor: VerifiedActor;
-  templateId: string;
-}
-
-export interface CreateMemoryTemplateRequest {
-  actor: VerifiedActor;
-  code: string;
-  name: string;
-  description?: string;
-  sortOrder: number;
-  theme: MemoryTemplateTheme;
-  sampleSections: MemoryTemplateSampleSection[];
-  previewAssetKey?: string;
-  backgroundAssetKey?: string;
-  kitTemplateId?: string;
-  /** Default 1. */
-  templateVersion?: number;
-}
-
-/**
- * Absent fields stay unchanged. An empty string clears description, previewAssetKey or
- * backgroundAssetKey. expectedUpdatedAt is the updatedAt of the last read.
- */
-export interface UpdateMemoryTemplateRequest {
-  actor: VerifiedActor;
-  templateId: string;
-  expectedUpdatedAt: string;
-  name?: string;
-  description?: string;
-  sortOrder?: number;
-  theme?: MemoryTemplateTheme;
-  sampleSections?: MemoryTemplateSampleSectionList;
-  previewAssetKey?: string;
-  backgroundAssetKey?: string;
-  status?: MemoryTemplateStatus;
-  /** An empty string clears it. */
-  kitTemplateId?: string;
-  /** Can only go up. */
-  templateVersion?: number;
-}
-
-export interface DeleteMemoryTemplateRequest {
-  actor: VerifiedActor;
-  templateId: string;
-}
-
-export interface DeleteMemoryTemplateResponse {
-  result: MemoryTemplateDeleteResult;
-  /** Set when result is DEACTIVATED. */
-  usageCount?: number;
-}
-
-export interface InitiateTemplateMediaUploadRequest {
-  actor: VerifiedActor;
-  fileName: string;
-  contentType: string;
-  fileSize: number;
-}
-
-export interface ListActiveTemplatesRequest {
-  actor: VerifiedActor;
-}
-
-export interface ListActiveTemplatesResponse {
-  items: MemoryTemplateOption[];
-}
-
-/**
- * templateId absent: the card goes back to the default look. templateVersion, when sent, must equal
- * the template's current version (else 409 MEMORY_TEMPLATE_VERSION_CHANGED). signatureVisible
- * absent keeps the stored flag.
- */
-export interface SetCardTemplateRequest {
-  actor: VerifiedActor;
-  cardId: string;
-  templateId?: string;
-  templateVersion?: number;
-  signatureVisible?: boolean;
-}
-
-export interface SetCardTemplateResponse {
-  cardId: string;
-  template?: MemoryCardTemplate;
-  signatureVisible: boolean;
-}
-
-// ---------------------------------------------------------------------------
-// Memory Cards Models & Requests
-// ---------------------------------------------------------------------------
-
-export interface MemoryCardSummary {
-  id: string;
-  ringItemId: string;
-  ownerCustomerIdentityId: string;
-  ownerEmail: string;
-  status: MemoryCardStatus;
-  hasPin: boolean;
-  isLocked: boolean;
-  lockedUntil?: string;
-  activatedAt?: string;
-  createdAt: string;
-  updatedAt: string;
-  /** OWNER: the caller's own card. SHARED: linked to the caller's account through an ACTIVE grant. */
-  accessRole?: MemoryCardAccessRole;
-  /** Absent when the card uses the default look. */
-  template?: MemoryCardTemplate;
-}
-
-export const MEMORY_CARD_ACCESS_ROLES = ['OWNER', 'SHARED'] as const;
-export type MemoryCardAccessRole = (typeof MEMORY_CARD_ACCESS_ROLES)[number];
-
-export interface ListMyCardsRequest {
-  actor: VerifiedActor;
-  page?: number;
-  limit?: number;
-  /** Default false: owned cards only. True also lists cards shared with the caller's account. */
-  includeShared?: boolean;
-}
-
-export interface ListMyCardsResponse {
-  items: MemoryCardSummary[];
-  total: number;
   page: number;
   limit: number;
 }
 
-export interface GetCardDetailRequest {
-  actor: VerifiedActor;
-  cardId: string;
+export interface MemoryListResponse {
+  items?: Memory[];
+  /** 0 is not on the wire. */
+  total?: number;
 }
 
-export interface MemoryCardDetailResponse {
-  id: string;
-  ringItemId: string;
-  ownerCustomerIdentityId: string;
-  ownerEmail: string;
-  status: MemoryCardStatus;
-  hasPin: boolean;
-  isLocked: boolean;
-  pinFailedAttempts: number;
-  pinLockedUntil?: string;
+export interface MemoryRequest {
+  actor: VerifiedActor;
+  memoryId: string;
+}
+
+export interface MemoryTemplateLook {
+  templateId: string;
+  code: string;
+  name: string;
+  /** #RRGGBB. */
+  textColor?: string;
+  backgroundColor?: string;
+  preview?: CatalogAssetLink;
+}
+
+export interface Memory {
+  memoryId: string;
+  status: MemoryStatus;
+  ring: MemoryRing;
+  /** Absent: none chosen yet. */
+  template?: MemoryTemplateLook;
+  /** It has a PIN and is ACTIVE. false is not on the wire. */
+  shared?: boolean;
+  canEdit?: boolean;
+  canShare?: boolean;
   activatedAt?: string;
-  arTargetAssetKey?: string;
   createdAt: string;
   updatedAt: string;
-  isOwner: boolean;
-  /** G12.1b. Derived from the card status and the sale handover. */
-  activationState?: MemoryActivationState;
-  /** Signed URLs of the ring's AR target; absent when none is recorded or signing failed. */
-  arTarget?: ArTargetUrls;
-  /** Absent when the card uses the default look. */
-  template?: MemoryCardTemplate;
 }
 
-/** AR scanner reference of one ring item, signed by Operations. */
-export interface ArTargetUrls {
-  /** target.png: grayscale reference, dark ink on white. */
-  imageUrl: string;
-  /** target.json: MEMORA_AR_TARGET_v1 manifest. */
-  manifestUrl: string;
-  expiresAt: string;
+export interface MemorySlot {
+  key: string;
+  type: MemorySlotType;
+  /** Of a TEXT, when the template says so. */
+  maxLength?: number;
 }
 
-/** Internal (Operations): records the ring item's AR target key on its memory card. */
-export interface SetCardArTargetRequest {
-  ringItemId: string;
-  arTargetAssetKey: string;
+export interface MemoryFile {
+  assetId: string;
+  mimeType: string;
+  sizeBytes: string;
+  /** Ten minutes. Absent: the file service does not answer. */
+  url?: string;
+  expiresAt?: string;
 }
 
-export interface SetCardArTargetResponse {
-  /** false when the ring item has no memory card. */
-  updated: boolean;
+export interface MemorySlotContent {
+  slot: MemorySlot;
+  /** One of the two, or none when the slot is empty. */
+  text?: string;
+  file?: MemoryFile;
 }
 
-export type MemoryActivationState =
-  'WAITING_HANDOVER' | 'ACTIVATING' | 'ACTIVE' | 'FAILED';
-
-export interface ActivateCardRequest {
-  actor: VerifiedActor;
-  cardId: string;
-  initialPin?: string;
+export interface MemoryContent {
+  memoryId: string;
+  status: MemoryStatus;
+  template?: MemoryTemplateLook;
+  /** In the order of the template. */
+  slots?: MemorySlotContent[];
+  /** Of the template and the content together. Sent back with the next change. */
+  revision: string;
 }
 
-export interface ProvisionMemoryCardRequest {
-  actor: VerifiedActor;
-  orderId: string;
-  ringItemId: string;
-  ownerCustomerIdentityId: string;
-  ownerEmail: string;
+export interface MemorySlotInput {
+  key: string;
+  /** Exactly one of the two. */
+  text?: string;
+  assetId?: string;
 }
 
-export interface GetCardByRingItemIdRequest {
-  actor: VerifiedActor;
-  ringItemId: string;
+export interface MemoryContentSaveRequest extends MemoryRequest {
+  slots?: MemorySlotInput[];
+  expectedRevision: string;
 }
 
-// ---------------------------------------------------------------------------
-// PIN Protection
-// ---------------------------------------------------------------------------
+export interface MemoryTemplateChoiceRequest extends MemoryRequest {
+  templateId: string;
+  expectedRevision: string;
+}
 
-export interface SetupPinRequest {
-  actor: VerifiedActor;
-  cardId: string;
+export interface MemoryPinRequest extends MemoryRequest {
   pin: string;
 }
 
-export interface SetupPinResponse {
-  success: boolean;
-  message: string;
-  updatedAt: string;
-}
-
-export interface ChangePinRequest {
+export interface ActiveTemplatesRequest {
   actor: VerifiedActor;
-  cardId: string;
-  currentPin: string;
-  newPin: string;
 }
 
-export interface ChangePinResponse {
-  success: boolean;
-  message: string;
-  updatedAt: string;
+export interface TemplateOption {
+  look: MemoryTemplateLook;
+  slots?: MemorySlot[];
 }
 
-export interface ResetPinRequest {
-  actor: VerifiedActor;
-  cardId: string;
-  newPin: string;
-  challengeId: string;
-  otp: string;
+export interface ActiveTemplatesResponse {
+  items?: TemplateOption[];
 }
 
-export interface RequestPinResetChallengeRequest {
-  actor: VerifiedActor;
-  cardId: string;
-}
-
-export interface PinResetChallenge {
-  challengeId: string;
-  expiresInSeconds: number;
-  retryAfterSeconds: number;
-  maskedEmail: string;
-}
-
-export interface ResetPinResponse {
-  success: boolean;
-  message: string;
-  updatedAt: string;
-}
-
-// ---------------------------------------------------------------------------
-// Memory Contents & Media Upload
-// ---------------------------------------------------------------------------
-
-export interface MemoryContentItem {
-  id: string;
-  memoryCardId: string;
-  contentType: MemoryContentType;
-  title?: string;
-  textContent?: string;
-  assetKey?: string;
-  assetUrl?: string;
-  sortOrder: number;
-  status: string;
-  layoutJson?: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface ListCardContentsRequest {
-  actor: VerifiedActor;
-  cardId: string;
-  unlockToken?: string;
-}
-
-export interface UnlockCardContentsRequest {
-  actor: VerifiedActor;
-  cardId: string;
+export interface MemoryUnlockRequest {
+  memoryId: string;
   pin: string;
 }
 
@@ -447,444 +186,152 @@ export interface MemoryUnlockResponse {
   expiresInSeconds: number;
 }
 
-export interface ListCardContentsResponse {
-  cardId: string;
-  items: MemoryContentItem[];
-  revision: string;
-  template?: MemoryCardTemplate;
+export interface SharedMemoryRequest {
+  memoryId: string;
+  unlockToken: string;
 }
 
-export interface ContentItemInput {
-  id?: string;
-  contentType: MemoryContentType;
-  title?: string;
-  textContent?: string;
-  assetKey?: string;
-  sortOrder: number;
-  layoutJson?: string;
-  status?: MemoryContentInputStatus;
+export interface SharedMemory {
+  memoryId: string;
+  template?: MemoryTemplateLook;
+  slots?: MemorySlotContent[];
 }
 
-export interface UpdateCardContentsRequest {
-  actor: VerifiedActor;
-  cardId: string;
-  items: ContentItemInput[];
-  expectedRevision: string;
-}
-
-export interface UpdateCardContentsResponse {
-  success: boolean;
-  items: MemoryContentItem[];
-  revision: string;
-}
-
-export interface InitiateMediaUploadRequest {
-  actor: VerifiedActor;
-  cardId: string;
-  fileName: string;
-  contentType: string;
-  fileSize: number;
-}
-
-export interface InitiateMediaUploadResponse {
-  uploadUrl: string;
-  assetKey: string;
-  expiresAt: string;
-}
-
-// ---------------------------------------------------------------------------
-// Access Grants & Web Session Access
-// ---------------------------------------------------------------------------
-
-export interface AccessGrantItem {
-  id: string;
-  memoryCardId: string;
-  granteeEmail: string;
-  status: AccessGrantStatus;
-  inviteExpiresAt?: string;
-  acceptedAt?: string;
-  lastAccessedAt?: string;
-  createdAt: string;
-}
-
-export interface CreateAccessGrantRequest {
-  actor: VerifiedActor;
-  cardId: string;
-  granteeEmail: string;
-  ttlDays?: number;
-}
-
-export interface CreateAccessGrantResponse {
-  grantId: string;
-  memoryCardId: string;
-  granteeEmail: string;
-  invitationToken: string;
-  inviteUrl: string;
-  expiresAt: string;
-}
-
-export interface ListAccessGrantsRequest {
-  actor: VerifiedActor;
-  cardId: string;
-}
-
-export interface ListAccessGrantsResponse {
-  items: AccessGrantItem[];
-}
-
-export interface RevokeAccessGrantRequest {
-  actor: VerifiedActor;
-  cardId: string;
-  grantId: string;
-}
-
-export interface RevokeAccessGrantResponse {
-  success: boolean;
-  message: string;
-}
-
-export interface RedeemInvitationRequest {
-  invitationToken: string;
-  actor?: VerifiedActor;
-  challengeId: string;
-  otp: string;
-}
-
-export interface RequestInvitationChallengeRequest {
-  invitationToken: string;
-}
-
-export interface RedeemInvitationResponse {
-  accessSessionId: string;
-  memoryCardId: string;
-  requiresPin: boolean;
-}
-
-export interface GetMemoryBySessionRequest {
-  accessSessionId: string;
-  unlockToken?: string;
-}
-
-export interface UnlockMemoryBySessionRequest {
-  accessSessionId: string;
-  pin: string;
-}
-
-export interface GetMemoryBySessionResponse {
-  cardId: string;
-  status: string;
-  items: MemoryContentItem[];
-  arTarget?: ArTargetUrls;
-  template?: MemoryCardTemplate;
-}
-
-/** AR scan (2026-12-11): public, PIN-protected cards only; the frame is never stored. */
-export interface ScanMemoryArRequest {
+export interface RingScanRequest {
   frame: Uint8Array;
 }
 
-export interface ScanMemoryArResponse {
-  matched: boolean;
+export interface RingScanResponse {
+  /** false is not on the wire. */
+  matched?: boolean;
   scanToken?: string;
   expiresAt?: string;
   confidence?: number;
-  /** x0, y0, ..., x3, y3 in frame pixels; empty when not matched. */
-  quad: number[];
-  frameWidth: number;
-  frameHeight: number;
-  /** AR scan 3D: the recognised ring's locked design (no memory content), before the PIN. */
-  ring?: RingDisplay;
+  /** x0, y0, ..., x3, y3 in pixels of the frame. */
+  quad?: number[];
+  frameWidth?: number;
+  frameHeight?: number;
+  /** To draw it in 3D before the PIN. Nothing of the memory. */
+  ring?: ScannedRing;
 }
 
-export interface UnlockMemoryByArScanRequest {
+export interface ScannedMemoryUnlockRequest {
   scanToken: string;
   pin: string;
 }
 
-export interface GetMemoryByArScanRequest {
+export interface ScannedMemoryRequest {
   scanToken: string;
-  unlockToken?: string;
+  unlockToken: string;
 }
 
-export interface ClaimInvitationRequest {
+export interface MemoryTemplate extends MemoryTemplateLook {
+  slots?: MemorySlot[];
+  /** 0 and false are not on the wire. */
+  sortOrder?: number;
+  active?: boolean;
+  /** How many memories have it. */
+  usageCount?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MemoryTemplateListRequest {
+  /** Absent: all of them. */
+  active?: boolean;
+}
+
+export interface MemoryTemplateListResponse {
+  items?: MemoryTemplate[];
+}
+
+export interface MemoryTemplateRequest {
+  templateId: string;
+}
+
+export interface MemoryTemplateCreateRequest {
   actor: VerifiedActor;
-  invitationToken: string;
+  code: string;
+  name: string;
+  textColor: string;
+  backgroundColor: string;
+  /** A public picture. */
+  previewAssetId?: string;
+  slots?: MemorySlot[];
+  sortOrder?: number;
 }
 
-export interface ClaimInvitationResponse {
-  grantId: string;
-  card: MemoryCardSummary;
-}
-
-export interface UnlockSharedCardContentsRequest {
+/** Absent fields stay. The code never changes. */
+export interface MemoryTemplateUpdateRequest {
   actor: VerifiedActor;
-  cardId: string;
-  pin: string;
+  templateId: string;
+  /** `updatedAt` of the last read. */
+  expectedUpdatedAt: string;
+  name?: string;
+  textColor?: string;
+  backgroundColor?: string;
+  /** '' removes it. */
+  previewAssetId?: string;
+  slots?: { items?: MemorySlot[] };
+  sortOrder?: number;
+  active?: boolean;
 }
 
-export interface ListSharedCardContentsRequest {
-  actor: VerifiedActor;
-  cardId: string;
-  unlockToken?: string;
+/** Of one call from commerce-service. */
+export const RING_MEMORIES_MAX = 200;
+
+export interface RingMemoriesRequest {
+  ringItemIds: string[];
 }
 
-// ---------------------------------------------------------------------------
-// Service Handlers (Server-side) & Clients (Client-side)
-// ---------------------------------------------------------------------------
-
-export interface MemoryServiceHandler {
-  requestInvitationChallenge(
-    request: RequestInvitationChallengeRequest,
-  ): Promise<PinResetChallenge>;
-  activateMemoryAfterHandover(
-    request: ActivateMemoryAfterHandoverRequest,
-  ): Promise<ActivateMemoryAfterHandoverResponse>;
-  setCardArTarget(
-    request: SetCardArTargetRequest,
-  ): Promise<SetCardArTargetResponse>;
-  requestPinResetChallenge(
-    request: RequestPinResetChallengeRequest,
-  ): Promise<PinResetChallenge>;
-  unlockCardContents(
-    request: UnlockCardContentsRequest,
-  ): Promise<MemoryUnlockResponse>;
-  unlockMemoryBySession(
-    request: UnlockMemoryBySessionRequest,
-  ): Promise<MemoryUnlockResponse>;
-  listMyCards(request: ListMyCardsRequest): Promise<ListMyCardsResponse>;
-  getCardDetail(
-    request: GetCardDetailRequest,
-  ): Promise<MemoryCardDetailResponse>;
-  activateCard(request: ActivateCardRequest): Promise<MemoryCardDetailResponse>;
-  provisionMemoryCard(
-    request: ProvisionMemoryCardRequest,
-  ): Promise<MemoryCardDetailResponse>;
-  getCardByRingItemId(
-    request: GetCardByRingItemIdRequest,
-  ): Promise<MemoryCardDetailResponse>;
-  setupPin(request: SetupPinRequest): Promise<SetupPinResponse>;
-  changePin(request: ChangePinRequest): Promise<ChangePinResponse>;
-  resetPin(request: ResetPinRequest): Promise<ResetPinResponse>;
-  listCardContents(
-    request: ListCardContentsRequest,
-  ): Promise<ListCardContentsResponse>;
-  updateCardContents(
-    request: UpdateCardContentsRequest,
-  ): Promise<UpdateCardContentsResponse>;
-  initiateMediaUpload(
-    request: InitiateMediaUploadRequest,
-  ): Promise<InitiateMediaUploadResponse>;
-  createAccessGrant(
-    request: CreateAccessGrantRequest,
-  ): Promise<CreateAccessGrantResponse>;
-  listAccessGrants(
-    request: ListAccessGrantsRequest,
-  ): Promise<ListAccessGrantsResponse>;
-  revokeAccessGrant(
-    request: RevokeAccessGrantRequest,
-  ): Promise<RevokeAccessGrantResponse>;
-  redeemInvitation(
-    request: RedeemInvitationRequest,
-  ): Promise<RedeemInvitationResponse>;
-  getMemoryBySession(
-    request: GetMemoryBySessionRequest,
-  ): Promise<GetMemoryBySessionResponse>;
-  claimInvitation(
-    request: ClaimInvitationRequest,
-  ): Promise<ClaimInvitationResponse>;
-  unlockSharedCardContents(
-    request: UnlockSharedCardContentsRequest,
-  ): Promise<MemoryUnlockResponse>;
-  listSharedCardContents(
-    request: ListSharedCardContentsRequest,
-  ): Promise<GetMemoryBySessionResponse>;
-  listMemoryTemplates(
-    request: ListMemoryTemplatesRequest,
-  ): Promise<ListMemoryTemplatesResponse>;
-  getMemoryTemplate(
-    request: GetMemoryTemplateRequest,
-  ): Promise<MemoryTemplateItem>;
-  createMemoryTemplate(
-    request: CreateMemoryTemplateRequest,
-  ): Promise<MemoryTemplateItem>;
-  updateMemoryTemplate(
-    request: UpdateMemoryTemplateRequest,
-  ): Promise<MemoryTemplateItem>;
-  deleteMemoryTemplate(
-    request: DeleteMemoryTemplateRequest,
-  ): Promise<DeleteMemoryTemplateResponse>;
-  initiateTemplateMediaUpload(
-    request: InitiateTemplateMediaUploadRequest,
-  ): Promise<InitiateMediaUploadResponse>;
-  listActiveTemplates(
-    request: ListActiveTemplatesRequest,
-  ): Promise<ListActiveTemplatesResponse>;
-  setCardTemplate(
-    request: SetCardTemplateRequest,
-  ): Promise<SetCardTemplateResponse>;
-  scanMemoryAr(request: ScanMemoryArRequest): Promise<ScanMemoryArResponse>;
-  unlockMemoryByArScan(
-    request: UnlockMemoryByArScanRequest,
-  ): Promise<MemoryUnlockResponse>;
-  getMemoryByArScan(
-    request: GetMemoryByArScanRequest,
-  ): Promise<GetMemoryBySessionResponse>;
+export interface RingMemoriesResponse {
+  /** 0 is not on the wire. */
+  changed?: number;
 }
+
+export interface RingMemoryState {
+  ringItemId: string;
+  status: MemoryStatus;
+}
+
+export interface RingMemoryStatesResponse {
+  items?: RingMemoryState[];
+}
+
+type Call<Request, Response> = (
+  request: Request,
+  metadata?: Metadata,
+) => Observable<Response>;
 
 export interface MemoryServiceClient {
-  requestInvitationChallenge(
-    request: RequestInvitationChallengeRequest,
-    metadata?: Metadata,
-  ): Observable<PinResetChallenge>;
-  activateMemoryAfterHandover(
-    request: ActivateMemoryAfterHandoverRequest,
-    metadata?: Metadata,
-  ): Observable<ActivateMemoryAfterHandoverResponse>;
-  setCardArTarget(
-    request: SetCardArTargetRequest,
-    metadata?: Metadata,
-  ): Observable<SetCardArTargetResponse>;
-  requestPinResetChallenge(
-    request: RequestPinResetChallengeRequest,
-    metadata?: Metadata,
-  ): Observable<PinResetChallenge>;
-  unlockCardContents(
-    request: UnlockCardContentsRequest,
-    metadata?: Metadata,
-  ): Observable<MemoryUnlockResponse>;
-  unlockMemoryBySession(
-    request: UnlockMemoryBySessionRequest,
-    metadata?: Metadata,
-  ): Observable<MemoryUnlockResponse>;
-  listMyCards(
-    request: ListMyCardsRequest,
-    metadata?: Metadata,
-  ): Observable<ListMyCardsResponse>;
-  getCardDetail(
-    request: GetCardDetailRequest,
-    metadata?: Metadata,
-  ): Observable<MemoryCardDetailResponse>;
-  activateCard(
-    request: ActivateCardRequest,
-    metadata?: Metadata,
-  ): Observable<MemoryCardDetailResponse>;
-  provisionMemoryCard(
-    request: ProvisionMemoryCardRequest,
-    metadata?: Metadata,
-  ): Observable<MemoryCardDetailResponse>;
-  getCardByRingItemId(
-    request: GetCardByRingItemIdRequest,
-    metadata?: Metadata,
-  ): Observable<MemoryCardDetailResponse>;
-  setupPin(
-    request: SetupPinRequest,
-    metadata?: Metadata,
-  ): Observable<SetupPinResponse>;
-  changePin(
-    request: ChangePinRequest,
-    metadata?: Metadata,
-  ): Observable<ChangePinResponse>;
-  resetPin(
-    request: ResetPinRequest,
-    metadata?: Metadata,
-  ): Observable<ResetPinResponse>;
-  listCardContents(
-    request: ListCardContentsRequest,
-    metadata?: Metadata,
-  ): Observable<ListCardContentsResponse>;
-  updateCardContents(
-    request: UpdateCardContentsRequest,
-    metadata?: Metadata,
-  ): Observable<UpdateCardContentsResponse>;
-  initiateMediaUpload(
-    request: InitiateMediaUploadRequest,
-    metadata?: Metadata,
-  ): Observable<InitiateMediaUploadResponse>;
-  createAccessGrant(
-    request: CreateAccessGrantRequest,
-    metadata?: Metadata,
-  ): Observable<CreateAccessGrantResponse>;
-  listAccessGrants(
-    request: ListAccessGrantsRequest,
-    metadata?: Metadata,
-  ): Observable<ListAccessGrantsResponse>;
-  revokeAccessGrant(
-    request: RevokeAccessGrantRequest,
-    metadata?: Metadata,
-  ): Observable<RevokeAccessGrantResponse>;
-  redeemInvitation(
-    request: RedeemInvitationRequest,
-    metadata?: Metadata,
-  ): Observable<RedeemInvitationResponse>;
-  getMemoryBySession(
-    request: GetMemoryBySessionRequest,
-    metadata?: Metadata,
-  ): Observable<GetMemoryBySessionResponse>;
-  claimInvitation(
-    request: ClaimInvitationRequest,
-    metadata?: Metadata,
-  ): Observable<ClaimInvitationResponse>;
-  unlockSharedCardContents(
-    request: UnlockSharedCardContentsRequest,
-    metadata?: Metadata,
-  ): Observable<MemoryUnlockResponse>;
-  listSharedCardContents(
-    request: ListSharedCardContentsRequest,
-    metadata?: Metadata,
-  ): Observable<GetMemoryBySessionResponse>;
-  listMemoryTemplates(
-    request: ListMemoryTemplatesRequest,
-    metadata?: Metadata,
-  ): Observable<ListMemoryTemplatesResponse>;
-  getMemoryTemplate(
-    request: GetMemoryTemplateRequest,
-    metadata?: Metadata,
-  ): Observable<MemoryTemplateItem>;
-  createMemoryTemplate(
-    request: CreateMemoryTemplateRequest,
-    metadata?: Metadata,
-  ): Observable<MemoryTemplateItem>;
-  updateMemoryTemplate(
-    request: UpdateMemoryTemplateRequest,
-    metadata?: Metadata,
-  ): Observable<MemoryTemplateItem>;
-  deleteMemoryTemplate(
-    request: DeleteMemoryTemplateRequest,
-    metadata?: Metadata,
-  ): Observable<DeleteMemoryTemplateResponse>;
-  initiateTemplateMediaUpload(
-    request: InitiateTemplateMediaUploadRequest,
-    metadata?: Metadata,
-  ): Observable<InitiateMediaUploadResponse>;
-  listActiveTemplates(
-    request: ListActiveTemplatesRequest,
-    metadata?: Metadata,
-  ): Observable<ListActiveTemplatesResponse>;
-  setCardTemplate(
-    request: SetCardTemplateRequest,
-    metadata?: Metadata,
-  ): Observable<SetCardTemplateResponse>;
-  scanMemoryAr(
-    request: ScanMemoryArRequest,
-    metadata?: Metadata,
-  ): Observable<ScanMemoryArResponse>;
-  unlockMemoryByArScan(
-    request: UnlockMemoryByArScanRequest,
-    metadata?: Metadata,
-  ): Observable<MemoryUnlockResponse>;
-  getMemoryByArScan(
-    request: GetMemoryByArScanRequest,
-    metadata?: Metadata,
-  ): Observable<GetMemoryBySessionResponse>;
+  listMemories: Call<MemoryListRequest, MemoryListResponse>;
+  getMemory: Call<MemoryRequest, Memory>;
+  getMemoryContent: Call<MemoryRequest, MemoryContent>;
+  saveMemoryContent: Call<MemoryContentSaveRequest, MemoryContent>;
+  chooseMemoryTemplate: Call<MemoryTemplateChoiceRequest, MemoryContent>;
+  setMemoryPin: Call<MemoryPinRequest, Memory>;
+  removeMemoryPin: Call<MemoryRequest, Memory>;
+  listActiveTemplates: Call<ActiveTemplatesRequest, ActiveTemplatesResponse>;
 }
 
-export interface ActivateMemoryAfterHandoverRequest {
-  orderId: string;
-  ringItemId: string;
-  handoverId: string;
+export interface SharedMemoryServiceClient {
+  unlockMemory: Call<MemoryUnlockRequest, MemoryUnlockResponse>;
+  getSharedMemory: Call<SharedMemoryRequest, SharedMemory>;
+  scanRing: Call<RingScanRequest, RingScanResponse>;
+  unlockScannedMemory: Call<ScannedMemoryUnlockRequest, MemoryUnlockResponse>;
+  getScannedMemory: Call<ScannedMemoryRequest, SharedMemory>;
 }
 
-export interface ActivateMemoryAfterHandoverResponse {
-  activated: boolean;
-  reason?: 'MEMORY_NOT_ENABLED' | 'CARD_NOT_PENDING';
+export interface MemoryTemplateServiceClient {
+  listTemplates: Call<MemoryTemplateListRequest, MemoryTemplateListResponse>;
+  getTemplate: Call<MemoryTemplateRequest, MemoryTemplate>;
+  createTemplate: Call<MemoryTemplateCreateRequest, MemoryTemplate>;
+  updateTemplate: Call<MemoryTemplateUpdateRequest, MemoryTemplate>;
+}
+
+export interface RingMemoryServiceClient {
+  createRingMemories: Call<RingMemoriesRequest, RingMemoriesResponse>;
+  activateRingMemories: Call<RingMemoriesRequest, RingMemoriesResponse>;
+  disableRingMemories: Call<RingMemoriesRequest, RingMemoriesResponse>;
+  listRingMemoryStates: Call<RingMemoriesRequest, RingMemoryStatesResponse>;
 }

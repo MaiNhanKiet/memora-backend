@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { RingMemories } from '../../../shared/experience-grpc/ring-memories';
 import {
   payoutOutcome,
   payoutReference,
@@ -20,6 +21,7 @@ export class PayoutSettlement {
     @Inject(REFUND_REPOSITORY) private readonly refunds: RefundRepository,
     @Inject(PAYOUTS) private readonly payouts: Payouts,
     private readonly notices: RefundNotices,
+    private readonly memories: RingMemories,
   ) {}
 
   /** Only right after `RefundRepository.begin`. Without an answer the refund stays as it is. */
@@ -60,5 +62,7 @@ export class PayoutSettlement {
 
   tell(change: RefundChange): void {
     this.notices.changed(change);
+    // A ring that was paid back has no memory any more.
+    if (change.closedClaim) void this.memories.follow(change.refund.orderId);
   }
 }

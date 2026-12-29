@@ -12,6 +12,7 @@ import {
 } from '@app/contracts';
 import { EvidenceFiles } from '../../../shared/experience-grpc/evidence-files';
 import { PlatformSettings } from '../../../shared/experience-grpc/platform-settings';
+import { RingMemories } from '../../../shared/experience-grpc/ring-memories';
 import { Refusal } from '../../../shared/refusal';
 import {
   DELIVERY_CODES,
@@ -49,6 +50,7 @@ export class DeliveryResultsUseCases {
     private readonly notices: DeliveryDayNotices,
     private readonly arrivals: ArrivalNotices,
     private readonly trips: OwnTripsUseCases,
+    private readonly memories: RingMemories,
   ) {}
 
   /** Only with the code of the customer (FUL-08). Again after success: the same answer. */
@@ -146,6 +148,7 @@ export class DeliveryResultsUseCases {
     if (!done) return;
     await this.codes.drop(deliveryId);
     this.notices.completed(done.order, done.warrantyUntil);
+    void this.memories.follow(done.order.orderId);
     this.arrivals.send(`after:${deliveryId}`, done.told);
   }
 }

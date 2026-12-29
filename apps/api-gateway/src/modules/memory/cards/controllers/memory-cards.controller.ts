@@ -1,187 +1,147 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
-  HttpCode,
-  HttpStatus,
   Header,
   Param,
-  ParseUUIDPipe,
-  Post,
   Put,
   Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { AuthenticatedPrincipal } from '@app/auth';
+import type { SuccessResponse } from '@app/common';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
+import { PaginationQueryDto } from '../../../../common/dto/pagination-query.dto';
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
 import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
 import { MemoryGrpcClient } from '../../clients/memory-grpc.client';
 import {
-  ActivateCardDto,
-  ChangePinDto,
-  ListMyCardsQueryDto,
-  ResetPinDto,
-  SetupPinDto,
-} from '../dto/memory-card.dto';
-import { withCardTemplate } from '../../templates/mappers/memory-template-http.mapper';
-import {
-  ApiActivateCardDocs,
-  ApiChangePinDocs,
-  ApiGetCardDetailDocs,
-  ApiListMyCardsDocs,
-  ApiResetPinDocs,
-  ApiRequestPinResetChallengeDocs,
-  ApiSetupPinDocs,
+  ApiChooseMemoryTemplateDocs,
+  ApiGetMemoryCardDocs,
+  ApiGetMemoryContentDocs,
+  ApiListMemoryCardsDocs,
+  ApiRemoveMemoryPinDocs,
+  ApiSaveMemoryContentDocs,
+  ApiSetMemoryPinDocs,
 } from '../docs/memory-cards.swagger';
+import {
+  ChooseMemoryTemplateBodyDto,
+  MemoryCardParamDto,
+  MemoryPinBodyDto,
+  SaveMemoryContentBodyDto,
+} from '../dto/memory-cards.request.dto';
+import type {
+  MemoryCardDto,
+  MemoryContentDto,
+} from '../dto/memory-cards.response.dto';
+import {
+  toMemoryCardDto,
+  toMemoryContentDto,
+} from '../mappers/memory-cards-http.mapper';
 
-@ApiTags('Memory Cards')
+/** `cardId` is the id of the memory. */
+@ApiTags('memory-cards')
 @Controller('memory/cards')
 export class MemoryCardsController {
-  constructor(private readonly memoryClient: MemoryGrpcClient) {}
+  constructor(private readonly memories: MemoryGrpcClient) {}
 
-  // ---------------------------------------------------------------------------
-  // [MEMOR-001] GET /api/v1/memory/cards
-  // ---------------------------------------------------------------------------
   @Get()
-  @ApiListMyCardsDocs()
-  async listMyCards(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Query() query: ListMyCardsQueryDto,
-  ) {
-    const actor = toVerifiedActor(principal);
-    const res = await this.memoryClient.listMyCards({
-      actor,
-      page: query.page,
-      limit: query.limit,
-      includeShared: query.includeShared === true,
+  @Header('Cache-Control', 'private, no-store')
+  @ApiListMemoryCardsDocs()
+  async list(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Query() { page, limit }: PaginationQueryDto,
+  ): Promise<SuccessResponse<MemoryCardDto[]>> {
+    const { items = [], total = 0 } = await this.memories.list({
+      actor: toVerifiedActor(user),
+      page,
+      limit,
     });
-
-    const page = res.page ?? query.page ?? 1;
-    const limit = res.limit ?? query.limit ?? 20;
-    const total = res.total ?? 0;
-    const totalPages = total <= 0 ? 0 : Math.ceil(total / limit);
-
     return toPaginatedSuccessResponse({
-      data: (res.items ?? []).map(withCardTemplate),
-      pagination: {
-        page,
-        limit,
-        total,
-        totalPages,
-      },
+      data: items.map(toMemoryCardDto),
+      pagination: { page, limit, total },
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // [MEMOR-002] GET /api/v1/memory/cards/:cardId
-  // ---------------------------------------------------------------------------
   @Get(':cardId')
-  @ApiGetCardDetailDocs()
-  async getCardDetail(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Param('cardId', ParseUUIDPipe) cardId: string,
-  ) {
-    const actor = toVerifiedActor(principal);
-    return withCardTemplate(
-      await this.memoryClient.getCardDetail({
-        actor,
-        cardId,
+  @Header('Cache-Control', 'private, no-store')
+  @ApiGetMemoryCardDocs()
+  async get(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param() { cardId }: MemoryCardParamDto,
+  ): Promise<MemoryCardDto> {
+    return toMemoryCardDto(await this.memories.get(ownOf(user, cardId)));
+  }
+
+  @Get(':cardId/contents')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiGetMemoryContentDocs()
+  async content(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param() { cardId }: MemoryCardParamDto,
+  ): Promise<MemoryContentDto> {
+    return toMemoryContentDto(await this.memories.content(ownOf(user, cardId)));
+  }
+
+  @Put(':cardId/contents')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiSaveMemoryContentDocs()
+  async saveContent(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param() { cardId }: MemoryCardParamDto,
+    @Body() { slots, expectedRevision }: SaveMemoryContentBodyDto,
+  ): Promise<MemoryContentDto> {
+    return toMemoryContentDto(
+      await this.memories.saveContent({
+        ...ownOf(user, cardId),
+        slots: slots.map(({ key, text, assetId }) => ({ key, text, assetId })),
+        expectedRevision,
       }),
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // [MEMOR-003] POST /api/v1/memory/cards/:cardId/activate
-  // ---------------------------------------------------------------------------
-  @Post(':cardId/activate')
-  @HttpCode(HttpStatus.OK)
-  @ApiActivateCardDocs()
-  async activateCard(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Param('cardId', ParseUUIDPipe) cardId: string,
-    @Body() body: ActivateCardDto,
-  ) {
-    const actor = toVerifiedActor(principal);
-    return this.memoryClient.activateCard({
-      actor,
-      cardId,
-      initialPin: body.initialPin,
-    });
+  @Put(':cardId/template')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiChooseMemoryTemplateDocs()
+  async chooseTemplate(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param() { cardId }: MemoryCardParamDto,
+    @Body() { templateId, expectedRevision }: ChooseMemoryTemplateBodyDto,
+  ): Promise<MemoryContentDto> {
+    return toMemoryContentDto(
+      await this.memories.chooseTemplate({
+        ...ownOf(user, cardId),
+        templateId,
+        expectedRevision,
+      }),
+    );
   }
 
-  // ---------------------------------------------------------------------------
-  // [MEMOR-004] POST /api/v1/memory/cards/:cardId/pin
-  // ---------------------------------------------------------------------------
-  @Post(':cardId/pin')
-  @HttpCode(HttpStatus.OK)
-  @ApiSetupPinDocs()
-  async setupPin(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Param('cardId', ParseUUIDPipe) cardId: string,
-    @Body() body: SetupPinDto,
-  ) {
-    const actor = toVerifiedActor(principal);
-    return this.memoryClient.setupPin({
-      actor,
-      cardId,
-      pin: body.pin,
-    });
-  }
-
-  // ---------------------------------------------------------------------------
-  // [MEMOR-005] PUT /api/v1/memory/cards/:cardId/pin
-  // ---------------------------------------------------------------------------
   @Put(':cardId/pin')
-  @HttpCode(HttpStatus.OK)
-  @ApiChangePinDocs()
-  async changePin(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Param('cardId', ParseUUIDPipe) cardId: string,
-    @Body() body: ChangePinDto,
-  ) {
-    const actor = toVerifiedActor(principal);
-    return this.memoryClient.changePin({
-      actor,
-      cardId,
-      currentPin: body.currentPin,
-      newPin: body.newPin,
-    });
+  @Header('Cache-Control', 'private, no-store')
+  @ApiSetMemoryPinDocs()
+  async setPin(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param() { cardId }: MemoryCardParamDto,
+    @Body() { pin }: MemoryPinBodyDto,
+  ): Promise<MemoryCardDto> {
+    return toMemoryCardDto(
+      await this.memories.setPin({ ...ownOf(user, cardId), pin }),
+    );
   }
 
-  // ---------------------------------------------------------------------------
-  // [MEMOR-006] POST /api/v1/memory/cards/:cardId/pin/reset
-  // ---------------------------------------------------------------------------
-  @Post(':cardId/pin/reset')
-  @HttpCode(HttpStatus.OK)
+  @Delete(':cardId/pin')
   @Header('Cache-Control', 'private, no-store')
-  @ApiResetPinDocs()
-  async resetPin(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Param('cardId', ParseUUIDPipe) cardId: string,
-    @Body() body: ResetPinDto,
-  ) {
-    const actor = toVerifiedActor(principal);
-    return this.memoryClient.resetPin({
-      actor,
-      cardId,
-      newPin: body.newPin,
-      challengeId: body.challengeId,
-      otp: body.otp,
-    });
+  @ApiRemoveMemoryPinDocs()
+  async removePin(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param() { cardId }: MemoryCardParamDto,
+  ): Promise<MemoryCardDto> {
+    return toMemoryCardDto(await this.memories.removePin(ownOf(user, cardId)));
   }
+}
 
-  @Post(':cardId/pin/reset/challenge')
-  @HttpCode(HttpStatus.ACCEPTED)
-  @Header('Cache-Control', 'private, no-store')
-  @ApiRequestPinResetChallengeDocs()
-  requestPinResetChallenge(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Param('cardId', ParseUUIDPipe) cardId: string,
-  ) {
-    return this.memoryClient.requestPinResetChallenge({
-      actor: toVerifiedActor(principal),
-      cardId,
-    });
-  }
+function ownOf(user: AuthenticatedPrincipal, cardId: string) {
+  return { actor: toVerifiedActor(user), memoryId: cardId };
 }

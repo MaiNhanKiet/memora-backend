@@ -17,16 +17,16 @@
 
 | Đối tượng | Số route |
 |---|---|
-| Tổng route phân biệt | 313 |
-| Public | 39 |
+| Tổng route phân biệt | 298 |
+| Public | 37 |
 | Khách vãng lai | 40 |
-| Mọi user đã đăng nhập | 50 |
-| CUSTOMER (chỉ route có quyền riêng) | 18 |
+| Mọi user đã đăng nhập | 44 |
+| CUSTOMER (chỉ route có quyền riêng) | 13 |
 | STORE_STAFF (chỉ route có quyền riêng) | 38 |
-| MANAGER (chỉ route có quyền riêng) | 116 |
+| MANAGER (chỉ route có quyền riêng) | 120 |
 | JEWELER (chỉ route có quyền riêng) | 9 |
 | DELIVERY_STAFF (chỉ route có quyền riêng) | 7 |
-| ADMIN (chỉ route có quyền riêng) | 31 |
+| ADMIN (chỉ route có quyền riêng) | 25 |
 | Chưa phân loại | 0 |
 
 ## Public
@@ -58,13 +58,11 @@
 | POST | `/api/v1/guest/email/verify` | công khai | `apps/api-gateway/src/modules/iam/guest-identity/controllers/guest-identity.controller.ts` |
 | POST | `/api/v1/guest/phone/verify` | công khai | `apps/api-gateway/src/modules/iam/guest-identity/controllers/guest-identity.controller.ts` |
 | POST | `/api/v1/guest/sessions` | công khai | `apps/api-gateway/src/modules/iam/guest-identity/controllers/guest-identity.controller.ts` |
-| GET | `/api/v1/memory/access/:accessSessionId` | công khai | `apps/api-gateway/src/modules/memory/grants/controllers/memory-grants.controller.ts` |
-| POST | `/api/v1/memory/access/:accessSessionId/unlock` | công khai | `apps/api-gateway/src/modules/memory/grants/controllers/memory-grants.controller.ts` |
-| POST | `/api/v1/memory/ar-scan` | công khai | `apps/api-gateway/src/modules/memory/ar-scan/controllers/memory-ar-scan.controller.ts` |
-| GET | `/api/v1/memory/ar-scan/:scanToken` | công khai | `apps/api-gateway/src/modules/memory/ar-scan/controllers/memory-ar-scan.controller.ts` |
-| POST | `/api/v1/memory/ar-scan/:scanToken/unlock` | công khai | `apps/api-gateway/src/modules/memory/ar-scan/controllers/memory-ar-scan.controller.ts` |
-| POST | `/api/v1/memory/invitations/challenge` | công khai | `apps/api-gateway/src/modules/memory/grants/controllers/memory-grants.controller.ts` |
-| POST | `/api/v1/memory/invitations/redeem` | công khai | `apps/api-gateway/src/modules/memory/grants/controllers/memory-grants.controller.ts` |
+| POST | `/api/v1/memory/ar-scan` | công khai | `apps/api-gateway/src/modules/memory/sharing/controllers/ring-scan.controller.ts` |
+| GET | `/api/v1/memory/ar-scan/:scanToken` | công khai | `apps/api-gateway/src/modules/memory/sharing/controllers/ring-scan.controller.ts` |
+| POST | `/api/v1/memory/ar-scan/:scanToken/unlock` | công khai | `apps/api-gateway/src/modules/memory/sharing/controllers/ring-scan.controller.ts` |
+| GET | `/api/v1/memory/shared-cards/:cardId/contents` | công khai | `apps/api-gateway/src/modules/memory/sharing/controllers/shared-memory-cards.controller.ts` |
+| POST | `/api/v1/memory/shared-cards/:cardId/unlock` | công khai | `apps/api-gateway/src/modules/memory/sharing/controllers/shared-memory-cards.controller.ts` |
 | POST | `/api/v1/payments/payos/webhook` | công khai | `apps/api-gateway/src/modules/ordering/payments/controllers/payments-webhook.controller.ts` |
 | GET | `/api/v1/personalization/fingerprint/frames` | công khai | `apps/api-gateway/src/modules/personalization/sources/controllers/fingerprint-frames.controller.ts` |
 | GET | `/api/v1/personalization/policies/current` | công khai | `apps/api-gateway/src/modules/personalization/policies/controllers/policies.controller.ts` |
@@ -152,18 +150,12 @@
 | POST | `/api/v1/me/phone/verify` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/iam/me/controllers/me.controller.ts` |
 | GET | `/api/v1/memory/cards` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/cards/controllers/memory-cards.controller.ts` |
 | GET | `/api/v1/memory/cards/:cardId` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/cards/controllers/memory-cards.controller.ts` |
-| POST | `/api/v1/memory/cards/:cardId/activate` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/cards/controllers/memory-cards.controller.ts` |
-| GET | `/api/v1/memory/cards/:cardId/contents` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/contents/controllers/memory-contents.controller.ts` |
-| PUT | `/api/v1/memory/cards/:cardId/contents` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/contents/controllers/memory-contents.controller.ts` |
-| POST | `/api/v1/memory/cards/:cardId/contents/unlock` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/contents/controllers/memory-contents.controller.ts` |
-| GET | `/api/v1/memory/cards/:cardId/grants` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/grants/controllers/memory-grants.controller.ts` |
-| POST | `/api/v1/memory/cards/:cardId/grants` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/grants/controllers/memory-grants.controller.ts` |
-| DELETE | `/api/v1/memory/cards/:cardId/grants/:grantId` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/grants/controllers/memory-grants.controller.ts` |
-| POST | `/api/v1/memory/cards/:cardId/media/initiate` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/contents/controllers/memory-contents.controller.ts` |
-| POST | `/api/v1/memory/cards/:cardId/pin` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/cards/controllers/memory-cards.controller.ts` |
+| GET | `/api/v1/memory/cards/:cardId/contents` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/cards/controllers/memory-cards.controller.ts` |
+| PUT | `/api/v1/memory/cards/:cardId/contents` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/cards/controllers/memory-cards.controller.ts` |
+| DELETE | `/api/v1/memory/cards/:cardId/pin` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/cards/controllers/memory-cards.controller.ts` |
 | PUT | `/api/v1/memory/cards/:cardId/pin` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/cards/controllers/memory-cards.controller.ts` |
-| POST | `/api/v1/memory/cards/:cardId/pin/reset` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/cards/controllers/memory-cards.controller.ts` |
-| POST | `/api/v1/memory/cards/:cardId/pin/reset/challenge` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/cards/controllers/memory-cards.controller.ts` |
+| PUT | `/api/v1/memory/cards/:cardId/template` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/cards/controllers/memory-cards.controller.ts` |
+| GET | `/api/v1/memory/templates` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/templates/controllers/memory-templates.controller.ts` |
 | GET | `/api/v1/notifications` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/controllers/notifications.controller.ts` |
 | GET | `/api/v1/notifications/:notificationId` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/controllers/notifications.controller.ts` |
 | PATCH | `/api/v1/notifications/:notificationId/read` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/controllers/notifications.controller.ts` |
@@ -184,11 +176,6 @@
 | DELETE | `/api/v1/engraving-sources/:sourceId` | source.manage | `apps/api-gateway/src/modules/personalization/engraving-sources/controllers/engraving-sources.controller.ts` |
 | PATCH | `/api/v1/engraving-sources/:sourceId` | source.manage | `apps/api-gateway/src/modules/personalization/engraving-sources/controllers/engraving-sources.controller.ts` |
 | GET | `/api/v1/engraving-sources/:sourceId/wave` | source.manage | `apps/api-gateway/src/modules/personalization/engraving-sources/controllers/engraving-sources.controller.ts` |
-| PUT | `/api/v1/memory/cards/:cardId/template` | order.create | `apps/api-gateway/src/modules/memory/templates/controllers/memory-templates.controller.ts` |
-| POST | `/api/v1/memory/invitations/claim` | order.create | `apps/api-gateway/src/modules/memory/grants/controllers/memory-grants.controller.ts` |
-| GET | `/api/v1/memory/shared-cards/:cardId/contents` | order.create | `apps/api-gateway/src/modules/memory/grants/controllers/memory-grants.controller.ts` |
-| POST | `/api/v1/memory/shared-cards/:cardId/unlock` | order.create | `apps/api-gateway/src/modules/memory/grants/controllers/memory-grants.controller.ts` |
-| GET | `/api/v1/memory/templates` | order.create | `apps/api-gateway/src/modules/memory/templates/controllers/memory-templates.controller.ts` |
 | POST | `/api/v1/orders/:orderId/items/:ringItemId/engravings/:zoneCode/retake` | order.create | `apps/api-gateway/src/modules/personalization/ring-engravings/controllers/ring-engravings.controller.ts` |
 | PUT | `/api/v1/orders/:orderId/items/:ringItemId/engravings/:zoneCode/source` | order.create | `apps/api-gateway/src/modules/personalization/ring-engravings/controllers/ring-engravings.controller.ts` |
 | POST | `/api/v1/orders/:orderId/items/:ringItemId/engravings/confirm` | order.create | `apps/api-gateway/src/modules/personalization/ring-engravings/controllers/ring-engravings.controller.ts` |
@@ -321,6 +308,10 @@
 | POST | `/api/v1/admin/knowledge/documents/:documentId/deactivate` | knowledge.manage | `apps/api-gateway/src/modules/platform/knowledge-admin/controllers/knowledge-admin.controller.ts` |
 | POST | `/api/v1/admin/knowledge/documents/:documentId/reindex` | knowledge.manage | `apps/api-gateway/src/modules/platform/knowledge-admin/controllers/knowledge-admin.controller.ts` |
 | POST | `/api/v1/admin/knowledge/documents/uploads` | knowledge.manage | `apps/api-gateway/src/modules/platform/knowledge-admin/controllers/knowledge-admin.controller.ts` |
+| GET | `/api/v1/admin/memory/templates` | catalog.manage | `apps/api-gateway/src/modules/memory/templates/controllers/manage-memory-templates.controller.ts` |
+| POST | `/api/v1/admin/memory/templates` | catalog.manage | `apps/api-gateway/src/modules/memory/templates/controllers/manage-memory-templates.controller.ts` |
+| GET | `/api/v1/admin/memory/templates/:templateId` | catalog.manage | `apps/api-gateway/src/modules/memory/templates/controllers/manage-memory-templates.controller.ts` |
+| PATCH | `/api/v1/admin/memory/templates/:templateId` | catalog.manage | `apps/api-gateway/src/modules/memory/templates/controllers/manage-memory-templates.controller.ts` |
 | GET | `/api/v1/admin/orders` | order.read | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | GET | `/api/v1/admin/orders/:orderId` | order.read | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/cancel` | order.manage | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
@@ -398,12 +389,6 @@
 | POST | `/api/v1/admin/knowledge/documents/:documentId/deactivate` | knowledge.manage | `apps/api-gateway/src/modules/platform/knowledge-admin/controllers/knowledge-admin.controller.ts` |
 | POST | `/api/v1/admin/knowledge/documents/:documentId/reindex` | knowledge.manage | `apps/api-gateway/src/modules/platform/knowledge-admin/controllers/knowledge-admin.controller.ts` |
 | POST | `/api/v1/admin/knowledge/documents/uploads` | knowledge.manage | `apps/api-gateway/src/modules/platform/knowledge-admin/controllers/knowledge-admin.controller.ts` |
-| GET | `/api/v1/admin/memory/templates` | setting.manage | `apps/api-gateway/src/modules/memory/templates/controllers/admin-memory-templates.controller.ts` |
-| POST | `/api/v1/admin/memory/templates` | setting.manage | `apps/api-gateway/src/modules/memory/templates/controllers/admin-memory-templates.controller.ts` |
-| DELETE | `/api/v1/admin/memory/templates/:templateId` | setting.manage | `apps/api-gateway/src/modules/memory/templates/controllers/admin-memory-templates.controller.ts` |
-| GET | `/api/v1/admin/memory/templates/:templateId` | setting.manage | `apps/api-gateway/src/modules/memory/templates/controllers/admin-memory-templates.controller.ts` |
-| PATCH | `/api/v1/admin/memory/templates/:templateId` | setting.manage | `apps/api-gateway/src/modules/memory/templates/controllers/admin-memory-templates.controller.ts` |
-| POST | `/api/v1/admin/memory/templates/media/initiate` | setting.manage | `apps/api-gateway/src/modules/memory/templates/controllers/admin-memory-templates.controller.ts` |
 | POST | `/api/v1/admin/notifications/test` | setting.manage | `apps/api-gateway/src/modules/platform/notifications/controllers/admin-notifications.controller.ts` |
 | GET | `/api/v1/admin/permissions` | role.manage | `apps/api-gateway/src/modules/iam/permission-management/controllers/permission-management.controller.ts` |
 | GET | `/api/v1/admin/roles` | một trong: user.manage \| role.manage | `apps/api-gateway/src/modules/iam/role-management/controllers/role-management.controller.ts` |
