@@ -46,3 +46,5 @@ export * from './fulfillment/delivery-area.grpc';
 export * from './fulfillment/delivery-booking.grpc';
 export * from './fulfillment/order-delivery.grpc';
 export * from './fulfillment/shipper-schedule.grpc';
+export * from './fulfillment/staff-delivery.grpc';
+export * from './fulfillment/trip-planning.grpc';

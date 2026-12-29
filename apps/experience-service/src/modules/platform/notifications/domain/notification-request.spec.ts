@@ -227,6 +227,46 @@ describe('notification catalog', () => {
     expect(text('16:00 30/12/2026')).toContain('16:00 30/12/2026');
     expect(text()).not.toContain('trước');
   });
+
+  it('says what a delivery without a trip, a lost day and half a day of trips are about', () => {
+    const draft = (
+      notificationType: NotificationType,
+      variables: Record<string, string>,
+    ) =>
+      parseNotificationRequest(
+        request({
+          notificationType,
+          variables: { actionPath: '/', ...variables },
+        }),
+      ).draft;
+    const noTrip = { orderCode: 'MEM1, MEM2', cause: 'NO_TRIP' };
+    expect(
+      draft('DELIVERY_EXCEPTION', { ...noTrip, deliveryDate: '02/03/2027' }),
+    ).toMatchObject({
+      title: 'Có đơn giao ngày 02/03/2027 chưa có chuyến',
+      body: expect.stringContaining('MEM1, MEM2') as string,
+    });
+    expect(() => draft('DELIVERY_EXCEPTION', noTrip)).toThrow(
+      NOTIFICATION_REASONS.MISSING_VARIABLE,
+    );
+    expect(draft('DELIVERY_EXCEPTION', { orderCode: 'MEM1' }).title).toBe(
+      'Đơn MEM1 gặp vấn đề khi giao',
+    );
+    const rebook = draft('DELIVERY_REBOOK', {
+      orderCode: 'MEM1',
+      cancelledDate: '02/03/2027',
+    });
+    expect(rebook.body).toContain('không phải trả thêm');
+    // Not a word of a delivery that failed.
+    expect(rebook.body).not.toContain('chưa giao được');
+    const trip = { tripDate: '02/03/2027', deliverySession: 'chiều' };
+    expect(draft('DELIVERY_TRIP_CHANGED', trip).title).toBe(
+      'Chuyến giao buổi chiều ngày 02/03/2027 đã thay đổi',
+    );
+    expect(draft('DELIVERY_TRIP_ASSIGNED', trip).body).toContain(
+      'buổi chiều ngày 02/03/2027',
+    );
+  });
 });
 
 describe('parseNotificationRequest', () => {

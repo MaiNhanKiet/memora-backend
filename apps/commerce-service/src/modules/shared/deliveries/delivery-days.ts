@@ -29,9 +29,14 @@ export function toDateColumn(day: string): Date {
   return new Date(`${day}T00:00:00Z`);
 }
 
+/** `time`: `HH:mm`, Vietnam time. */
+export function momentOn(day: string, time: string): Date {
+  return new Date(`${day}T${time}:00+07:00`);
+}
+
 /** From this moment on nothing is booked for the day, and its trips are planned. */
 export function cutoffOf(day: string, cutoffTime: string): Date {
-  return new Date(`${addDays(day, -1)}T${cutoffTime}:00+07:00`);
+  return momentOn(addDays(day, -1), cutoffTime);
 }
 
 /** The first and the last day a customer can choose now (FUL-03). Holidays are not left out here. */

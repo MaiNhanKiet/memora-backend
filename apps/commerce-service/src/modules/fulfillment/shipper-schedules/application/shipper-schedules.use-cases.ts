@@ -22,6 +22,7 @@ import {
   refused,
   requireDay,
   requireId,
+  requireReason,
 } from '../../shared/application/fulfillment-input';
 import type { ScheduleChange } from '../../shared/domain/work-schedule';
 import { answerSchedule } from './schedule-refusals';
@@ -98,7 +99,11 @@ export class ShipperSchedulesUseCases {
       shipperUserId,
       date: requireSpecialDate(request.date, now),
       shift: requireShift('shift', request.shift),
-      reason: requireReason(request.reason),
+      reason: requireReason(
+        request.reason,
+        SHIPPER_SCHEDULE_LIMITS.REASON_LENGTH,
+        DATA_INVALID,
+      ),
     }));
   }
 
@@ -205,17 +210,4 @@ function requireShift(field: string, shift: WorkShift): WorkShift {
     throw refused(field, `phải là ${WORK_SHIFTS.join(', ')}`, DATA_INVALID);
   }
   return shift;
-}
-
-function requireReason(value: string | undefined): string {
-  const reason = value?.trim();
-  const { REASON_LENGTH } = SHIPPER_SCHEDULE_LIMITS;
-  if (!reason || reason.length > REASON_LENGTH) {
-    throw refused(
-      'reason',
-      `cần được ghi rõ, tối đa ${REASON_LENGTH} ký tự`,
-      DATA_INVALID,
-    );
-  }
-  return reason;
 }

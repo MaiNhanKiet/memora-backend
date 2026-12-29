@@ -20,6 +20,7 @@ export class BalanceNotices {
     { order, paymentId, booked, needsDate, remainingVnd }: Applied,
     amountVnd: bigint,
   ): void {
+    this.deliveries.tripShortened(booked?.shortenedTrip);
     if (booked) this.deliveries.booked(order, booked, amountVnd);
     else {
       void this.notices.send({

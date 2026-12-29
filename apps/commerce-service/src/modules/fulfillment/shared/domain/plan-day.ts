@@ -1,17 +1,12 @@
-import type { DeliveryShift } from '@app/contracts';
+import {
+  TRIP_SHIFTS,
+  type DeliveryShift,
+  type TripShift,
+} from '@app/contracts';
 import type { RoadPoint } from '../../../shared/roads/road-point';
-import { searchRoutes, type RouteDraft } from './search-routes';
+import { searchRoutes } from './search-routes';
 import { STORE, TravelTimes } from './travel-times';
-
-export const TRIP_SHIFTS = ['MORNING', 'AFTERNOON'] as const;
-/** A trip is one of the two; ALL_DAY of a customer means either, ALL_DAY of a shipper means both. */
-export type TripShift = (typeof TRIP_SHIFTS)[number];
-
-/** From leaving the store to being back (plan, section 1): 08:10 to 11:30 and 13:10 to 17:30. */
-const ROAD_MINUTES: Readonly<Record<TripShift, number>> = {
-  MORNING: 200,
-  AFTERNOON: 260,
-};
+import { ROAD_MINUTES } from './trip-times';
 
 export interface DayStop {
   readonly orderId: string;
@@ -25,11 +20,14 @@ export interface PlannedStop<T> {
   readonly arrivesAfterMinutes: number;
 }
 
-export interface PlannedRoute<T> {
-  readonly shift: TripShift;
+export interface TimedRoute<T> {
   readonly stops: readonly PlannedStop<T>[];
   /** Until the shipper is back in the store. */
   readonly minutes: number;
+}
+
+export interface PlannedRoute<T> extends TimedRoute<T> {
+  readonly shift: TripShift;
 }
 
 export interface DayPlan<T> {
@@ -38,14 +36,17 @@ export interface DayPlan<T> {
   readonly unplaced: readonly T[];
 }
 
-export interface DayToPlan<T extends DayStop> {
-  readonly stops: readonly T[];
-  /** How many work in each shift: at most that many routes. */
-  readonly shippers: Readonly<Record<TripShift, number>>;
+export interface Driving {
   readonly stopMinutes: number;
   readonly store: RoadPoint;
   /** Driving time. Null: no road. */
   readonly secondsBetween: (from: RoadPoint, to: RoadPoint) => number | null;
+}
+
+export interface DayToPlan<T extends DayStop> extends Driving {
+  readonly stops: readonly T[];
+  /** How many can drive in each shift: at most that many routes. */
+  readonly shippers: Readonly<Record<TripShift, number>>;
 }
 
 /**
@@ -55,11 +56,7 @@ export interface DayToPlan<T extends DayStop> {
  */
 export function planDay<T extends DayStop>(day: DayToPlan<T>): DayPlan<T> {
   const stops = [...day.stops].sort(byOrder);
-  const times = new TravelTimes(
-    [day.store, ...stops.map((stop) => stop.point)],
-    day.stopMinutes * 60,
-    day.secondsBetween,
-  );
+  const times = timesBetween(stops, day);
   const { routes, unplaced } = searchRoutes({
     times,
     routes: TRIP_SHIFTS.flatMap((shift) =>
@@ -70,22 +67,25 @@ export function planDay<T extends DayStop>(day: DayToPlan<T>): DayPlan<T> {
     ),
     shifts: stops.map((stop) => stop.shift),
   });
-  const stopAt = (place: number) => stops[place - 1];
   return {
     routes: routes
-      .filter((route) => route.path.length)
-      .map((route) => ({
-        shift: route.shift,
-        stops: arrivals(route, times, day.stopMinutes * 60).map(
-          ({ place, seconds }) => ({
-            stop: stopAt(place),
-            arrivesAfterMinutes: Math.ceil(seconds / 60),
-          }),
-        ),
-        minutes: Math.ceil(route.seconds / 60),
+      .filter(({ path }) => path.length)
+      .map(({ shift, path }) => ({
+        shift,
+        ...timePath(path, stops, times, day.stopMinutes),
       })),
-    unplaced: unplaced.map(stopAt),
+    unplaced: unplaced.map((place) => stops[place - 1]),
   };
+}
+
+/** These stops in this order. It can take longer than a shift has. */
+export function timeRoute<T extends Pick<DayStop, 'point'>>(
+  stops: readonly T[],
+  driving: Driving,
+): TimedRoute<T> {
+  const path = stops.map((_, index) => index + 1);
+  const times = timesBetween(stops, driving);
+  return timePath(path, stops, times, driving.stopMinutes);
 }
 
 /** An order can have a booking and a hold on the same day. */
@@ -95,12 +95,30 @@ function byOrder(a: DayStop, b: DayStop): number {
   return first < second ? -1 : 1;
 }
 
-function arrivals(route: RouteDraft, times: TravelTimes, stopSeconds: number) {
+function timesBetween(
+  stops: readonly Pick<DayStop, 'point'>[],
+  { store, stopMinutes, secondsBetween }: Driving,
+): TravelTimes {
+  const points = stops.map(({ point }) => point);
+  return new TravelTimes([store, ...points], stopMinutes * 60, secondsBetween);
+}
+
+/** `path`: places of `stops`, the first one is 1. */
+function timePath<T>(
+  path: readonly number[],
+  stops: readonly T[],
+  times: TravelTimes,
+  stopMinutes: number,
+): TimedRoute<T> {
   let left = 0;
   let at = STORE;
-  return route.path.map((place) => {
+  const planned = path.map((place) => {
     left += times.between(at, place);
     at = place;
-    return { place, seconds: left - stopSeconds };
+    return {
+      stop: stops[place - 1],
+      arrivesAfterMinutes: Math.ceil(left / 60) - stopMinutes,
+    };
   });
+  return { stops: planned, minutes: Math.ceil(times.ofPath(path) / 60) };
 }

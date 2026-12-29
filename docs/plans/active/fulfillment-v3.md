@@ -192,4 +192,16 @@ Gone from the Gateway in 7a: the appointment routes A319 to A322, A324 to A326, 
 - [ ] Real PayOS, VietMap and OSRM: NOT RUN
 - [ ] The hourly reminders on a running service: NOT RUN, only in tests
 
+### 7b
+
+- [x] `tsc` for commerce-service, api-gateway, experience-service and the root: PASS
+- [x] `eslint` on the changed files, `proto:check`, boundaries (2170 files, 0 findings), guardrails: PASS
+- [x] Jest for commerce-service, libs, api-gateway and experience-service: PASS, except the known `pickup-holiday.spec.ts`
+- [x] Trips, planning, booking, schedules, balance and work orders against a real PostgreSQL 17, with two calls at once: PASS
+- [x] `nest build` of the four apps: PASS
+- [x] Live on the local stack with two instances: planning at the cutoff (once, and not while a hold is open), changing drafts, publishing, another shipper, late bookings, cancelling a trip, a delivery and an order, calls at the same moment: PASS
+- [x] Live checks of 7a, ordering (5b, 5c) and production (6b) again: 356 of 356 PASS
+- [ ] Real OSRM: NOT RUN
+- [ ] Nobody is told yet when a draft is still not published shortly before it leaves: part of 7c
+
 To set up before the first use: `OPERATIONS_VIETMAP_API_KEY` on the server, and a weekly schedule for every shipper. Without a schedule no day can be chosen.

@@ -60,6 +60,12 @@ function capitalized(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
+/** A shipper can have a trip in each half of a day. */
+function tripDay(v: Variables): string {
+  const session = v.deliverySession ? `buổi ${v.deliverySession} ` : '';
+  return `${session}ngày ${v.tripDate}`;
+}
+
 function refundCause(v: Variables): string {
   switch (v.cause) {
     case 'LATE_MONEY':
@@ -315,14 +321,21 @@ export const NOTIFICATION_CATALOG: Readonly<
         ? facts('Giờ giao mới', v.estimatedArrival, 'Ngày giao', v.deliveryDate)
         : facts('Giờ giao mới', v.estimatedArrival, 'Đơn hàng', v.orderCode),
   },
+  // `cancelledDate`: the store cannot keep that day. Without it the rings came back from a delivery.
   DELIVERY_REBOOK: {
     required: ['orderCode', 'actionPath'],
     email: true,
     title: (v) => `Mời bạn chọn lại ngày nhận đơn ${v.orderCode}`,
-    body: (v) => [
-      `Đơn ${v.orderCode} chưa giao được và nhẫn đang ở cửa hàng.`,
-      'Mở đơn hàng để chọn ngày khác hoặc đến nhận tại cửa hàng.',
-    ],
+    body: (v) =>
+      v.cancelledDate
+        ? [
+            `Rất tiếc, cửa hàng không giao được đơn ${v.orderCode} vào ngày ${v.cancelledDate} như đã hẹn.`,
+            'Mở đơn hàng để chọn ngày khác, bạn không phải trả thêm khoản nào.',
+          ]
+        : [
+            `Đơn ${v.orderCode} chưa giao được và nhẫn đang ở cửa hàng.`,
+            'Mở đơn hàng để chọn ngày khác hoặc đến nhận tại cửa hàng.',
+          ],
     facts: (v) => facts('Đơn hàng', v.orderCode, 'Nhẫn đang ở', 'Cửa hàng'),
   },
   DELIVERY_PROPOSAL: {
@@ -655,14 +668,26 @@ export const NOTIFICATION_CATALOG: Readonly<
     title: (v) => `Chuyến giao ngày ${v.tripDate} đang trễ hoặc chưa đóng`,
     body: () => ['Mở chuyến giao để kiểm tra với shipper.'],
   },
+  // `NO_TRIP`: `orderCode` can name several orders of that day.
   DELIVERY_EXCEPTION: {
     required: ['orderCode', 'actionPath'],
+    choices: { cause: ['NO_TRIP'] },
+    requiredFor: (v) => (v.cause === 'NO_TRIP' ? ['deliveryDate'] : []),
     email: false,
-    title: (v) => `Đơn ${v.orderCode} gặp vấn đề khi giao`,
-    body: () => [
-      'Giao chưa thành công hoặc kiện hàng có vấn đề.',
-      'Mở đơn hàng để xử lý.',
-    ],
+    title: (v) =>
+      v.cause === 'NO_TRIP'
+        ? `Có đơn giao ngày ${v.deliveryDate} chưa có chuyến`
+        : `Đơn ${v.orderCode} gặp vấn đề khi giao`,
+    body: (v) =>
+      v.cause === 'NO_TRIP'
+        ? [
+            `Chưa xếp được chuyến cho: ${v.orderCode}.`,
+            'Mở lịch chuyến giao để xếp chuyến, đổi người giao hoặc hẹn khách ngày khác.',
+          ]
+        : [
+            'Giao chưa thành công hoặc kiện hàng có vấn đề.',
+            'Mở đơn hàng để xử lý.',
+          ],
   },
   CLAIM_ESCALATED: {
     required: ['claimNo', 'actionPath'],
@@ -721,17 +746,19 @@ export const NOTIFICATION_CATALOG: Readonly<
   },
   DELIVERY_TRIP_ASSIGNED: {
     required: ['tripDate', 'actionPath'],
+    choices: SESSIONS,
     email: false,
     title: () => 'Chuyến giao đã được phát hành',
     body: (v) => [
-      `Chuyến giao ngày ${v.tripDate} đã được phát hành.`,
+      `Chuyến giao ${tripDay(v)} đã được phát hành.`,
       'Bạn có thể xem kiện hàng và lịch giao trong ứng dụng.',
     ],
   },
   DELIVERY_TRIP_CHANGED: {
     required: ['tripDate', 'actionPath'],
+    choices: SESSIONS,
     email: false,
-    title: (v) => `Chuyến giao ngày ${v.tripDate} đã thay đổi`,
+    title: (v) => `Chuyến giao ${tripDay(v)} đã thay đổi`,
     body: () => [
       'Chuyến đã được đổi hoặc hủy. Mở chuyến giao để xem lịch mới.',
     ],

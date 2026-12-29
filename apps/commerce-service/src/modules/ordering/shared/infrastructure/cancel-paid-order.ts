@@ -6,7 +6,11 @@ import type {
   Prisma,
 } from '../../../../../generated/prisma/client';
 import { recordAudit } from '../../../shared/audit-trail/record-audit';
-import { endDeliveries } from '../../../shared/deliveries/settle-hold';
+import type { ShortenedTrip } from '../../../shared/deliveries/close-gap';
+import {
+  endDeliveries,
+  lockBooking,
+} from '../../../shared/deliveries/settle-hold';
 import {
   endProduction,
   type EndedWork,
@@ -50,6 +54,8 @@ export interface CancelledPaidOrder {
   /** Orders that miss a part since the stock of this one was given out. */
   readonly shortOrders: readonly ShortOrder[];
   readonly endedWork: readonly EndedWork[];
+  /** The delivery of the order was on it. */
+  readonly shortenedTrip?: ShortenedTrip;
 }
 
 /** `details`: with CANCEL_NEEDS_PARTS_DECISION. */
@@ -92,6 +98,9 @@ export async function cancelPaidOrder(
     return { refused: ORDER_REASONS.CANCEL_NEEDS_CUSTOMER_AGREEMENT };
   }
   if (amountVnd > paidVnd) return { refused: ORDER_REASONS.REFUND_TOO_MUCH };
+  // Before the stock, which everybody needs: planning a full day takes a while. With a shortage the stock is
+  // locked already, but then the rings are not made yet and there is no booking to wait for.
+  await lockBooking(tx, order.id);
   const onTheWay = await tx.deliveries.findFirst({
     where: { order_id: order.id, status: 'OUT_FOR_DELIVERY' },
     select: { id: true },
@@ -123,7 +132,7 @@ export async function cancelPaidOrder(
     });
     if ('refused' in refund) return refund;
   }
-  const endedDays = await endDeliveries(tx, {
+  const { count: endedDays, shortenedTrip } = await endDeliveries(tx, {
     orderId: order.id,
     statuses: ['PROPOSED', 'HOLD', 'BOOKED'],
     now,
@@ -160,5 +169,11 @@ export async function cancelPaidOrder(
   await releaseStock(tx, order.id, now);
   // The order is not PROCESSING any more, so this closes its shortages too.
   const shortOrders = await serveWaitingRings(tx, now);
-  return { paidVnd, refundVnd: amountVnd, shortOrders, endedWork };
+  return {
+    paidVnd,
+    refundVnd: amountVnd,
+    shortOrders,
+    endedWork,
+    shortenedTrip,
+  };
 }

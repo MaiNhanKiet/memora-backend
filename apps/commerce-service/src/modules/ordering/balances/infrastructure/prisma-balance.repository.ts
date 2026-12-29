@@ -7,6 +7,7 @@ import type {
 } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { recordAudit } from '../../../shared/audit-trail/record-audit';
+import { DELIVERY_PLAN_TRANSACTION } from '../../../shared/deliveries/lock-delivery-plan';
 import {
   confirmHold,
   endDeliveries,
@@ -151,7 +152,7 @@ export class PrismaBalanceRepository implements BalanceRepository {
         money,
         options,
       );
-    });
+    }, DELIVERY_PLAN_TRANSACTION);
   }
 
   async expire(

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { DeliveryNotices } from '../../shared/deliveries/delivery-notices';
 import { BalancesModule } from '../balances/balances.module';
 import { DepositsModule } from '../deposits/deposits.module';
 import { OrderingSharedModule } from '../shared/ordering-shared.module';
@@ -13,6 +14,7 @@ import { CancellationGrpcController } from './presentation/cancellation.grpc.con
   controllers: [CancellationGrpcController],
   providers: [
     CancelOrderUseCase,
+    DeliveryNotices,
     { provide: PAID_ORDERS, useClass: PrismaPaidOrders },
   ],
 })
