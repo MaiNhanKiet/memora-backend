@@ -1,9 +1,9 @@
-// gRPC contracts of the address lookups, mirrors proto/fulfillment/v1/delivery-area.proto. The package
-// name is FULFILLMENT_PACKAGE.
+// gRPC contracts of the address lookups, mirrors proto/fulfillment/v1/delivery-area.proto.
 
 import type { Metadata } from '@grpc/grpc-js';
 import type { Observable } from 'rxjs';
 
+export const FULFILLMENT_PACKAGE = 'memora.fulfillment.v1';
 export const DELIVERY_AREA_SERVICE_NAME = 'DeliveryAreaService';
 /** Stable 503 message of everything that asks VietMap; the Gateway lets it through. */
 export const ADDRESS_LOOKUP_UNAVAILABLE = 'ADDRESS_LOOKUP_UNAVAILABLE';

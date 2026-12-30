@@ -1,5 +1,4 @@
-// gRPC contracts of the V3 work orders, mirrors proto/production/v1/production.proto. The package name
-// is PRODUCTION_PACKAGE. `false`, 0 and an empty list are not on the wire.
+// gRPC contracts of the V3 work orders, mirrors proto/production/v1/production.proto. `false`, 0 and an empty list are not on the wire.
 
 import type { Metadata } from '@grpc/grpc-js';
 import type { Observable } from 'rxjs';
@@ -17,6 +16,7 @@ import type {
 } from '../ordering/ordering.grpc';
 import type { PricedEngravingType } from '../pricing/pricing.grpc';
 
+export const PRODUCTION_PACKAGE = 'memora.production.v1';
 export const WORK_ORDER_STAFF_SERVICE_NAME = 'WorkOrderStaffService';
 export const JEWELER_WORK_SERVICE_NAME = 'JewelerWorkService';
 

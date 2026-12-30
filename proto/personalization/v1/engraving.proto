@@ -5,8 +5,7 @@ package memora.personalization.v1;
 import "common/v1/actor.proto";
 
 // The recordings a customer may engrave ("My SRC"), and what the engraving screens must show first
-// (docs/plans/active/design-v3-studio-quotes.md, section 4.5). V3 of what personalization.proto
-// describes for `src/legacy`; no message name is shared with it.
+// (docs/plans/active/design-v3-studio-quotes.md, section 4.5).
 // Errors carry a stable code as the message: ENGRAVING_REASONS in
 // libs/contracts/src/personalization/engraving.grpc.ts. The caller has checked `source.manage`.
 

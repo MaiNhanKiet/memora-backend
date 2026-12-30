@@ -14,7 +14,7 @@ Service → Domain → Feature → Layer
 apps/commerce-service/src/
   commerce-service.module.ts          # process composition root
   health/                             # process health, not a business feature
-  persistence/                        # process-wide pool for this service only; legacy-prisma/ is the old database
+  persistence/                        # process-wide pool for this service only
   modules/
     catalog/                          # domain module
       catalog.module.ts
@@ -103,10 +103,7 @@ The feature module binds the interface token to the Prisma implementation. Tests
 
 ### 6.1 Calling another service (outbound port and adapter)
 
-`commerce-service` hosts nine domains and has two code areas (`check-boundaries.cjs` keeps them apart):
-
-- `src/modules/<domain>`: V3 code on `PrismaService` (`prisma/schema.prisma`, database `memora_v3`). Only these domains are loaded by `CommerceServiceModule`. A domain imports itself and `modules/shared/`, never another domain. What must commit together does so in one transaction, with a direct call.
-- `src/legacy/<domain>`: code of the old database `memora` on `LegacyPrismaService` (`prisma/legacy`). It compiles and its tests run, but nothing loads it, and its gRPC methods answer `UNIMPLEMENTED`. The V3 step of a domain replaces it and deletes what no other legacy code imports. Inside it, the former Operations domains and the older Commerce domains still talk over gRPC.
+`commerce-service` hosts nine domains in `src/modules/<domain>`, on `PrismaService` (`prisma/schema.prisma`, database `memora_v3`). A domain imports itself and `modules/shared/`, never another domain. What must commit together does so in one transaction, with a direct call.
 
 A use case that needs another service depends on a **port**, never on a gRPC client class. The adapter that makes the call lives in `infrastructure/`, next to the port.
 

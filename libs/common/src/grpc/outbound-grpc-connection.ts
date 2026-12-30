@@ -15,9 +15,9 @@ export interface OutboundGrpcTarget {
 export interface OutboundGrpcConnectionOptions {
   /** Undefined when the target is not configured (optional in this environment). */
   readonly target: OutboundGrpcTarget | undefined;
-  /** Proto packages, for example `memora.commerce.v1`. */
+  /** Proto packages, for example `memora.experience.v1`. */
   readonly packages: readonly string[];
-  /** Proto files relative to `proto/`, for example `commerce/v1/ordering.proto`. */
+  /** Proto files relative to `proto/`, for example `experience/v1/platform.proto`. */
   readonly protoFiles: readonly string[];
   /**
    * Calls wait for the target to accept connections instead of failing at once; each adapter's own
