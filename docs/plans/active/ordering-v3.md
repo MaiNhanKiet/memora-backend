@@ -27,7 +27,7 @@ Decisions of the user on top of the V3 documents:
 
 ## 2. API list (5a)
 
-All paths are under `/api/v1`. "Buyer" is a signed-in customer or a guest with a verified phone, permission as today (`order.create` where the routes have it). An order of somebody else is 404.
+All paths are under `/api/v1`. "Buyer" is a signed-in customer or a guest with a verified email, permission as today (`order.create` where the routes have it). An order of somebody else is 404.
 
 | # | API | Who | Notes |
 |---|---|---|---|
@@ -59,8 +59,9 @@ Input of both: `itemIds` (cart items, 1 to 20), `fulfillmentMethod` (`DELIVERY`,
 - The cart is read and checked by the rules of `GET /cart` (shared code, not a copy): issues, prices, stock of blanks and stones summed over all chosen rings. A Custom ring takes the price of its ACCEPTED quote that is still valid.
 - O1 answers issues in `issues`. O2 refuses them: 412 `ORDER_ITEMS_NOT_AVAILABLE` with all of them. A total other than `expectedTotalVnd`: 409 `ORDER_PRICE_CHANGED` with the new total.
 - A design with quantity 2 becomes two rings, each with its own components and engravings.
-- A guest also sends `guestEmail` (400 `ORDER_GUEST_EMAIL_REQUIRED`). IAM keeps it in `users.email`, not verified; a verified address stays. Emails to a guest go there.
-- Guest: only Preset without an engraving, phone verified (ORD-18). Staff cannot order.
+- Emails to a guest go to the address they verified (`iam-v3-auth.md` section 3.3), so an order asks for none.
+- `recipientPhone` is optional and can be null in every answer (migration `20261230100000_order_recipient_phone_optional`). Without it the shipper cannot call; the page says so for a delivery.
+- Guest: only Preset without an engraving, email verified (ORD-18). Staff cannot order.
 - Amounts: section 4 of the Ordering document. Deposit: `deposit_percent` of the rings, rounded up, without the delivery fee.
 - Delivery fee: road distance store to address (OSRM, settings as today) through `delivery_fee_bands`. Beyond the last band: `DELIVERY_POINT_TOO_FAR`. No answer of the routing service: 503, only for DELIVERY.
 - `order_code`: `MEM` and 8 characters without look-alikes, unique, retried on a clash.
@@ -118,7 +119,7 @@ Filled in per part.
 | Build of the Gateway and Commerce | PASS |
 | The whole stack on this machine with real PostgreSQL 17, Redis and the Python worker, stand-ins for PayOS, OSRM, S3, Resend and Firebase: the flow, engravings, a guest, five orders of one cart at once, six webhooks at once, three cancels at once, payment against cancel, the last blank with two payments at once, a new lot for the ring that waits, late money, another amount, a lost notice, PayOS that is down, a lost answer of PayOS, twelve deposits that end with two Commerce instances | PASS, 102 of 102 |
 | A crash between the commit and the notice | NOT RUN |
-| Real PayOS, OSRM, Garage, Firebase and Resend | NOT RUN |
+| Real PayOS, OSRM, Garage and Resend | NOT RUN |
 
 Known limits:
 

@@ -13,7 +13,7 @@ import {
 } from '@nestjs/swagger';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
 import { DepositDto } from '../../../ordering/payments/dto/order-payment.dto';
-import { EmailCodeChallengeDto } from '../../../iam/guest-identity/dto/response/guest-email.response.dto';
+import { EmailCodeChallengeDto } from '../../../iam/guest-identity/dto/response/guest-identity.response.dto';
 import {
   ClaimEventDto,
   ClaimStageCountsDto,

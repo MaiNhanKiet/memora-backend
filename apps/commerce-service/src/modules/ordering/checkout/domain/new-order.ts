@@ -38,7 +38,7 @@ export interface NewOrder {
   readonly customerId: string;
   readonly method: FulfillmentMethod;
   readonly address?: DeliveryPoint;
-  readonly recipient: { readonly name: string; readonly phone: string };
+  readonly recipient: { readonly name: string; readonly phone?: string };
   readonly lines: readonly OrderedLine[];
   readonly deliveryFeeVnd: bigint;
   readonly depositVnd: bigint;

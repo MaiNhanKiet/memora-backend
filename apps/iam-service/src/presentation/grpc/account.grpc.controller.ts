@@ -7,18 +7,11 @@ import type {
   GetUserAuthorizationResponse,
   UpdateMyProfileRequest,
   UserResponse,
-  VerifyMyPhoneRequest,
-  VerifyMyPhoneResponse,
 } from '@app/contracts';
 import { AuthenticationService } from '../../application/auth/authentication.service';
-import { PhoneVerificationService } from '../../application/users/phone-verification.service';
 import { toPublicUserMessage } from '../../application/users/users.mapper';
 import { UsersService } from '../../application/users/users.service';
-import {
-  requireCredential,
-  requireFirebaseIdToken,
-  requireText,
-} from './grpc-request';
+import { optionalText, requireCredential } from './grpc-request';
 import { InternalGrpcAuthGuard } from './internal-grpc-auth.guard';
 
 @Controller()
@@ -27,7 +20,6 @@ export class AccountGrpcController {
   constructor(
     private readonly authentication: AuthenticationService,
     private readonly users: UsersService,
-    private readonly phones: PhoneVerificationService,
   ) {}
 
   @GrpcMethod('IamService', 'GetCurrentUser')
@@ -46,29 +38,13 @@ export class AccountGrpcController {
       requireCredential(request.accessCredential),
     );
     const user = await this.users.updateOwnProfile(principal.user.id, {
-      fullName: requireText(request.fullName, 'Full name', 150),
+      fullName: optionalText(request.fullName, 'Full name', 150),
+      phone:
+        request.clearPhone === true
+          ? null
+          : optionalText(request.phone, 'Phone', 30),
     });
     return { user: toPublicUserMessage(user) };
-  }
-
-  @GrpcMethod('IamService', 'VerifyMyPhone')
-  async verifyMyPhone(
-    request: VerifyMyPhoneRequest,
-  ): Promise<VerifyMyPhoneResponse> {
-    const principal = await this.authentication.verifyAccessToken(
-      requireCredential(request.accessCredential),
-    );
-    const result = await this.phones.verifyMyPhone({
-      account: {
-        id: principal.user.id,
-        roleCodes: principal.authorization.roleCodes,
-      },
-      firebaseIdToken: requireFirebaseIdToken(request.firebaseIdToken),
-      mergeGuestData: request.mergeGuestData === true,
-    });
-    return result.status === 'VERIFIED'
-      ? { ...result, user: toPublicUserMessage(result.user) }
-      : { ...result, mergedGuestData: false };
   }
 
   @GrpcMethod('IamService', 'GetMyAuthorization')

@@ -245,7 +245,7 @@ message OrderInvoice {
   string ordered_at = 4;
   string buyer_name = 5;
   string recipient_name = 6;
-  string recipient_phone = 7;
+  optional string recipient_phone = 7;
   string fulfillment_method = 8;
   optional string delivery_address = 9;
   repeated InvoiceRing rings = 10;

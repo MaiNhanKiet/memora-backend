@@ -80,7 +80,7 @@ export class PrismaCheckoutRepository implements CheckoutRepository {
           status: 'PENDING_DEPOSIT',
           fulfillment_method: order.method,
           recipient_name: order.recipient.name,
-          recipient_phone: order.recipient.phone,
+          recipient_phone: order.recipient.phone ?? null,
           delivery_address: order.address && toJson(order.address),
           delivery_fee_vnd: order.deliveryFeeVnd,
           created_at: placedAt,

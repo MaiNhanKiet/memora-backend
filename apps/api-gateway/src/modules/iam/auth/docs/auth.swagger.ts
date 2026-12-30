@@ -32,7 +32,7 @@ export function ApiRegisterChallengeDocs() {
     ApiOperation({
       summary: 'Start local registration and email a 6-digit code',
       description:
-        'No account exists until POST /auth/register/confirm. With X-Guest-Access the guest profile itself becomes the account: same id, orders and verified phone. A guest who verified this email (POST /guest/email/verify, or at the counter) becomes the account as well, with their claims; with both, the two guests become one account.',
+        'No account exists until POST /auth/register/confirm. With X-Guest-Access the guest profile itself becomes the account: same id and orders. A guest who verified this email (POST /guest/email/verify, or at the counter) becomes the account as well, with their orders and claims; with both, the two guests become one account.',
     }),
     ApiHeader({
       name: 'X-Guest-Access',
@@ -200,7 +200,6 @@ export function ApiLinkGoogleDocs() {
                     email: 'member@example.com',
                     emailVerified: true,
                     emailVerifiedAt: '2026-10-19T02:00:00.000Z',
-                    phoneVerified: false,
                     hasPassword: true,
                     googleLinked: true,
                     createdAt: '2026-10-19T02:00:00.000Z',

@@ -57,10 +57,6 @@ export function requireGoogleIdToken(value: string | undefined): string {
   return requireText(value, 'Google credential', MAX_ID_TOKEN_LENGTH);
 }
 
-export function requireFirebaseIdToken(value: string | undefined): string {
-  return requireText(value, 'Phone credential', MAX_ID_TOKEN_LENGTH);
-}
-
 export function requireRegistrationId(value: string | undefined): string {
   return requireText(value, 'Registration id', 128);
 }

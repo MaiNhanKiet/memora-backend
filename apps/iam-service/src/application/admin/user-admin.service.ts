@@ -237,8 +237,8 @@ export class UserAdminService {
   }
 
   /**
-   * Name and email of a staff account. A customer edits their own profile, and a phone changes
-   * only with a phone proof (`POST /me/phone/verify`).
+   * Name and email of a staff account. A customer edits their own profile, and everybody their own
+   * phone (`PATCH /me`).
    */
   async updateUser(input: {
     userId: string;

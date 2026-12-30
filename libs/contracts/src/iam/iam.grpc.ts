@@ -12,7 +12,7 @@ export interface RegisterRequest {
   fullName: string;
   email: string;
   password: string;
-  /** Unverified; ignored when `guestAccessToken` is set. */
+  /** Contact data, never proven. */
   phone?: string;
   /** Raw `X-Guest-Access` value: binds the registration to that GUEST user. */
   guestAccessToken?: string;
@@ -174,6 +174,9 @@ export interface GetCurrentUserRequest {
 export interface UpdateMyProfileRequest {
   accessCredential: string;
   fullName?: string;
+  /** Contact data, never proven. */
+  phone?: string;
+  clearPhone?: boolean;
 }
 
 export interface GetMyAuthorizationRequest {
@@ -182,83 +185,12 @@ export interface GetMyAuthorizationRequest {
 
 export const GUEST_VERIFICATION_OUTCOME = {
   GUEST_VERIFIED: 'GUEST_VERIFIED',
-  /** The phone belongs to a REGISTERED account: the person has to sign in. */
+  /** The email belongs to a REGISTERED account: the person has to sign in. */
   ACCOUNT_EXISTS: 'ACCOUNT_EXISTS',
 } as const;
 
-export const GUEST_EMAIL_OUTCOME = {
-  ...GUEST_VERIFICATION_OUTCOME,
-  /** Nobody has this address as a verified one, so there is nothing to show. */
-  NO_CLAIMS: 'NO_CLAIMS',
-} as const;
-
-export type GuestEmailOutcome =
-  (typeof GUEST_EMAIL_OUTCOME)[keyof typeof GUEST_EMAIL_OUTCOME];
-
-/** What a guest access opens. */
-export const GUEST_ACCESS_SCOPE = {
-  /** A proven phone: orders and claims. */
-  ORDERS: 'guest-order',
-  /** A proven email: claims only (AFT-16). */
-  CLAIMS: 'guest-claim',
-} as const;
-
-export type GuestAccessScope =
-  (typeof GUEST_ACCESS_SCOPE)[keyof typeof GUEST_ACCESS_SCOPE];
-
 export type GuestVerificationOutcome =
   (typeof GUEST_VERIFICATION_OUTCOME)[keyof typeof GUEST_VERIFICATION_OUTCOME];
-
-export interface ConfirmGuestIdentityVerificationRequest {
-  firebaseIdToken: string;
-  /** Used only when the guest profile is created. */
-  fullName?: string;
-  guestSessionToken?: string;
-  clientIp: string;
-}
-
-export interface ConfirmGuestIdentityVerificationResponse {
-  outcome: GuestVerificationOutcome;
-  phone: string;
-  /** GUEST_VERIFIED only; empty otherwise, like the two fields below. */
-  userId: string;
-  guestAccessToken: string;
-  guestAccessExpiresInSeconds: number;
-  /** ACCOUNT_EXISTS only, when the caller sent no guest session. */
-  guestSessionToken?: string;
-  guestSessionExpiresAt?: string;
-}
-
-export const PHONE_VERIFICATION_STATUS = {
-  VERIFIED: 'VERIFIED',
-  CONSENT_REQUIRED: 'CONSENT_REQUIRED',
-} as const;
-
-export type PhoneVerificationStatus =
-  (typeof PHONE_VERIFICATION_STATUS)[keyof typeof PHONE_VERIFICATION_STATUS];
-
-export interface VerifyMyPhoneRequest {
-  accessCredential: string;
-  firebaseIdToken: string;
-  /** Consent to move the data of the guest profile that owns this phone. */
-  mergeGuestData: boolean;
-}
-
-export interface GuestDataSummaryMessage {
-  orderCount: number;
-  designCount: number;
-  claimCount: number;
-}
-
-export interface VerifyMyPhoneResponse {
-  status: PhoneVerificationStatus;
-  phone: string;
-  mergedGuestData: boolean;
-  /** CONSENT_REQUIRED only. */
-  guestData?: GuestDataSummaryMessage;
-  /** VERIFIED only. */
-  user?: PublicUserMessage;
-}
 
 /** Stable `message` values of the IAM V3 contract (docs/plans/active/iam-v3-auth.md section 3). */
 export const IAM_ERROR = {
@@ -269,10 +201,6 @@ export const IAM_ERROR = {
   GUEST_PROFILE_LOCKED: 'GUEST_PROFILE_LOCKED',
   /** 400: wrong, used, too old, or made for something else. */
   EMAIL_CODE_INVALID: 'EMAIL_CODE_INVALID',
-  PHONE_PROOF_INVALID: 'PHONE_PROOF_INVALID',
-  PHONE_VERIFICATION_UNAVAILABLE: 'PHONE_VERIFICATION_UNAVAILABLE',
-  PHONE_IN_USE: 'PHONE_IN_USE',
-  CUSTOMER_ACCOUNT_REQUIRED: 'CUSTOMER_ACCOUNT_REQUIRED',
   GUEST_CANNOT_HAVE_ROLE: 'GUEST_CANNOT_HAVE_ROLE',
   CANNOT_MANAGE_OWN_ACCOUNT: 'CANNOT_MANAGE_OWN_ACCOUNT',
   STAFF_ACCOUNT_REQUIRED: 'STAFF_ACCOUNT_REQUIRED',
@@ -282,17 +210,6 @@ export const IAM_ERROR = {
 export const GUEST_ORDER_SYNC_ERROR = {
   NOT_PENDING: 'GUEST_ORDER_SYNC_NOT_PENDING',
 } as const;
-
-export interface SetGuestEmailRequest {
-  /** `users.id` of the GUEST user, from the verified guest token. */
-  guestUserId: string;
-  email: string;
-}
-
-export interface SetGuestEmailResponse {
-  /** The one that is used: a verified address is never replaced. */
-  email: string;
-}
 
 export interface SendGuestEmailCodeRequest {
   email: string;
@@ -307,11 +224,17 @@ export interface EmailCodeChallenge {
 export interface VerifyGuestEmailRequest {
   challengeId: string;
   code: string;
+  /** Used only when the guest is created. */
+  fullName?: string;
+  /** Raw `X-Guest-Session` value of the guest cart to bind at checkout. */
+  guestSessionToken?: string;
 }
 
 export interface VerifyGuestEmailResponse {
-  outcome: GuestEmailOutcome;
-  /** GUEST_VERIFIED only. Opens claims and nothing else. */
+  outcome: GuestVerificationOutcome;
+  email: string;
+  /** GUEST_VERIFIED only, as the two below. */
+  userId?: string;
   guestAccessToken?: string;
   guestAccessExpiresInSeconds?: number;
 }
@@ -328,8 +251,6 @@ export interface ConfirmRequesterRequest {
   /** Used only when the guest is created, as `phone`. */
   fullName: string;
   phone?: string;
-  /** Buyer of the ring. A guest whose order has the proven address is the same person. */
-  buyerUserId: string;
 }
 
 export interface ConfirmRequesterResponse {
@@ -363,7 +284,6 @@ export interface ValidateGuestAccessTokenResponse {
   customerIdentityId: string;
   expiresAt: string;
   checkoutGuestSessionId?: string;
-  scope: GuestAccessScope;
 }
 
 export interface RevokeGuestSessionRequest {
@@ -447,7 +367,6 @@ export interface PublicUserMessage {
   fullName: string;
   accountType: AccountType;
   phone?: string;
-  phoneVerifiedAt?: string;
   hasPassword: boolean;
   googleLinked: boolean;
   status: string;
@@ -673,7 +592,6 @@ export interface IamServiceHandler {
   ): Promise<UserResponse>;
   getCurrentUser(request: GetCurrentUserRequest): Promise<UserResponse>;
   updateMyProfile(request: UpdateMyProfileRequest): Promise<UserResponse>;
-  verifyMyPhone(request: VerifyMyPhoneRequest): Promise<VerifyMyPhoneResponse>;
   getMyAuthorization(
     request: GetMyAuthorizationRequest,
   ): Promise<GetUserAuthorizationResponse>;
@@ -715,10 +633,6 @@ export interface IamServiceHandler {
   checkPermissions(
     request: CheckPermissionsRequest,
   ): Promise<AuthorizationDecisionResponse>;
-  confirmGuestIdentityVerification(
-    request: ConfirmGuestIdentityVerificationRequest,
-  ): Promise<ConfirmGuestIdentityVerificationResponse>;
-  setGuestEmail(request: SetGuestEmailRequest): Promise<SetGuestEmailResponse>;
   sendGuestEmailCode(
     request: SendGuestEmailCodeRequest,
   ): Promise<EmailCodeChallenge>;

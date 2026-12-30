@@ -587,7 +587,7 @@ model orders {
   status             String
   fulfillment_method String
   recipient_name     String
-  recipient_phone    String
+  recipient_phone    String?
   delivery_address   Json?
   delivery_fee_vnd   BigInt             @default(0)
   extra_fee_vnd      BigInt             @default(0)

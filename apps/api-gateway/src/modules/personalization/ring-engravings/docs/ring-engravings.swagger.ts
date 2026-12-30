@@ -50,10 +50,10 @@ export function ApiGetRingEngravingsDocs() {
   return applyDecorators(
     ApiEngravingRoute(
       'The engravings of an ordered ring, and what to do for them',
-      'A signed-in customer or a guest with a verified phone.',
+      'A signed-in customer or a guest with a verified email.',
     ),
     ApiForbiddenResponse({
-      description: '`ORDER_CUSTOMER_ONLY`: a guest without a verified phone',
+      description: '`ORDER_CUSTOMER_ONLY`: a guest without a verified email',
     }),
     ringNotFound(),
   );

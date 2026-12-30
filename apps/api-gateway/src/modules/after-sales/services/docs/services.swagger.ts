@@ -22,7 +22,7 @@ export function ApiListServicesDocs() {
     ApiOperation({
       summary: 'The after-sales services and what they cost',
       description:
-        'A signed-in person, or a guest with a verified phone or email. Only the services the store offers now.',
+        'A signed-in person, or a guest with a verified email. Only the services the store offers now.',
     }),
     ApiSuccessResponse({ type: CareServiceDto, isArray: true }),
   );

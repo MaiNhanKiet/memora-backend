@@ -152,12 +152,6 @@ export class IamGoogleEnvironment {
   GOOGLE_CLIENT_ID!: string;
 }
 
-export class IamFirebaseEnvironment {
-  @Expose()
-  @EnvNonEmptyText(128)
-  FIREBASE_PROJECT_ID!: string;
-}
-
 export interface IamEnv {
   NODE_ENV: NodeEnvName;
   IAM_GRPC_HOST: string;
@@ -192,8 +186,6 @@ export interface IamEnv {
   IAM_EMAIL_RATE_LIMIT_MAX: number;
   IAM_EMAIL_RATE_LIMIT_WINDOW_SECONDS: number;
   GOOGLE_CLIENT_ID: string | undefined;
-  /** Project that signs the phone ID tokens; undefined turns phone verification off. */
-  FIREBASE_PROJECT_ID: string | undefined;
   /** Queue Redis (QUEUE_REDIS_*) for security events sent to platform audit; undefined turns it off. */
   QUEUE_REDIS: QueueRedisEnv | undefined;
 }
@@ -228,15 +220,6 @@ export function validateIamEnv(
   ) {
     throw new Error(
       'Environment validation failed: IAM_REFRESH_IDLE_TTL_SECONDS must be less than or equal to IAM_REFRESH_ABSOLUTE_TTL_SECONDS',
-    );
-  }
-
-  if (
-    validated.NODE_ENV === 'production' &&
-    !isEmpty(source.FIREBASE_AUTH_EMULATOR_HOST)
-  ) {
-    throw new Error(
-      'Environment validation failed: FIREBASE_AUTH_EMULATOR_HOST must not be set in production, it accepts unsigned phone tokens',
     );
   }
 
@@ -281,9 +264,6 @@ export function validateIamEnv(
     IAM_EMAIL_RATE_LIMIT_WINDOW_SECONDS:
       validated.IAM_EMAIL_RATE_LIMIT_WINDOW_SECONDS,
     GOOGLE_CLIENT_ID: parseOptionalGoogleClientId(source.GOOGLE_CLIENT_ID),
-    FIREBASE_PROJECT_ID: parseOptionalFirebaseProjectId(
-      source.FIREBASE_PROJECT_ID,
-    ),
     QUEUE_REDIS: readOptionalQueueRedisEnv(source),
   };
 }
@@ -331,7 +311,6 @@ export const iamConfig = registerAs('iam', () => {
     emailRateLimitMax: env.IAM_EMAIL_RATE_LIMIT_MAX,
     emailRateLimitWindowSeconds: env.IAM_EMAIL_RATE_LIMIT_WINDOW_SECONDS,
     googleClientId: env.GOOGLE_CLIENT_ID,
-    firebaseProjectId: env.FIREBASE_PROJECT_ID,
     queueRedis: env.QUEUE_REDIS,
   };
 });
@@ -352,14 +331,6 @@ function parseOptionalGoogleClientId(value: unknown): string | undefined {
   }
   return validateEnv(IamGoogleEnvironment, { GOOGLE_CLIENT_ID: value })
     .GOOGLE_CLIENT_ID;
-}
-
-function parseOptionalFirebaseProjectId(value: unknown): string | undefined {
-  if (isEmpty(value)) {
-    return undefined;
-  }
-  return validateEnv(IamFirebaseEnvironment, { FIREBASE_PROJECT_ID: value })
-    .FIREBASE_PROJECT_ID;
 }
 
 function isEmpty(value: unknown): boolean {

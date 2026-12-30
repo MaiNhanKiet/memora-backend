@@ -16,7 +16,7 @@ export interface ListedDelivery {
   readonly orderCode: string;
   readonly customerId: string;
   readonly recipientName: string;
-  readonly recipientPhone: string;
+  readonly recipientPhone?: string;
   /** Undefined: the customer collects the order since then. */
   readonly address?: string;
   /** `YYYY-MM-DD` */

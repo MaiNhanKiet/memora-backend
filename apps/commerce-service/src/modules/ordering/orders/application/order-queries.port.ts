@@ -34,7 +34,7 @@ export interface ListedOrder {
   readonly status: OrderStatus;
   readonly fulfillmentMethod: FulfillmentMethod;
   readonly recipientName: string;
-  readonly recipientPhone: string;
+  readonly recipientPhone?: string;
   readonly createdAt: Date;
   readonly ringCount: number;
   readonly firstRingName: string;

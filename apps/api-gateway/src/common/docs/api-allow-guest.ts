@@ -15,7 +15,6 @@ export function ApiAllowGuest(options: AllowGuestOptions) {
   if (options.session === true) {
     decorators.push(ApiSecurity('guest-session'));
   }
-  // Also with `claims`: Swagger has one header for both kinds of access.
   if (options.verified === true) {
     decorators.push(ApiSecurity('guest-access'));
   }

@@ -13,7 +13,7 @@ import "ordering/v1/ordering.proto";
 // Errors carry a stable code as the message: SHORTAGE_REASONS and ORDER_REASONS in
 // libs/contracts/src/ordering.
 
-// A buyer is a customer or a guest with a verified phone; an order of somebody else is not found.
+// A buyer is a customer or a guest with a verified email; an order of somebody else is not found.
 service OrderShortageService {
   // Stones that can take the place of the missing one. Empty for a blank.
   rpc ListSubstitutes (ShortageRequest) returns (SubstituteListResponse);

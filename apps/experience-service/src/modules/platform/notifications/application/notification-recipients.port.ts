@@ -6,7 +6,7 @@ export interface NotificationRecipients {
   /** Every ACTIVE user of the role. Rejects with an HTTP exception when IAM does not answer. */
   activeUserIdsByRole(roleCode: string): Promise<string[]>;
   /**
-   * Where the emails of an ACTIVE user go: a verified address, or what a guest left with an order.
+   * Where the emails of an ACTIVE user or guest go: only a verified address.
    * Rejects when IAM does not answer.
    */
   emailOf(userId: string): Promise<string | undefined>;

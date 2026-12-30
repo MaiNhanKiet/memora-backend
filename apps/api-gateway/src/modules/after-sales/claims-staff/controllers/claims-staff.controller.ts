@@ -19,7 +19,7 @@ import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
 import { toGrpcPagination } from '../../../../common/mappers/grpc-pagination.mapper';
 import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
 import { IamGrpcClient } from '../../../iam/clients/iam-grpc.client';
-import type { EmailCodeChallengeDto } from '../../../iam/guest-identity/dto/response/guest-email.response.dto';
+import type { EmailCodeChallengeDto } from '../../../iam/guest-identity/dto/response/guest-identity.response.dto';
 import { toEmailCodeChallengeDto } from '../../../iam/guest-identity/mappers/guest-identity-http.mapper';
 import type { DepositDto } from '../../../ordering/payments/dto/order-payment.dto';
 import { toDepositDto } from '../../../ordering/payments/mappers/order-payment-http.mapper';

@@ -1,52 +1,24 @@
 import {
-  GUEST_EMAIL_OUTCOME,
   GUEST_VERIFICATION_OUTCOME,
-  type ConfirmGuestIdentityVerificationResponse,
   type EmailCodeChallenge,
   type VerifyGuestEmailResponse,
 } from '@app/contracts';
 import type {
   EmailCodeChallengeDto,
-  GuestEmailResponseDto,
-} from '../dto/response/guest-email.response.dto';
-import type { GuestVerificationResponseDto } from '../dto/response/guest-verification.response.dto';
+  GuestVerificationResponseDto,
+} from '../dto/response/guest-identity.response.dto';
 
 /** ACCOUNT_EXISTS never carries a user id or an access token. */
-export function toGuestVerificationResponse(
-  result: ConfirmGuestIdentityVerificationResponse,
-): GuestVerificationResponseDto {
-  const { outcome, phone } = result;
-  if (outcome === GUEST_VERIFICATION_OUTCOME.GUEST_VERIFIED) {
-    return {
-      outcome,
-      phone,
-      userId: result.userId,
-      guestAccessToken: result.guestAccessToken,
-      guestAccessExpiresInSeconds: result.guestAccessExpiresInSeconds,
-    };
-  }
-  const { guestSessionToken, guestSessionExpiresAt } = result;
-  return {
-    outcome,
-    phone,
-    ...(guestSessionToken ? { guestSessionToken, guestSessionExpiresAt } : {}),
-  };
-}
-
-/** Only a guest gets an access. */
-export function toGuestEmailResponse({
+export function toGuestVerificationResponse({
   outcome,
+  email,
+  userId,
   guestAccessToken,
   guestAccessExpiresInSeconds,
-}: VerifyGuestEmailResponse): GuestEmailResponseDto {
-  const isGuest = outcome === GUEST_EMAIL_OUTCOME.GUEST_VERIFIED;
-  return {
-    outcome,
-    guestAccessToken: isGuest ? (guestAccessToken ?? null) : null,
-    guestAccessExpiresInSeconds: isGuest
-      ? (guestAccessExpiresInSeconds ?? null)
-      : null,
-  };
+}: VerifyGuestEmailResponse): GuestVerificationResponseDto {
+  return outcome === GUEST_VERIFICATION_OUTCOME.GUEST_VERIFIED
+    ? { outcome, email, userId, guestAccessToken, guestAccessExpiresInSeconds }
+    : { outcome, email };
 }
 
 export function toEmailCodeChallengeDto({

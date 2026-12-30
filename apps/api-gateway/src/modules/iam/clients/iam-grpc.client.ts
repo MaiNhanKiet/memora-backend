@@ -1,19 +1,10 @@
-import {
-  HttpException,
-  HttpStatus,
-  Inject,
-  Injectable,
-  OnModuleInit,
-} from '@nestjs/common';
+import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ClientGrpc } from '@nestjs/microservices';
 import {
-  ERROR_CODES,
   INTERNAL_GRPC_AUTH_METADATA_KEY,
-  isRecord,
   mapGrpcErrorToHttpException,
 } from '@app/common';
-import { IAM_ERROR } from '@app/contracts';
 import type {
   AccessPrincipalResponse,
   AuthenticateGoogleRequest,
@@ -45,12 +36,8 @@ import type {
   UpdateMyProfileRequest,
   GetMyAuthorizationRequest,
   GetUserAuthorizationResponse,
-  ConfirmGuestIdentityVerificationRequest,
-  ConfirmGuestIdentityVerificationResponse,
   EmailCodeChallenge,
   SendRequesterCodeRequest,
-  SetGuestEmailRequest,
-  SetGuestEmailResponse,
   CreateGuestSessionRequest,
   CreateGuestSessionResponse,
   ValidateGuestSessionRequest,
@@ -93,8 +80,6 @@ import type {
   UserResponse,
   VerifyGuestEmailRequest,
   VerifyGuestEmailResponse,
-  VerifyMyPhoneRequest,
-  VerifyMyPhoneResponse,
 } from '@app/contracts';
 import { createOutgoingGrpcMetadata } from '@app/logger';
 import type { Metadata } from '@grpc/grpc-js';
@@ -194,18 +179,6 @@ interface IamServiceClient {
     request: GetMyAuthorizationRequest,
     metadata?: Metadata,
   ): Observable<GetUserAuthorizationResponse>;
-  verifyMyPhone(
-    request: VerifyMyPhoneRequest,
-    metadata?: Metadata,
-  ): Observable<VerifyMyPhoneResponse>;
-  confirmGuestIdentityVerification(
-    request: ConfirmGuestIdentityVerificationRequest,
-    metadata?: Metadata,
-  ): Observable<ConfirmGuestIdentityVerificationResponse>;
-  setGuestEmail(
-    request: SetGuestEmailRequest,
-    metadata?: Metadata,
-  ): Observable<SetGuestEmailResponse>;
   sendGuestEmailCode(
     request: { email: string },
     metadata?: Metadata,
@@ -522,18 +495,9 @@ export class IamGrpcClient implements OnModuleInit {
     );
   }
 
-  updateMyProfile(
-    accessCredential: string,
-    fullName: string,
-  ): Promise<UserResponse> {
+  updateMyProfile(request: UpdateMyProfileRequest): Promise<UserResponse> {
     return this.unary((metadata) =>
-      this.iamService.updateMyProfile({ accessCredential, fullName }, metadata),
-    );
-  }
-
-  verifyMyPhone(request: VerifyMyPhoneRequest): Promise<VerifyMyPhoneResponse> {
-    return this.unary((metadata) =>
-      this.iamService.verifyMyPhone(request, metadata),
+      this.iamService.updateMyProfile(request, metadata),
     );
   }
 
@@ -542,20 +506,6 @@ export class IamGrpcClient implements OnModuleInit {
   ): Promise<GetUserAuthorizationResponse> {
     return this.unary((metadata) =>
       this.iamService.getMyAuthorization({ accessCredential }, metadata),
-    );
-  }
-
-  confirmGuestIdentityVerification(
-    request: ConfirmGuestIdentityVerificationRequest,
-  ): Promise<ConfirmGuestIdentityVerificationResponse> {
-    return this.unary((metadata) =>
-      this.iamService.confirmGuestIdentityVerification(request, metadata),
-    );
-  }
-
-  setGuestEmail(request: SetGuestEmailRequest): Promise<SetGuestEmailResponse> {
-    return this.unary((metadata) =>
-      this.iamService.setGuestEmail(request, metadata),
     );
   }
 
@@ -743,7 +693,7 @@ export class IamGrpcClient implements OnModuleInit {
         call(metadata).pipe(timeout(IAM_RPC_TIMEOUT_MS)),
       );
     } catch (error: unknown) {
-      throw toHttpException(error);
+      throw mapGrpcErrorToHttpException(error);
     }
   }
 
@@ -752,25 +702,4 @@ export class IamGrpcClient implements OnModuleInit {
     metadata.set(INTERNAL_GRPC_AUTH_METADATA_KEY, this.internalSecret);
     return metadata;
   }
-}
-
-/**
- * The shared mapper drops the message of every 5xx. This one tells the client that phone
- * verification is off or Firebase does not answer, as opposed to IAM being down.
- */
-function toHttpException(error: unknown): HttpException {
-  if (
-    isRecord(error) &&
-    error.details === IAM_ERROR.PHONE_VERIFICATION_UNAVAILABLE
-  ) {
-    return new HttpException(
-      {
-        statusCode: HttpStatus.SERVICE_UNAVAILABLE,
-        code: ERROR_CODES.SERVICE_UNAVAILABLE,
-        message: IAM_ERROR.PHONE_VERIFICATION_UNAVAILABLE,
-      },
-      HttpStatus.SERVICE_UNAVAILABLE,
-    );
-  }
-  return mapGrpcErrorToHttpException(error);
 }

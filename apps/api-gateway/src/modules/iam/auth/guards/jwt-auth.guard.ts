@@ -7,7 +7,6 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AUTH_METADATA } from '@app/common';
-import { GUEST_ACCESS_SCOPE } from '@app/contracts';
 import { ACTOR_TYPE, parseActorContext, setActorContext } from '@app/logger';
 import type { Request } from 'express';
 import type { GatewayGuest } from '../../../../common/grpc/gateway-guest';
@@ -23,7 +22,6 @@ interface RequestWithPrincipal extends Request {
 interface GuestAllowance {
   readonly session?: boolean;
   readonly verified?: boolean;
-  readonly claims?: boolean;
 }
 
 const GUEST_SESSION_HEADER = 'x-guest-session';
@@ -91,12 +89,6 @@ export class JwtAuthGuard implements CanActivate {
     try {
       if (allowance.verified === true && accessToken !== undefined) {
         const result = await this.iam.validateGuestAccessToken(accessToken);
-        if (
-          result.scope === GUEST_ACCESS_SCOPE.CLAIMS &&
-          allowance.claims !== true
-        ) {
-          throw new UnauthorizedException();
-        }
         request.guest = {
           kind: 'VERIFIED_GUEST',
           customerIdentityId: result.customerIdentityId,

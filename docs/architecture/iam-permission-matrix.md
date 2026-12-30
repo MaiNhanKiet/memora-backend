@@ -103,7 +103,7 @@ IAM `CheckPermissions` needs **ALL** requested codes; `CheckRoles` needs **ANY**
 
 The owning service must still enforce:
 
-- Customer and guest: the owner key is `users.id`. A matching email or an unverified phone is not ownership. A guest access token is not a CUSTOMER JWT.
+- Customer and guest: the owner key is `users.id`. An email nobody proved, or a phone, is not ownership. A guest access token is not a CUSTOMER JWT.
 - `production.execute`: the assigned jeweler, the required active skill, an eligible work order.
 - `production.qc`: separation of duties (no self-QC).
 - `fingerprint.capture`: P1, consent, staff, device and capture session; no remote fingerprint upload.

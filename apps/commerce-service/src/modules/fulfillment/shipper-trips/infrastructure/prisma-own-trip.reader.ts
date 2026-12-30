@@ -105,7 +105,7 @@ export class PrismaOwnTripReader implements OwnTripReader {
           orderId: order.id,
           orderCode: order.order_code,
           recipientName: order.recipient_name,
-          recipientPhone: order.recipient_phone,
+          recipientPhone: order.recipient_phone ?? undefined,
           ...readAddress(order.delivery_address),
           point: readPoint(order.delivery_address),
           arrivesAt: stop.estimated_arrival_at ?? undefined,

@@ -73,8 +73,8 @@ export class UnassignedDeliveryDto {
   @ApiProperty()
   recipientName!: string;
 
-  @ApiProperty({ example: '0901234567' })
-  recipientPhone!: string;
+  @ApiProperty({ type: String, nullable: true, example: '0901234567' })
+  recipientPhone!: string | null;
 
   @ApiProperty()
   address!: string;
@@ -151,8 +151,8 @@ export class DeliveryTripStopDto {
   @ApiProperty()
   recipientName!: string;
 
-  @ApiProperty({ example: '0901234567' })
-  recipientPhone!: string;
+  @ApiProperty({ type: String, nullable: true, example: '0901234567' })
+  recipientPhone!: string | null;
 
   @ApiProperty()
   address!: string;

@@ -44,7 +44,7 @@ export interface StaffDelivery {
   orderId: string;
   orderCode: string;
   recipientName: string;
-  recipientPhone: string;
+  recipientPhone?: string;
   /** Absent: the customer collects the order since then. */
   address?: string;
   /** `YYYY-MM-DD` */

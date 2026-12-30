@@ -8,8 +8,8 @@ import {
 describe('violatedUniqueConstraint', () => {
   it('names a partial unique index', () => {
     expect(
-      violatedUniqueConstraint(uniqueViolation('users_phone_verified_uq')),
-    ).toBe(IAM_UNIQUE.VERIFIED_PHONE);
+      violatedUniqueConstraint(uniqueViolation('users_email_verified_uq')),
+    ).toBe(IAM_UNIQUE.VERIFIED_EMAIL);
   });
 
   it('is still a unique violation when the name is missing', () => {

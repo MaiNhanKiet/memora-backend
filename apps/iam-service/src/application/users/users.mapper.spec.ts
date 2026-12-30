@@ -17,16 +17,18 @@ describe('toPublicUserMessage', () => {
     expect(JSON.stringify(message)).not.toMatch(/stored-hash|google-subject/);
   });
 
-  it('sends an empty email for a guest and leaves out empty fields', () => {
-    const message = toPublicUserMessage(toPublicUser(guestUser()));
+  it('sends an empty email when there is none and leaves out empty fields', () => {
+    const message = toPublicUserMessage(
+      toPublicUser(guestUser({ email: null, emailVerifiedAt: null })),
+    );
 
     expect(message).toMatchObject({
       email: '',
       accountType: 'GUEST',
-      phone: '+84912345678',
       hasPassword: false,
       googleLinked: false,
     });
+    expect(message).not.toHaveProperty('phone');
     expect(message).not.toHaveProperty('emailVerifiedAt');
     expect(message).not.toHaveProperty('lastLoginAt');
   });

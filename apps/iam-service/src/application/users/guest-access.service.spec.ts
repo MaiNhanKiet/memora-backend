@@ -10,7 +10,6 @@ function setup(guest: ReturnType<typeof guestUser> | null) {
   const store = {
     getAccess: jest.fn().mockResolvedValue({
       guestUserId: GUEST_ID,
-      scope: 'guest',
       expiresAtMs: Date.now() + 60_000,
     }),
     deleteAccessForGuest: jest.fn().mockResolvedValue(undefined),
@@ -53,7 +52,6 @@ describe('GuestAccessService.validateAccessToken', () => {
     );
     t.store.getAccess.mockResolvedValue({
       guestUserId: GUEST_ID,
-      scope: 'guest',
       expiresAtMs: Date.now() - 1,
     });
     await expect(t.service.validateAccessToken(TOKEN)).rejects.toBeInstanceOf(

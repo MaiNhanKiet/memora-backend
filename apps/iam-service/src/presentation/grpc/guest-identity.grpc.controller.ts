@@ -11,10 +11,6 @@ import type {
   ValidateGuestAccessTokenResponse,
   ValidateGuestSessionRequest,
   ValidateGuestSessionResponse,
-  ConfirmGuestIdentityVerificationRequest,
-  ConfirmGuestIdentityVerificationResponse,
-  SetGuestEmailRequest,
-  SetGuestEmailResponse,
   EmailCodeChallenge,
   SendGuestEmailCodeRequest,
   SendRequesterCodeRequest,
@@ -23,11 +19,9 @@ import type {
 } from '@app/contracts';
 import { GuestAccessService } from '../../application/users/guest-access.service';
 import { GuestEmailService } from '../../application/users/guest-email.service';
-import { GuestIdentityService } from '../../application/users/guest-identity.service';
 import {
   optionalText,
   requireChallengeId,
-  requireFirebaseIdToken,
   requireOtp,
   requireText,
   requireUserId,
@@ -38,34 +32,9 @@ import { InternalGrpcAuthGuard } from './internal-grpc-auth.guard';
 @UseGuards(InternalGrpcAuthGuard)
 export class GuestIdentityGrpcController {
   constructor(
-    private readonly guests: GuestIdentityService,
     private readonly guestAccess: GuestAccessService,
     private readonly guestEmails: GuestEmailService,
   ) {}
-
-  @GrpcMethod('IamService', 'ConfirmGuestIdentityVerification')
-  confirmGuestIdentityVerification(
-    request: ConfirmGuestIdentityVerificationRequest,
-  ): Promise<ConfirmGuestIdentityVerificationResponse> {
-    return this.guests.confirmVerification({
-      firebaseIdToken: requireFirebaseIdToken(request.firebaseIdToken),
-      fullName: optionalText(request.fullName, 'Full name', 150),
-      guestSessionToken: request.guestSessionToken,
-      clientIp: clientIp(request.clientIp),
-    });
-  }
-
-  @GrpcMethod('IamService', 'SetGuestEmail')
-  async setGuestEmail(
-    request: SetGuestEmailRequest,
-  ): Promise<SetGuestEmailResponse> {
-    return {
-      email: await this.guests.setEmail(
-        requireUserId(request.guestUserId),
-        requireText(request.email, 'Email', 255),
-      ),
-    };
-  }
 
   @GrpcMethod('IamService', 'SendGuestEmailCode')
   sendGuestEmailCode(
@@ -80,10 +49,12 @@ export class GuestIdentityGrpcController {
   verifyGuestEmail(
     request: VerifyGuestEmailRequest,
   ): Promise<VerifyGuestEmailResponse> {
-    return this.guestEmails.verifyAccessCode(
-      requireChallengeId(request.challengeId),
-      requireOtp(request.code),
-    );
+    return this.guestEmails.verifyAccessCode({
+      challengeId: requireChallengeId(request.challengeId),
+      code: requireOtp(request.code),
+      fullName: optionalText(request.fullName, 'Full name', 150),
+      guestSessionToken: request.guestSessionToken,
+    });
   }
 
   @GrpcMethod('IamService', 'SendRequesterCode')
@@ -107,7 +78,6 @@ export class GuestIdentityGrpcController {
         code: requireOtp(request.code),
         fullName: requireText(request.fullName, 'Full name', 150),
         phone: optionalText(request.phone, 'Phone', 30),
-        buyerUserId: requireUserId(request.buyerUserId),
       }),
     };
   }

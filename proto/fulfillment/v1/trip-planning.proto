@@ -55,7 +55,7 @@ message UnassignedDelivery {
   string shift = 6;
   // NEW, TAKEN_OFF, NO_SHIPPER, NO_ROOM, TOO_LATE.
   string cause = 7;
-  string recipient_phone = 8;
+  optional string recipient_phone = 8;
 }
 
 message TripStop {
@@ -64,7 +64,7 @@ message TripStop {
   string order_id = 3;
   string order_code = 4;
   string recipient_name = 5;
-  string recipient_phone = 6;
+  optional string recipient_phone = 6;
   string address = 7;
   optional string address_note = 8;
   double lat = 9;

@@ -11,7 +11,7 @@ import "pricing/v1/pricing.proto";
 
 // Orders and their payments (docs/plans/active/ordering-v3.md, part 5a; the balance and collecting at
 // the store: docs/plans/active/fulfillment-v3.md, part 7a).
-// A buyer is a customer or a guest with a verified phone; an order of somebody else is not found.
+// A buyer is a customer or a guest with a verified email; an order of somebody else is not found.
 // The Gateway checks the permission of the staff methods.
 // Errors carry a stable code as the message: ORDER_REASONS in
 // libs/contracts/src/ordering/ordering.grpc.ts.
@@ -92,7 +92,7 @@ message OrderPlaceRequest {
   string fulfillment_method = 3;
   optional OrderAddress delivery_address = 4;
   string recipient_name = 5;
-  string recipient_phone = 6;
+  optional string recipient_phone = 6;
   // What the customer saw. Only compared.
   int64 expected_total_vnd = 7;
   // Of the preview. Only with an engraving.
@@ -290,7 +290,7 @@ message OrderDetail {
   string status = 3;
   string fulfillment_method = 4;
   string recipient_name = 5;
-  string recipient_phone = 6;
+  optional string recipient_phone = 6;
   optional OrderAddress delivery_address = 7;
   OrderAmounts amounts = 8;
   repeated OrderRing rings = 9;
@@ -438,7 +438,7 @@ message OrderFulfillmentRequest {
   string fulfillment_method = 3;
   optional OrderAddress delivery_address = 4;
   string recipient_name = 5;
-  string recipient_phone = 6;
+  optional string recipient_phone = 6;
 }
 
 message OrderTimelineEntry {

@@ -174,7 +174,7 @@ export class PrismaOrderReader implements OrderReader {
       status: row.status as OrderStatus,
       fulfillmentMethod: row.fulfillment_method as FulfillmentMethod,
       recipientName: row.recipient_name,
-      recipientPhone: row.recipient_phone,
+      recipientPhone: row.recipient_phone ?? undefined,
       address: readAddress(row.delivery_address),
       deliveryFeeVnd: row.delivery_fee_vnd,
       extraFeeVnd: row.extra_fee_vnd,

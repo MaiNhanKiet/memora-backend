@@ -37,9 +37,6 @@ service IamService {
 
   rpc GetCurrentUser (GetCurrentUserRequest) returns (UserResponse);
   rpc UpdateMyProfile (UpdateMyProfileRequest) returns (UserResponse);
-  // Sets the caller's verified phone from a Firebase phone proof. When a guest profile owns the
-  // phone, nothing changes until the caller agrees to move that guest's data (merge_guest_data).
-  rpc VerifyMyPhone (VerifyMyPhoneRequest) returns (VerifyMyPhoneResponse);
   rpc GetMyAuthorization (GetMyAuthorizationRequest) returns (GetUserAuthorizationResponse);
   rpc GetUserById (GetUserByIdRequest) returns (UserResponse);
   rpc ListUsers (ListUsersRequest) returns (ListUsersResponse);
@@ -60,13 +57,8 @@ service IamService {
   rpc CheckRoles (CheckRolesRequest) returns (AuthorizationDecisionResponse);
   rpc CheckPermissions (CheckPermissionsRequest) returns (AuthorizationDecisionResponse);
 
-  // Finds or creates the GUEST user of a phone proven through Firebase.
-  rpc ConfirmGuestIdentityVerification (ConfirmGuestIdentityVerificationRequest) returns (ConfirmGuestIdentityVerificationResponse);
-
-  // The address of a guest for the messages about their orders. Not verified; a verified one stays.
-  rpc SetGuestEmail (SetGuestEmailRequest) returns (SetGuestEmailResponse);
-
-  // A code to an email address, so a guest can see their claims. The answer never says who has the address.
+  // A code to an email address, so a guest can order and see their orders and claims. The answer never says
+  // who has the address. VerifyGuestEmail finds or creates the GUEST user of the proven address.
   rpc SendGuestEmailCode (SendGuestEmailCodeRequest) returns (EmailCodeChallenge);
   rpc VerifyGuestEmail (VerifyGuestEmailRequest) returns (VerifyGuestEmailResponse);
 
@@ -139,7 +131,7 @@ message RegisterRequest {
   string full_name = 1;
   string email = 2;
   string password = 3;
-  // Unverified. Ignored when guest_access_token is set: the guest's verified phone is kept.
+  // Contact data, never proven.
   optional string phone = 4;
   // Raw X-Guest-Access value. Binds the registration to that GUEST user.
   optional string guest_access_token = 5;
@@ -309,34 +301,11 @@ message GetCurrentUserRequest {
 }
 
 message UpdateMyProfileRequest {
-  reserved 3, 4;
-  reserved "phone", "clear_phone";
   string access_credential = 1;
   optional string full_name = 2;
-}
-
-message VerifyMyPhoneRequest {
-  string access_credential = 1;
-  string firebase_id_token = 2;
-  // Consent to move the data of the guest profile that owns this phone.
-  bool merge_guest_data = 3;
-}
-
-message GuestDataSummary {
-  int32 order_count = 1;
-  int32 design_count = 2;
-  int32 claim_count = 3;
-}
-
-message VerifyMyPhoneResponse {
-  // VERIFIED or CONSENT_REQUIRED.
-  string status = 1;
-  string phone = 2;
-  bool merged_guest_data = 3;
-  // Only when status is CONSENT_REQUIRED.
-  GuestDataSummary guest_data = 4;
-  // Only when status is VERIFIED.
-  PublicUser user = 5;
+  // Contact data, never proven.
+  optional string phone = 3;
+  bool clear_phone = 4;
 }
 
 message GetMyAuthorizationRequest {
@@ -390,8 +359,8 @@ message AuthSessionResponse {
 }
 
 message PublicUser {
-  reserved 5, 11;
-  reserved "auth_provider";
+  reserved 5, 11, 16;
+  reserved "auth_provider", "phone_verified_at";
   string id = 1;
   // Empty when the user has no email (guest).
   string email = 2;
@@ -409,7 +378,6 @@ message PublicUser {
   string account_type = 13;
   bool has_password = 14;
   bool google_linked = 15;
-  optional string phone_verified_at = 16;
 }
 
 message ListUsersRequest {
@@ -586,43 +554,6 @@ message RolePermissionGrantResponse {
   string permission_code = 2;
 }
 
-message ConfirmGuestIdentityVerificationRequest {
-  reserved 1, 2;
-  reserved "challenge_id", "otp";
-  // Raw X-Guest-Session value of the guest cart to bind at checkout.
-  optional string guest_session_token = 3;
-  string firebase_id_token = 4;
-  // Used only when the guest profile is created.
-  optional string full_name = 5;
-  string client_ip = 6;
-}
-
-message ConfirmGuestIdentityVerificationResponse {
-  reserved 1, 2, 3;
-  reserved "customer_identity_id", "guest_proof", "expires_in_seconds";
-  // GUEST_VERIFIED only.
-  string guest_access_token = 4;
-  int32 guest_access_expires_in_seconds = 5;
-  // GUEST_VERIFIED or ACCOUNT_EXISTS.
-  string outcome = 6;
-  // GUEST_VERIFIED only.
-  string user_id = 7;
-  string phone = 8;
-  // ACCOUNT_EXISTS only, when the caller sent no guest session.
-  optional string guest_session_token = 9;
-  optional string guest_session_expires_at = 10;
-}
-
-message SetGuestEmailRequest {
-  // users.id of the GUEST user, from the verified guest token.
-  string guest_user_id = 1;
-  string email = 2;
-}
-
-message SetGuestEmailResponse {
-  string email = 1;
-}
-
 message SendGuestEmailCodeRequest {
   string email = 1;
 }
@@ -636,14 +567,20 @@ message EmailCodeChallenge {
 message VerifyGuestEmailRequest {
   string challenge_id = 1;
   string code = 2;
+  // Used only when the guest is created.
+  optional string full_name = 3;
+  // Raw X-Guest-Session value of the guest cart to bind at checkout.
+  optional string guest_session_token = 4;
 }
 
 message VerifyGuestEmailResponse {
-  // GUEST_VERIFIED, ACCOUNT_EXISTS or NO_CLAIMS.
+  // GUEST_VERIFIED or ACCOUNT_EXISTS.
   string outcome = 1;
-  // GUEST_VERIFIED only. Opens claims and nothing else.
+  // GUEST_VERIFIED only, as user_id.
   optional string guest_access_token = 2;
   optional int32 guest_access_expires_in_seconds = 3;
+  string email = 4;
+  optional string user_id = 5;
 }
 
 message SendRequesterCodeRequest {
@@ -652,14 +589,14 @@ message SendRequesterCodeRequest {
 }
 
 message ConfirmRequesterRequest {
+  reserved 6;
+  reserved "buyer_user_id";
   string staff_user_id = 1;
   string challenge_id = 2;
   string code = 3;
   // Both only for a new guest.
   string full_name = 4;
   optional string phone = 5;
-  // Buyer of the ring. A guest whose order has the proven address is the same person.
-  string buyer_user_id = 6;
 }
 
 message ConfirmRequesterResponse {
@@ -689,12 +626,12 @@ message ValidateGuestAccessTokenRequest {
 }
 
 message ValidateGuestAccessTokenResponse {
+  reserved 4;
+  reserved "scope";
   // users.id of the GUEST user (name kept until every service moves to V3).
   string customer_identity_id = 1;
   string expires_at = 2;
   optional string checkout_guest_session_id = 3;
-  // guest-order (proven phone) or guest-claim (proven email, claims only).
-  string scope = 4;
 }
 
 message RevokeGuestSessionRequest {

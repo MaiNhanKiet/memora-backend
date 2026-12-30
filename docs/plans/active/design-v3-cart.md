@@ -15,7 +15,7 @@ Out, with the Design step: Studio, drafts, engraving, Digital Memory, Custom rin
 
 ## 2. API list (6)
 
-All paths are under `/api/v1`. The caller is a customer (Bearer), a guest with a verified phone (`X-Guest-Access`) or a guest session (`X-Guest-Session`); staff get 403 `CART_CUSTOMER_ONLY`. Every route answers the whole cart.
+All paths are under `/api/v1`. The caller is a customer (Bearer), a guest with a verified email (`X-Guest-Access`) or a guest session (`X-Guest-Session`); staff get 403 `CART_CUSTOMER_ONLY`. Every route answers the whole cart.
 
 | # | API | Change |
 |---|---|---|
@@ -52,7 +52,7 @@ Dropped: `POST /cart/abandon`.
 | Jest | 1,492 passed, 5 skipped, 1 failed: the legacy `pickup-holiday.spec.ts` (fixed date 2026-12-17). The 217 saved tests of Selling V3 pass with the moved code |
 | Local stack, 26 live checks over HTTP | PASS: guest session, customer, staff; shortage, unpublished ring, price change, three claims at once, four changes at once |
 | Test page in a browser | PASS: add, change, check, sign in, claim |
-| The cart of a guest with a verified phone, live | NOT RUN: needs the Firebase emulator |
+| The cart of a guest with a verified email, live | NOT RUN |
 | CI, Docker image builds, the server | NOT RUN |
 
 Open:

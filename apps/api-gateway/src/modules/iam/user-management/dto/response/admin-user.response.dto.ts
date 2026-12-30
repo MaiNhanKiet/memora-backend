@@ -23,9 +23,6 @@ export class AdminUserResponseDto {
   @ApiPropertyOptional({ example: '+84******678' })
   phoneMasked?: string;
 
-  @ApiPropertyOptional({ format: 'date-time' })
-  phoneVerifiedAt?: string;
-
   @ApiProperty()
   hasPassword!: boolean;
 

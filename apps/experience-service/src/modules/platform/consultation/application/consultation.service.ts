@@ -421,7 +421,7 @@ export class ConsultationService {
 
   /**
    * AI-006. Keeps a question for a Manager. No model gets it, and the assistant does not answer.
-   * The Manager has to know who asks, so an anonymous guest signs in or proves a phone first.
+   * The Manager has to know who asks, so an anonymous guest signs in or proves an email first.
    */
   async keepForStore({
     actor,
@@ -626,7 +626,7 @@ export class ConsultationService {
   }
 
   /**
-   * AI-005: an account or a guest who proved a phone or email takes over the conversations of the
+   * AI-005: an account or a guest who proved an email takes over the conversations of the
    * anonymous session it chatted in. The Gateway sends the session id IAM returned for the guest
    * token; it is never chosen by the client. A second call finds nothing left to move.
    */
@@ -748,7 +748,7 @@ interface OwnedConversation {
   readonly title?: string;
 }
 
-/** Everybody can chat. V3 knows a guest who proved a phone or email by `users.id`. */
+/** Everybody can chat. V3 knows a guest who proved an email by `users.id`. */
 function readActor(wire: SendAiMessageRequest['actor']): {
   owner: ConversationOwner;
   audience: Audience;

@@ -6,7 +6,6 @@ import { RedisRefreshSessionStore } from './refresh-session.store';
 import { RedisGuestAccessStore } from './guest-access.store';
 import { RedisGuestEmailCodeStore } from './guest-email-code.store';
 import { RedisPendingRegistrationStore } from './pending-registration.store';
-import { RedisPhoneProofStore } from './phone-proof.store';
 import { RedisMemoryPinResetOtpStore } from './memory-pin-reset-otp.store';
 import { RedisService } from './redis.service';
 
@@ -16,7 +15,6 @@ import { RedisService } from './redis.service';
     RedisRefreshSessionStore,
     RedisPurposeTokenStore,
     RedisPendingRegistrationStore,
-    RedisPhoneProofStore,
     RedisMemoryPinResetOtpStore,
     RedisGuestAccessStore,
     RedisGuestEmailCodeStore,
@@ -29,7 +27,6 @@ import { RedisService } from './redis.service';
     RedisRefreshSessionStore,
     RedisPurposeTokenStore,
     RedisPendingRegistrationStore,
-    RedisPhoneProofStore,
     RedisGuestAccessStore,
     RedisGuestEmailCodeStore,
     RedisGoogleLinkIntentStore,

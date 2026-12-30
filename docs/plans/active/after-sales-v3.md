@@ -92,13 +92,12 @@ Gone from the Gateway in 8a, because no V3 service answers them: every route of 
 
 ### 3.2. Guests (E1, E2, A2, A3)
 
-- A guest is known by a verified phone (orders) or a verified email (claims). IAM owns both. Codes: 6 digits, stored as a hash in Redis, used once, 5 tries, the same waiting time and hourly limit per address as the registration code. The purpose is part of the hash: a code for looking up claims does not work at the counter and the other way round. The code of the counter also belongs to the staff member who asked for it.
-- E1 always gives the same answer. E2 tells the person who proved the address: `GUEST_VERIFIED` with an access, `ACCOUNT_EXISTS` (sign in instead, no token), `NO_CLAIMS` (nobody with this verified address).
-- The access of E2 opens only the claim routes. It is a new scope of the guest access; every other `@AllowGuest` route refuses it with 401, also for a guest who has orders with the same row (AFT-16). An access by phone opens the claims of the same row as well.
-- A3 `requester: { challengeId, code, fullName, phone? }`. Commerce first checks the ring and the text, then IAM uses the code and gives the person, then the claim is written. IAM takes, in this order: the row with this verified email (an account stays an account); the guest who bought this ring, when the unverified email of the order is this address, and marks it verified; else a new guest with name, verified email and the phone as not verified. A guest that is known and has no phone gets the one given now, also not verified.
+- A guest is known by a verified email, for orders and claims alike (changed 2026-12-30, instead of a phone for orders). IAM owns it. Codes: 6 digits, stored as a hash in Redis, used once, 5 tries, the same waiting time and hourly limit per address as the registration code. The purpose is part of the hash: the code of a guest does not work at the counter and the other way round. The code of the counter also belongs to the staff member who asked for it.
+- E1 always gives the same answer. E2 tells the person who proved the address: `GUEST_VERIFIED` with an access, `ACCOUNT_EXISTS` (sign in instead, no token). A new address becomes a guest with nothing to see yet. The access opens the orders and the claims of this person (`iam-v3-auth.md` section 3.3).
+- A3 `requester: { challengeId, code, fullName, phone? }`. Commerce first checks the ring and the text, then IAM uses the code and gives the person, then the claim is written. IAM takes, in this order: the row with this verified email (an account stays an account); else a new guest with name, verified email and the phone as not verified. A guest that is known and has no phone gets the one given now, also not verified.
 - `relation` (for example "given the ring by the buyer") is required when the requester is not the owner; for the owner it is ignored.
-- Registering with an address that a guest verified upgrades that guest and keeps the id. When the registration also carries the access of another guest (phone), that row is upgraded and the one with the email is merged into it, in one transaction, because both were proven. Signing up with Google does the same as a plain registration.
-- Merging a guest into an account also moves `after_sales.claims.requester_user_id`. The question before the merge also counts the claims.
+- Registering with an address that a guest verified upgrades that guest and keeps the id. When the registration also carries the access of another guest, that row is upgraded and the one with the email is merged into it, in one transaction, because both were proven. Signing up with Google does the same as a plain registration.
+- Merging two guests also moves `after_sales.claims.requester_user_id`.
 
 ### 3.3. A new claim (C2, A3)
 
@@ -353,7 +352,7 @@ Gone: activate, `POST …/pin`, PIN reset and its code, grants and invitations, 
 - [x] Live on the local stack with two instances: 163 of 163 PASS. Price list, a claim sent three times at once, questions, the ring at the store, proposal with stones and metal, a price that changed, agreed before the ring came, the counter with a code, a quick service handed back twice at once, a guest by email and what the access does not open, handed to the Manager, registering with one and with two proofs, merging into an account, overdue told once, the seven demo claims, the old routes gone
 - [x] No code in a log, a notice or the audit log: PASS
 - [x] The live checks of 3, 5b, 5c, 6b, 7a, 7b, 7c, 7d and 7e again: 736 of 736 PASS. After 16:00 the delivery ones need a later `delivery_cutoff_time`
-- [ ] Real emails (Resend) and real phone codes (Firebase): NOT RUN
+- [ ] Real emails (Resend): NOT RUN
 
 ### 8b
 

@@ -7,7 +7,7 @@ export function toStaffDeliveryDto(delivery: StaffDelivery): StaffDeliveryDto {
     orderId: delivery.orderId,
     orderCode: delivery.orderCode,
     recipientName: delivery.recipientName,
-    recipientPhone: delivery.recipientPhone,
+    recipientPhone: delivery.recipientPhone ?? null,
     address: delivery.address ?? null,
     deliveryDate: delivery.deliveryDate,
     shift: delivery.shift,

@@ -30,7 +30,7 @@ export interface OwnStop {
   readonly orderId: string;
   readonly orderCode: string;
   readonly recipientName: string;
-  readonly recipientPhone: string;
+  readonly recipientPhone?: string;
   readonly address: string;
   readonly addressNote?: string;
   readonly point: RoadPoint;

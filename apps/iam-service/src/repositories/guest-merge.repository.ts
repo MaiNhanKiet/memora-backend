@@ -1,15 +1,6 @@
-import { Injectable } from '@nestjs/common';
-import { Prisma, type User } from '../../generated/prisma/client';
-import { PrismaService } from '../persistence/prisma/prisma.service';
+import { Prisma } from '../../generated/prisma/client';
 
-/** What a guest profile owns, shown to the customer before they agree to the merge. */
-export type GuestDataSummary = {
-  orderCount: number;
-  designCount: number;
-  claimCount: number;
-};
-
-/** Rows moved per table; the only merge data the audit event may hold. */
+/** Rows moved per table. */
 export type GuestMergeCounts = {
   ringDesigns: number;
   orders: number;
@@ -23,94 +14,16 @@ export type GuestMergeCounts = {
   auditEvents: number;
 };
 
-type LockedUser = {
-  id: string;
-  accountType: string;
-  status: string;
-  phone: string | null;
-  phoneVerified: boolean;
-};
-
 /**
- * The single approved exception to schema ownership (docs/plans/active/iam-v3-auth.md
- * section 3.4): when a customer proves the phone of a guest profile, IAM moves the guest's
- * rows in the other schemas of `memora_v3`, because the move and the deletion of the guest
- * must be one transaction. `UserRepository.upgradeGuest` uses `moveGuestData` for the same
- * reason. Keep every cross-schema statement of IAM in this file. A new table that points to a
- * customer in `iam.users` needs a line in `moveGuestData`: until then its foreign key makes
- * the merge fail and roll back, it never loses data.
+ * Everything of `guestUserId` belongs to `accountUserId` afterwards. For two guests who turn out to be
+ * one person when they register (`UserRepository.upgradeGuest`).
+ *
+ * The single approved exception to schema ownership (docs/plans/active/iam-v3-auth.md section 3.4): IAM
+ * moves the guest's rows in the other schemas of `memora_v3`, because the move and the deletion of the
+ * guest must be one transaction. Keep every cross-schema statement of IAM in this file. A new table that
+ * points to a customer in `iam.users` needs a line here: until then its foreign key makes the merge fail
+ * and roll back, it never loses data.
  */
-@Injectable()
-export class GuestMergeRepository {
-  constructor(private readonly prisma: PrismaService) {}
-
-  async summarizeGuestData(guestUserId: string): Promise<GuestDataSummary> {
-    const [row] = await this.prisma.$queryRaw<GuestDataSummary[]>`
-      SELECT
-        (SELECT count(*)::int FROM ordering.orders
-          WHERE customer_id = ${guestUserId}::uuid) AS "orderCount",
-        (SELECT count(*)::int FROM design.ring_designs
-          WHERE customer_id = ${guestUserId}::uuid) AS "designCount",
-        (SELECT count(*)::int FROM after_sales.claims
-          WHERE requester_user_id = ${guestUserId}::uuid) AS "claimCount"
-    `;
-    return row ?? { orderCount: 0, designCount: 0, claimCount: 0 };
-  }
-
-  /**
-   * Moves everything of the guest to the account, deletes the guest and gives the account the
-   * verified phone. Returns null, with nothing changed, when either row is no longer what the
-   * caller saw (locked, upgraded, merged by another request, or the phone moved on).
-   */
-  merge(input: {
-    guestUserId: string;
-    accountUserId: string;
-    phone: string;
-  }): Promise<{ user: User; counts: GuestMergeCounts } | null> {
-    const { guestUserId, accountUserId, phone } = input;
-    return this.prisma.$transaction(async (tx) => {
-      const locked = await lockUsers(tx, [guestUserId, accountUserId]);
-      const guest = locked.find((user) => user.id === guestUserId);
-      const account = locked.find((user) => user.id === accountUserId);
-      if (
-        guest?.accountType !== 'GUEST' ||
-        guest.status !== 'ACTIVE' ||
-        !guest.phoneVerified ||
-        guest.phone !== phone ||
-        account?.accountType !== 'REGISTERED' ||
-        account.status !== 'ACTIVE'
-      ) {
-        return null;
-      }
-
-      const counts = await moveGuestData(tx, guestUserId, accountUserId);
-      // A row that still points to the guest fails here (foreign key) and undoes the move.
-      await tx.$executeRaw`DELETE FROM iam.users WHERE id = ${guestUserId}::uuid`;
-      const user = await tx.user.update({
-        where: { id: accountUserId },
-        data: { phone, phoneVerifiedAt: new Date() },
-      });
-      return { user, counts };
-    });
-  }
-}
-
-/** Locks in id order, so two merges that touch the same users cannot deadlock. */
-function lockUsers(
-  tx: Prisma.TransactionClient,
-  userIds: readonly string[],
-): Promise<LockedUser[]> {
-  return tx.$queryRaw<LockedUser[]>`
-    SELECT id, account_type AS "accountType", status, phone,
-           phone_verified_at IS NOT NULL AS "phoneVerified"
-    FROM iam.users
-    WHERE id IN (${Prisma.join(userIds.map((id) => Prisma.sql`${id}::uuid`))})
-    ORDER BY id
-    FOR UPDATE
-  `;
-}
-
-/** Everything of `guestUserId` belongs to `accountUserId` afterwards. */
 export async function moveGuestData(
   tx: Prisma.TransactionClient,
   guestUserId: string,

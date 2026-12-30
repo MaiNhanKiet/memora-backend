@@ -31,7 +31,7 @@ export function toOrderInvoiceDto(invoice: OrderInvoice): OrderInvoiceDto {
     orderedAt: invoice.orderedAt,
     buyerName: invoice.buyerName,
     recipientName: invoice.recipientName,
-    recipientPhone: invoice.recipientPhone,
+    recipientPhone: invoice.recipientPhone ?? null,
     fulfillmentMethod: invoice.fulfillmentMethod,
     deliveryAddress: invoice.deliveryAddress ?? null,
     rings: (invoice.rings ?? []).map(toInvoiceRingDto),

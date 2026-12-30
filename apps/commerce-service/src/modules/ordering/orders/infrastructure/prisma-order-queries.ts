@@ -79,7 +79,7 @@ interface ListedRow {
   status: string;
   fulfillment_method: string;
   recipient_name: string;
-  recipient_phone: string;
+  recipient_phone: string | null;
   created_at: Date;
   ring_count: number;
   first_ring_name: string | null;
@@ -323,7 +323,7 @@ function toListed(
     status: row.status as OrderStatus,
     fulfillmentMethod: row.fulfillment_method as FulfillmentMethod,
     recipientName: row.recipient_name,
-    recipientPhone: row.recipient_phone,
+    recipientPhone: row.recipient_phone ?? undefined,
     createdAt: row.created_at,
     ringCount: row.ring_count,
     firstRingName: row.first_ring_name ?? '',

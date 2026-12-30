@@ -18,7 +18,7 @@ export function toListedDeliveryRequestDto(
     orderCode: listed.orderCode,
     customerName: listed.customerName,
     recipientName: listed.recipientName,
-    recipientPhone: listed.recipientPhone,
+    recipientPhone: listed.recipientPhone ?? null,
     orderAddress: listed.orderAddress
       ? toOrderAddressDto(listed.orderAddress)
       : null,

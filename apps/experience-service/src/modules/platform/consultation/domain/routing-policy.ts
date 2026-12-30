@@ -84,7 +84,7 @@ function partFor(name: RoutedIntent): RoutePart {
 }
 
 /**
- * The link, or the way to it for somebody who may not open it. A guest who proved a phone or email
+ * The link, or the way to it for somebody who may not open it. A guest who proved an email
  * sees their orders and claims; the design studio and a new claim need an account (MF01 step 02,
  * MF04 step 01).
  */
