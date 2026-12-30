@@ -14,7 +14,7 @@ import { vietnamDate } from '../../../shared/vietnam-day';
 import { amountOfProposal, daysOf } from '../domain/claim-change';
 import {
   canDo,
-  canExchange,
+  exchangeOf,
   handoverOf,
   isOverdue,
   isReadyToStart,
@@ -222,15 +222,22 @@ function toPossiblePlans(
   offers: RepairOffers,
   { mostVnd }: RefundMoney,
   directReturnDays: number,
-): Pick<ClaimStaffDetail, 'proposals' | 'refundOffer'> {
+): Pick<
+  ClaimStaffDetail,
+  'proposals' | 'exchangeNeedsStoreFault' | 'refundOffer'
+> {
   const way = mostVnd > 0n ? returnOf(claim, directReturnDays) : undefined;
+  const exchange = exchangeOf(claim, offers);
+  const proposals = CLAIM_RESOLUTIONS.filter(
+    (resolution) =>
+      !proposalRefusal(claim, resolution, false) &&
+      (resolution !== 'REFUND' || way) &&
+      (resolution !== 'EXCHANGE' || exchange),
+  );
   return {
-    proposals: CLAIM_RESOLUTIONS.filter(
-      (resolution) =>
-        !proposalRefusal(claim, resolution, false) &&
-        (resolution !== 'REFUND' || way) &&
-        (resolution !== 'EXCHANGE' || canExchange(claim, offers)),
-    ),
+    proposals,
+    exchangeNeedsStoreFault:
+      proposals.includes('EXCHANGE') && exchange === 'ONLY_STORE_FAULT',
     refundOffer: way && {
       maxAmountVnd: String(mostVnd),
       directReturnUntil: directReturnUntil(claim.ring, directReturnDays),
@@ -258,7 +265,7 @@ function lastProposal(
   const last = lastOf(claim, CLAIM_ACTION.PROPOSED, CLAIM_ACTION.AGREED);
   if (last?.action !== CLAIM_ACTION.PROPOSED) return undefined;
   const proposal = readProposalJson(last.changes);
-  const { resolution, note, lines, days } = proposal;
+  const { resolution, note, lines, days, isStoreFault } = proposal;
   return withParts(
     {
       resolution,
@@ -266,6 +273,7 @@ function lastProposal(
       lines: lines.map(toClaimLine),
       amountVnd: String(amountOfProposal(proposal)),
       durationDays: days,
+      storeFault: isStoreFault,
     },
     proposal,
     stones,

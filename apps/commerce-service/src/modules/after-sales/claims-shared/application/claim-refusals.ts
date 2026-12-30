@@ -76,7 +76,7 @@ const TEXTS: RefusalTexts = {
   [CLAIM_REASONS.EXCHANGE_NOT_POSSIBLE]: {
     status: CONFLICT,
     message:
-      'Nhẫn đã hết bảo hành lúc gửi yêu cầu nên không làm lại nhẫn mới miễn phí được. Mời chọn sửa có tính phí.',
+      'Nhẫn đã hết bảo hành lúc gửi yêu cầu nên không làm lại nhẫn mới miễn phí được. Mời chọn sửa có tính phí, hoặc đánh dấu lỗi của cửa hàng nếu cửa hàng làm mất, làm hỏng nhẫn.',
   },
   // Comes with details.
   [ORDER_REASONS.REFUND_TOO_MUCH]: {

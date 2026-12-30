@@ -239,16 +239,33 @@ export function proposalRefusal(
 
 /**
  * Making a ring again is free, so a warranty has to cover it. A ring that broke while the store
- * repaired it is always made again.
+ * repaired it is always made again. `ONLY_STORE_FAULT`: any other ring the store has, when a Manager writes down
+ * that the store lost it or broke it.
  */
-export function canExchange(
+export function exchangeOf(
   claim: StoredClaim,
   offers: Parameters<typeof isCovered>[0],
-): boolean {
-  return (
+): 'FREELY' | 'ONLY_STORE_FAULT' | undefined {
+  if (
     isCovered(offers, claim.createdAt) ||
-    lastOf(claim, CLAIM_ACTION.WORK_STOPPED) !== undefined
-  );
+    lastOf(claim, CLAIM_ACTION.WORK_STOPPED)
+  ) {
+    return 'FREELY';
+  }
+  return claim.received && 'ONLY_STORE_FAULT';
+}
+
+export function requireExchange(
+  claim: StoredClaim,
+  offers: Parameters<typeof isCovered>[0],
+  isStoreFault: boolean,
+): void {
+  if (isStoreFault && !claim.received) {
+    throw new Refusal(CLAIM_REASONS.RING_NOT_IN_STORE);
+  }
+  if (!isStoreFault && exchangeOf(claim, offers) !== 'FREELY') {
+    throw new Refusal(CLAIM_REASONS.EXCHANGE_NOT_POSSIBLE);
+  }
 }
 
 export function staffActions(claim: StoredClaim): ClaimStaffAction[] {

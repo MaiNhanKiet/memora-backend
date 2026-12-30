@@ -128,6 +128,7 @@ function toClaim(
     // The amount of the column counts, the rest is only in the proposal.
     ...(row.resolution && {
       days: proposed?.days,
+      isStoreFault: proposed?.isStoreFault,
       refund: proposed?.refund && {
         ...proposed.refund,
         amountVnd: row.amount_vnd,

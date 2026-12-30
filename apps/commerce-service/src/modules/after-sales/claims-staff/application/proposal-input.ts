@@ -28,7 +28,12 @@ export function readPlan(
   resolution: ClaimResolution,
   request: Pick<
     ClaimProposeRequest,
-    'services' | 'days' | 'amountVnd' | 'sourcePaymentId' | 'notRepairable'
+    | 'services'
+    | 'days'
+    | 'storeFault'
+    | 'amountVnd'
+    | 'sourcePaymentId'
+    | 'notRepairable'
   >,
 ): Plan {
   const { services, days, amountVnd, sourcePaymentId, notRepairable } = request;
@@ -37,6 +42,9 @@ export function readPlan(
   }
   if (resolution !== 'EXCHANGE' && days !== undefined) {
     throw refused('days', 'chỉ dùng khi làm lại nhẫn');
+  }
+  if (resolution !== 'EXCHANGE' && request.storeFault) {
+    throw refused('storeFault', 'chỉ dùng khi làm lại nhẫn');
   }
   if (resolution !== 'REFUND') {
     const extra = Object.entries({ amountVnd, sourcePaymentId, notRepairable });
@@ -47,7 +55,11 @@ export function readPlan(
     case 'REPAIR':
       return { services: readServices(services) };
     case 'EXCHANGE':
-      return { services: [], days: readDays(days) };
+      return {
+        services: [],
+        days: readDays(days),
+        isStoreFault: request.storeFault === true || undefined,
+      };
     case 'REFUND':
       return {
         services: [],

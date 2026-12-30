@@ -69,6 +69,7 @@ export function toProposalDto<Line>(
     lines: (proposal.lines ?? []).map(toLine),
     amountVnd: toSafeInt64(proposal.amountVnd),
     durationDays: proposal.durationDays ?? 0,
+    storeFault: proposal.storeFault ?? false,
     expectedDate: proposal.expectedDate ?? null,
     acceptedAt: proposal.acceptedAt ?? null,
   };

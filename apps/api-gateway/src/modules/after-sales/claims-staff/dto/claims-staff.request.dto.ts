@@ -380,6 +380,16 @@ export class ProposeResolutionBodyDto {
   days?: number | null;
 
   @ApiPropertyOptional({
+    default: false,
+    description:
+      'Only for EXCHANGE, with the ring in the store: the store lost it or broke it, and `note` says what happened. Needed when `exchangeNeedsStoreFault`.',
+  })
+  @Transform(({ value }: { value: unknown }) => value ?? undefined)
+  @IsOptional()
+  @IsBoolean()
+  storeFault?: boolean;
+
+  @ApiPropertyOptional({
     type: Number,
     nullable: true,
     example: 690000,
