@@ -4,8 +4,8 @@ import type { RoutedIntent, TemplateKey } from './consultation.types';
 type Text = Record<AiLanguage, string>;
 
 const TOPIC_HINT: Text = {
-  vi: 'Bạn có thể hỏi mình về chất liệu, đá quý, size nhẫn, cá nhân hóa (vân tay, sóng âm), bảo hành, bảo dưỡng, đổi trả, thanh toán hoặc giao hàng.',
-  en: 'You can ask me about materials, gemstones, ring size, personalization (fingerprint, soundwave), warranty, maintenance, returns, payment or delivery.',
+  vi: 'Bạn có thể hỏi mình về chất liệu, đá quý, size nhẫn, khắc nhẫn (chữ, sóng âm, vân tay), bảo hành, bảo dưỡng, đổi trả, thanh toán hoặc giao hàng.',
+  en: 'You can ask me about materials, gemstones, ring size, engraving (text, sound wave, fingerprint), warranty, maintenance, returns, payment or delivery.',
 };
 
 /** Static answers. They never state a price, stock level or order status. */
@@ -27,20 +27,20 @@ const TEMPLATES: Record<TemplateKey, Text> = {
     en: `I cannot change my consultation rules or quote prices outside the system. ${TOPIC_HINT.en}`,
   },
   action_request: {
-    vi: 'Mình chỉ tư vấn thông tin, không thể đặt hàng, hủy đơn, giảm giá hay đổi thiết kế thay bạn. Bạn có thể tự thao tác trên website hoặc liên hệ cửa hàng để được hỗ trợ.',
-    en: 'I can only give information. I cannot place or cancel orders, give discounts or change a design for you. You can do it on the website or contact the store.',
+    vi: 'Mình chỉ tư vấn thông tin, không thể đặt hàng, hủy đơn, giảm giá hay đổi thiết kế thay bạn. Bạn có thể tự chọn nhẫn và đặt hàng trên website. Đơn đã đặt cọc thì bạn liên hệ cửa hàng nếu cần hủy.',
+    en: 'I can only give information. I cannot place or cancel orders, give discounts or change a design for you. You can choose a ring and order it on the website. To cancel an order after its deposit, please contact the store.',
   },
   sensitive_data: {
     vi: 'Mình đã ẩn thông tin cá nhân trong tin nhắn của bạn. Vui lòng không gửi số điện thoại, email, số thẻ hoặc mã OTP/PIN trong khung chat. Bạn muốn hỏi gì về nhẫn MEMORA?',
     en: 'I hid the personal data in your message. Please do not send phone numbers, emails, card numbers or OTP/PIN codes in the chat. What would you like to know about MEMORA rings?',
   },
   order_status: {
-    vi: 'Mình không xem được trạng thái đơn hàng trong khung chat. Bạn có thể xem tiến độ đơn của mình ở mục đơn hàng.',
-    en: 'I cannot show order status in the chat. You can follow your order in the orders page.',
+    vi: 'Mình không xem được trạng thái đơn hàng trong khung chat. Bạn xem tiến độ đơn ở mục đơn hàng, sau khi đăng nhập hoặc xác minh số điện thoại đã đặt hàng.',
+    en: 'I cannot show order status in the chat. You can follow your order in the orders page after you sign in or verify the phone number you ordered with.',
   },
   claim_status: {
-    vi: 'Mình không xem được yêu cầu hậu mãi trong khung chat. Bạn có thể theo dõi yêu cầu của mình ở mục hậu mãi.',
-    en: 'I cannot show after-sales claim status in the chat. You can follow your claim in the after-sales page.',
+    vi: 'Mình không xem được yêu cầu hậu mãi trong khung chat. Bạn theo dõi yêu cầu ở mục hậu mãi, sau khi đăng nhập hoặc xác minh email đã dùng.',
+    en: 'I cannot show after-sales claim status in the chat. You can follow your claim in the after-sales page after you sign in or verify the email you used.',
   },
   availability_check: {
     // Only used when the catalog could not be read; otherwise the catalog answers (D-AI-02).
@@ -126,8 +126,8 @@ export function defaultClarifyingQuestion(
 /** Introduces product candidates when the knowledge base had nothing to add. */
 export function productsLine(language: AiLanguage): string {
   return language === 'vi'
-    ? 'Đây là một số mẫu nhẫn phù hợp với nhu cầu của bạn. Giá hiển thị là giá ước tính thấp nhất, giá chính thức có khi bạn cấu hình nhẫn.'
-    : 'Here are some rings that match what you are looking for. Prices are the lowest estimates; the final price is shown when you configure the ring.';
+    ? 'Đây là một số mẫu nhẫn phù hợp với nhu cầu của bạn. Giá hiển thị là giá thấp nhất của mỗi mẫu; giá chính xác có khi bạn chọn đủ chất liệu, size và đá.'
+    : 'Here are some rings that match what you are looking for. Prices are the lowest of each ring; you see the exact price when you choose the material, size and stones.';
 }
 
 /** F-11 AC3: options the customer asked for that the ACTIVE catalog does not offer. */
@@ -143,39 +143,22 @@ export function unavailableLine(
 /** Product candidates shown after some requested options were unavailable. */
 export function alternativesLine(language: AiLanguage): string {
   return language === 'vi'
-    ? 'Bạn có thể tham khảo các mẫu đang có dưới đây. Giá hiển thị là giá ước tính thấp nhất.'
-    : 'You can look at the rings we do offer below. Prices are the lowest estimates.';
+    ? 'Bạn có thể tham khảo các mẫu đang có dưới đây. Giá hiển thị là giá thấp nhất của mỗi mẫu.'
+    : 'You can look at the rings we do offer below. Prices are the lowest of each ring.';
 }
 
-/** Availability of the rings shown, from the Commerce stock snapshot. */
-export function availabilityLine(
-  language: AiLanguage,
-  ready: number,
-  madeToOrder: number,
-): string | null {
-  if (ready === 0 && madeToOrder === 0) {
-    return null;
-  }
-  if (madeToOrder === 0) {
-    return language === 'vi'
-      ? 'Các mẫu dưới đây hiện có sẵn phôi để chế tác.'
-      : 'The rings below currently have blanks in stock.';
-  }
-  if (ready === 0) {
-    return language === 'vi'
-      ? 'Các mẫu dưới đây hiện cần nhập thêm phôi hoặc đá, nên thời gian làm sẽ lâu hơn.'
-      : 'The rings below need new blanks or stones first, so making them takes longer.';
-  }
+/** Suggestions are only rings in stock: a Preset ring that is sold out cannot be ordered. */
+export function inStockLine(language: AiLanguage): string {
   return language === 'vi'
-    ? 'Mẫu có nhãn "Có sẵn" đang có phôi để chế tác; mẫu "Đặt làm" cần nhập thêm phôi hoặc đá nên thời gian làm sẽ lâu hơn.'
-    : 'Rings marked "In stock" have blanks ready; rings marked "Made to order" need new stock first and take longer.';
+    ? 'Các mẫu dưới đây hiện còn hàng.'
+    : 'The rings below are in stock.';
 }
 
-/** Stock is a snapshot: nothing is held until an order reserves it. */
+/** Stock is a snapshot: a ring is held when its deposit is paid. */
 export function stockNoteLine(language: AiLanguage): string {
   return language === 'vi'
-    ? 'Tình trạng được kiểm tra tại thời điểm bạn hỏi; cửa hàng chỉ giữ hàng khi bạn đặt đơn.'
-    : 'Availability is checked at the time you ask; the store only holds stock once you order.';
+    ? 'Tình trạng được kiểm tra tại thời điểm bạn hỏi; cửa hàng chỉ giữ hàng khi bạn đã đặt cọc.'
+    : 'Availability is checked at the time you ask; the store only holds a ring once you have paid the deposit.';
 }
 
 /** One template described in the chat (built from the Commerce candidate). */
@@ -184,8 +167,8 @@ export interface TemplateSummary {
   code: string;
   materials: Array<{ name: string; priceFromVnd: number }>;
   gemstoneTypes: string[];
-  personalizationPackages: string[];
-  availability: string;
+  engravingTypes: string[];
+  inStock: boolean;
 }
 
 function money(language: AiLanguage, value: number): string {
@@ -195,9 +178,10 @@ function money(language: AiLanguage, value: number): string {
     : `${digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} VND`;
 }
 
-const PACKAGE_LABELS: Record<string, Text> = {
+const ENGRAVING_LABELS: Record<string, Text> = {
+  TEXT: { vi: 'chữ', en: 'text' },
+  SOUNDWAVE: { vi: 'sóng âm', en: 'sound wave' },
   FINGERPRINT: { vi: 'vân tay', en: 'fingerprint' },
-  SOUNDWAVE: { vi: 'sóng âm (soundwave)', en: 'soundwave' },
 };
 
 /** "Mẫu X (CODE):" with materials and prices, stones, engraving and availability. */
@@ -213,9 +197,9 @@ export function templateDetailsLine(
     )
     .join('; ');
   const stones = t.gemstoneTypes.map((s) => s.toLowerCase().replace(/_/g, ' '));
-  const packages = t.personalizationPackages
-    .filter((p) => p.toUpperCase() !== 'NONE')
-    .map((p) => PACKAGE_LABELS[p.toUpperCase()]?.[language] ?? p.toLowerCase());
+  const engravings = t.engravingTypes.map(
+    (type) => ENGRAVING_LABELS[type]?.[language] ?? type.toLowerCase(),
+  );
   const lines = [
     vi ? `Mẫu ${t.name} (${t.code}):` : `${t.name} (${t.code}):`,
     `- ${vi ? 'Chất liệu' : 'Materials'}: ${materials}`,
@@ -227,22 +211,16 @@ export function templateDetailsLine(
           : 'no stone on this ring'
     }`,
     `- ${vi ? 'Khắc' : 'Engraving'}: ${
-      packages.length > 0 ? packages.join(', ') : vi ? 'không có' : 'none'
+      engravings.length > 0
+        ? engravings.join(', ')
+        : vi
+          ? 'mẫu này không khắc'
+          : 'not on this ring'
     }`,
+    vi
+      ? `- Tình trạng: ${t.inStock ? 'còn hàng' : 'đã hết hàng, hiện chưa đặt mua được'}`
+      : `- Availability: ${t.inStock ? 'in stock' : 'sold out, it cannot be ordered now'}`,
   ];
-  if (t.availability === 'READY') {
-    lines.push(
-      vi
-        ? '- Tình trạng: có sẵn phôi để chế tác'
-        : '- Availability: blanks in stock',
-    );
-  } else if (t.availability === 'MADE_TO_ORDER') {
-    lines.push(
-      vi
-        ? '- Tình trạng: cần nhập thêm phôi hoặc đá, thời gian làm sẽ lâu hơn'
-        : '- Availability: new stock needed first, longer lead time',
-    );
-  }
   return lines.join('\n');
 }
 
@@ -268,8 +246,8 @@ export function templateLacksLine(
 
 export function priceEstimateLine(language: AiLanguage): string {
   return language === 'vi'
-    ? 'Giá là giá ước tính thấp nhất; giá chính thức có khi bạn cấu hình nhẫn.'
-    : 'Prices are the lowest estimates; the final price is shown when you configure the ring.';
+    ? 'Giá trên là giá thấp nhất theo từng chất liệu; giá chính xác có khi bạn chọn đủ size và đá.'
+    : 'These are the lowest prices of each material; you see the exact price when you choose the size and stones.';
 }
 
 /** Several templates match the name; the follow-up question goes in clarifyingQuestion. */
@@ -303,11 +281,16 @@ export function refNotFoundLine(language: AiLanguage, ref: string): string {
     : `I could not find a ring called "${ref}".`;
 }
 
-/** A ring search ran but no ACTIVE template matched. */
-export function noProductsLine(language: AiLanguage): string {
+/** A ring search ran, but there is nothing to buy now that has everything that was asked for. */
+export function noProductsLine(language: AiLanguage, soldOut: number): string {
+  if (soldOut > 0) {
+    return language === 'vi'
+      ? `Có ${soldOut} mẫu nhẫn khớp các yêu cầu này nhưng hiện đã hết hàng. Bạn có thể xem các mẫu khác trong danh mục hoặc liên hệ cửa hàng để hỏi khi nào có hàng.`
+      : `${soldOut} of our rings match these requirements but are sold out now. You can look at the other rings in the catalog, or ask the store when they are back.`;
+  }
   return language === 'vi'
-    ? 'Hiện chưa có mẫu nhẫn nào khớp đúng các yêu cầu này. Bạn có thể xem toàn bộ danh mục, thiết kế nhẫn theo ý mình hoặc liên hệ cửa hàng để được tư vấn thêm.'
-    : 'No ring currently matches all of these requirements. You can browse the catalog, design your own ring or contact the store for more advice.';
+    ? 'Hiện chưa có mẫu nhẫn nào khớp đúng các yêu cầu này. Bạn có thể xem toàn bộ danh mục, đăng nhập để tự thiết kế nhẫn hoặc liên hệ cửa hàng để được tư vấn thêm.'
+    : 'No ring currently matches all of these requirements. You can browse the catalog, sign in to design your own ring or contact the store for more advice.';
 }
 
 /** Shown when /v1/query answers `answered: false` with an empty text. */

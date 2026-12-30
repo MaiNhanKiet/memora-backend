@@ -4,9 +4,10 @@ package memora.experience.v1;
 
 import "common/v1/actor.proto";
 
-// AI consultation chat (MF01-S01, F-11). AI-001..AI-004.
-// Owner of a conversation: signed-in user (user_id) or anonymous guest session
-// (guest_session_id). The actor always comes from the Gateway, never from the client.
+// AI consultation chat (MF01-S01, F-11). AI-001..AI-005 (docs/plans/active/consultation-v3.md).
+// Owner of a conversation: users.id of a signed-in user or of a guest who proved a phone or email
+// (user_id, customer_identity_id), or an anonymous guest session (guest_session_id). The actor
+// always comes from the Gateway, never from the client.
 service ConsultationService {
   rpc CreateAiConversation (CreateAiConversationRequest) returns (CreateAiConversationResponse);
   rpc SendAiMessage (SendAiMessageRequest) returns (SendAiMessageResponse);
@@ -47,9 +48,10 @@ message AiAction {
   string label = 3;
 }
 
+// A knowledge document the answer cites.
 message AiReference {
-  string title = 1;
-  string document_type = 2;
+  string document_id = 1;
+  string title = 2;
 }
 
 message SendAiMessageResponse {
@@ -61,11 +63,11 @@ message SendAiMessageResponse {
   string clarifying_question = 5;
   repeated AiAction actions = 6;
   repeated AiReference references = 7;
-  // recommend_ring only (D-AI-02 phase 2): ACTIVE templates from Commerce, cheapest first.
+  // Rings from the catalog of Commerce, cheapest first.
   repeated ProductCandidate product_candidates = 8;
 }
 
-// Estimated "price from" (BR09), not a quote.
+// The "price from" of the catalog page, not a quote.
 message ProductCandidate {
   string template_id = 1;
   string code = 2;
@@ -77,11 +79,12 @@ message ProductCandidate {
   string price_from_material = 7;
   // Names of the matching materials.
   repeated string materials = 8;
+  // What can be engraved: TEXT, SOUNDWAVE, FINGERPRINT.
   repeated string personalization_packages = 9;
-  // READY (blank and stone in stock) | MADE_TO_ORDER (stock to replenish) | empty (unknown).
-  // A snapshot at answer time; nothing is held for the customer.
+  // READY or OUT_OF_STOCK. A snapshot at answer time; nothing is held for the customer. A ring that
+  // is sold out is only here when the customer named it.
   string availability = 10;
-  // Matching materials with their own "price from" (estimate), cheapest first.
+  // Matching materials with their own "price from", cheapest first.
   repeated ProductMaterialPrice material_prices = 11;
   // Stone types offered with this template (uppercase).
   repeated string gemstone_types = 12;
@@ -111,6 +114,8 @@ message AiMessageItem {
   string created_at = 5;
   // ASSISTANT only: follow-up question asked with this answer; empty when none.
   string clarifying_question = 6;
+  // ASSISTANT only: the rings that were suggested.
+  repeated string ring_template_ids = 7;
 }
 
 message ListAiMessagesResponse {
@@ -120,8 +125,7 @@ message ListAiMessagesResponse {
   string next_cursor = 2;
 }
 
-// A signed-in user lists their conversations; an anonymous guest (GUEST_SESSION) lists only the
-// conversations of that guest session.
+// Only conversations with a message. An anonymous guest (GUEST_SESSION) lists those of that session.
 message ListAiConversationsRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string cursor = 2;
@@ -130,10 +134,10 @@ message ListAiConversationsRequest {
 
 message AiConversationItem {
   string id = 1;
+  // The start of the first question when the customer gave none.
   string title = 2;
-  string status = 3;
-  string started_at = 4;
-  string last_message_at = 5;
+  string started_at = 3;
+  string last_message_at = 4;
 }
 
 message ListAiConversationsResponse {
@@ -142,8 +146,8 @@ message ListAiConversationsResponse {
   string next_cursor = 2;
 }
 
-// AI-005: a signed-in user takes over the conversations of the anonymous guest session it chatted
-// in. `actor` must be a user; `guest_session_id` is the id IAM returned when the Gateway validated
+// AI-005: an account, or a guest who proved a phone or email, takes over the conversations of the
+// anonymous guest session it chatted in. `actor` must not be a guest session; `guest_session_id` is the id IAM returned when the Gateway validated
 // the guest session token, never a client-chosen value.
 message ClaimGuestAiConversationsRequest {
   memora.common.v1.VerifiedActor actor = 1;
@@ -151,6 +155,6 @@ message ClaimGuestAiConversationsRequest {
 }
 
 message ClaimGuestAiConversationsResponse {
-  // Conversations moved by this call; 0 when there was nothing (left) to move.
+  // Conversations with a message moved by this call; 0 when there was nothing (left) to move.
   int32 claimed_count = 1;
 }

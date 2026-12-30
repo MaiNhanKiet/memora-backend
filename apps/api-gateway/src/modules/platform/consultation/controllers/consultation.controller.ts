@@ -15,13 +15,11 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { AuthenticatedPrincipal } from '@app/auth';
+import { ApiAllowGuest } from '../../../../common/docs/api-allow-guest';
 import { CurrentGuest } from '../../../../common/decorators/current-guest.decorator';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import type { GatewayGuest } from '../../../../common/grpc/gateway-guest';
-import {
-  toActorFromUserOrGuest,
-  toVerifiedActor,
-} from '../../../../common/grpc/verified-actor';
+import { toActorFromUserOrGuest } from '../../../../common/grpc/verified-actor';
 import { IamGrpcClient } from '../../../iam/clients/iam-grpc.client';
 import { ConsultationGrpcClient } from '../../clients/consultation-grpc.client';
 import {
@@ -35,6 +33,7 @@ import {
   CreateAiConversationBodyDto,
   CursorPageQueryDto,
   SendAiMessageBodyDto,
+  type ClaimGuestAiConversationsResponseDto,
 } from '../dto/consultation.dto';
 import {
   toListAiConversationsHttp,
@@ -53,18 +52,20 @@ export class ConsultationController {
     private readonly iam: IamGrpcClient,
   ) {}
 
-  // [AI-005] POST /api/v1/ai/conversations/claim-guest (Bearer required, no @AllowGuest)
+  // [AI-005] POST /api/v1/ai/conversations/claim-guest
+  /** A guest session alone cannot claim: it needs the account or the verified guest to move to. */
   @Post('claim-guest')
   @HttpCode(HttpStatus.OK)
+  @ApiAllowGuest({ verified: true })
   @ApiClaimGuestAiConversationsDocs()
   async claimGuestConversations(
     @CurrentUser() user: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
     @Headers('x-guest-session') guestSessionToken: string | undefined,
-  ) {
-    // The user comes from the Bearer token (JwtAuthGuard). With a Bearer token the guard does not
-    // look at X-Guest-Session, so the guest token is validated here through IAM, like the guard
-    // does for guest routes; only the session id IAM returns is sent on (D-P-17).
-    const actor = toVerifiedActor(user);
+  ): Promise<ClaimGuestAiConversationsResponseDto> {
+    // The new owner comes from the guard, which then does not look at X-Guest-Session. So IAM checks
+    // that token here; only the session id IAM returns is sent on (D-P-17).
+    const actor = toActorFromUserOrGuest(user, guest);
     const token = guestSessionToken?.trim() ?? '';
     if (token === '' || token.length > MAX_GUEST_SESSION_TOKEN_LENGTH) {
       throw new BadRequestException('GUEST_SESSION_REQUIRED');
@@ -79,15 +80,18 @@ export class ConsultationController {
       }
       throw error;
     }
-    return this.consultationClient.claimGuestAiConversations({
-      actor,
-      guestSessionId,
-    });
+    const { claimedCount = 0 } =
+      await this.consultationClient.claimGuestAiConversations({
+        actor,
+        guestSessionId,
+      });
+    return { claimedCount };
   }
 
   // [AI-001] POST /api/v1/ai/conversations
   @Post()
   @HttpCode(HttpStatus.CREATED)
+  @ApiAllowGuest({ session: true, verified: true })
   @ApiCreateAiConversationDocs()
   createConversation(
     @CurrentUser() user: AuthenticatedPrincipal | undefined,
@@ -100,8 +104,9 @@ export class ConsultationController {
     });
   }
 
-  // [AI-004] GET /api/v1/ai/conversations (signed-in user or anonymous guest session)
+  // [AI-004] GET /api/v1/ai/conversations
   @Get()
+  @ApiAllowGuest({ session: true, verified: true })
   @ApiListAiConversationsDocs()
   async listConversations(
     @CurrentUser() user: AuthenticatedPrincipal | undefined,
@@ -119,6 +124,7 @@ export class ConsultationController {
   // [AI-002] POST /api/v1/ai/conversations/:conversationId/messages
   @Post(':conversationId/messages')
   @HttpCode(HttpStatus.CREATED)
+  @ApiAllowGuest({ session: true, verified: true })
   @ApiSendAiMessageDocs()
   async sendMessage(
     @CurrentUser() user: AuthenticatedPrincipal | undefined,
@@ -138,6 +144,7 @@ export class ConsultationController {
 
   // [AI-003] GET /api/v1/ai/conversations/:conversationId/messages
   @Get(':conversationId/messages')
+  @ApiAllowGuest({ session: true, verified: true })
   @ApiListAiMessagesDocs()
   async listMessages(
     @CurrentUser() user: AuthenticatedPrincipal | undefined,

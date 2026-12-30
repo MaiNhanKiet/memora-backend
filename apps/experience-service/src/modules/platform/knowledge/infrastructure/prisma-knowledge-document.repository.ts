@@ -1,236 +1,299 @@
 import { Injectable } from '@nestjs/common';
+import type {
+  KnowledgeDocumentStatus,
+  KnowledgeFailureReason,
+} from '@app/contracts';
+import { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
-import {
-  Prisma,
-  type lightrag_knowledge_documents,
-} from '../../../../../generated/prisma/client';
-import {
-  KnowledgeDocumentDuplicateError,
-  type KnowledgeDocumentFilter,
-  type KnowledgeDocumentPatch,
-  type KnowledgeDocumentRepository,
-  type KnowledgeDocumentTx,
-  type NewKnowledgeDocument,
+import { auditEventData } from '../../audit/infrastructure/audit-event.data';
+import type {
+  DocumentFilter,
+  KnowledgeDocumentRepository,
+  StatusChange,
+  StoredDocument,
 } from '../application/knowledge-document.repository';
-import { KNOWLEDGE_DEFAULT_WORKSPACE } from '../application/knowledge.config';
-import {
-  fromDbIngestionStatus,
-  fromDbStatus,
-  toDbIngestionStatus,
-  toDbStatus,
-  type KnowledgeDocumentRecord,
-} from '../domain/knowledge-document';
 
-const REQUEST_SEQ = 'requestSeq';
+type Transaction = Prisma.TransactionClient;
 
-type Client = Prisma.TransactionClient;
+const ENTITY = 'knowledge_documents';
+const FAILED = 'KNOWLEDGE_DOCUMENT_FAILED';
+const WITH_FILE = { assets: true } satisfies Prisma.knowledge_documentsInclude;
 
+type Row = Prisma.knowledge_documentsGetPayload<{ include: typeof WITH_FILE }>;
+
+/**
+ * Every change is one UPDATE that names the status, and in the steps of the worker also the id in the
+ * index, it expects. Of two that come at once the second then changes nothing.
+ */
 @Injectable()
 export class PrismaKnowledgeDocumentRepository implements KnowledgeDocumentRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findById(id: string): Promise<KnowledgeDocumentRecord | undefined> {
-    const row = await this.prisma.lightrag_knowledge_documents.findUnique({
-      where: { id },
+  async find(documentId: string): Promise<StoredDocument | undefined> {
+    const row = await this.prisma.knowledge_documents.findUnique({
+      where: { id: documentId },
+      include: WITH_FILE,
     });
-    return row === null ? undefined : toRecord(row);
+    return row ? toDocument(row) : undefined;
   }
 
   async list(
-    filter: KnowledgeDocumentFilter,
+    { status, search }: DocumentFilter,
     page: number,
     limit: number,
-  ): Promise<{ items: KnowledgeDocumentRecord[]; total: number }> {
-    const where: Prisma.lightrag_knowledge_documentsWhereInput = {
-      ...(filter.status === undefined
-        ? {}
-        : { status: toDbStatus(filter.status) }),
-      ...(filter.documentType === undefined
-        ? {}
-        : { document_type: filter.documentType }),
-      ...(filter.documentKey === undefined
-        ? {}
-        : { document_key: filter.documentKey }),
+  ): Promise<{ items: StoredDocument[]; total: number }> {
+    const where: Prisma.knowledge_documentsWhereInput = {
+      status,
+      ...(search && {
+        title: {
+          // Prisma puts it into LIKE as it is.
+          contains: search.replace(/[\\%_]/g, '\\$&'),
+          mode: 'insensitive',
+        },
+      }),
     };
     const [rows, total] = await Promise.all([
-      this.prisma.lightrag_knowledge_documents.findMany({
+      this.prisma.knowledge_documents.findMany({
         where,
-        orderBy: [{ created_at: 'desc' }, { id: 'asc' }],
+        include: WITH_FILE,
+        orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * limit,
         take: limit,
       }),
-      this.prisma.lightrag_knowledge_documents.count({ where }),
+      this.prisma.knowledge_documents.count({ where }),
     ]);
-    return { items: rows.map(toRecord), total };
+    return { items: rows.map(toDocument), total };
   }
 
-  withKeyLock<T>(
-    documentKey: string,
-    work: (tx: KnowledgeDocumentTx) => Promise<T>,
-  ): Promise<T> {
-    return this.prisma.$transaction(async (client) => {
-      await client.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`memora.knowledge.${documentKey}`}, 0))`;
-      return work(new PrismaKnowledgeDocumentTx(client));
-    });
-  }
-}
-
-class PrismaKnowledgeDocumentTx implements KnowledgeDocumentTx {
-  constructor(private readonly client: Client) {}
-
-  async findById(id: string): Promise<KnowledgeDocumentRecord | undefined> {
-    const row = await this.client.lightrag_knowledge_documents.findUnique({
-      where: { id },
-    });
-    return row === null ? undefined : toRecord(row);
+  async isFileUsed(assetId: string): Promise<boolean> {
+    return isUsed(this.prisma, assetId);
   }
 
-  async findActiveOfKey(
-    documentKey: string,
-  ): Promise<KnowledgeDocumentRecord | undefined> {
-    const row = await this.client.lightrag_knowledge_documents.findFirst({
-      where: { document_key: documentKey, status: toDbStatus('ACTIVE') },
-      orderBy: { version_no: 'desc' },
-    });
-    return row === null ? undefined : toRecord(row);
+  async failureReasons(
+    documentIds: readonly string[],
+  ): Promise<Map<string, KnowledgeFailureReason>> {
+    if (documentIds.length === 0) return new Map();
+    const rows = await this.prisma.$queryRaw<
+      { id: string; reason: KnowledgeFailureReason }[]
+    >`
+      SELECT DISTINCT ON (entity_id) entity_id AS id, changes ->> 'reason' AS reason
+      FROM platform.audit_events
+      WHERE entity_type = ${ENTITY} AND entity_id = ANY(${[...documentIds]}::uuid[])
+        AND action = ${FAILED}
+      ORDER BY entity_id, created_at DESC`;
+    return new Map(rows.map(({ id, reason }) => [id, reason]));
   }
 
-  async listActiveOfKey(
-    documentKey: string,
-  ): Promise<KnowledgeDocumentRecord[]> {
-    const rows = await this.client.lightrag_knowledge_documents.findMany({
-      where: { document_key: documentKey, status: toDbStatus('ACTIVE') },
-      orderBy: { version_no: 'asc' },
-    });
-    return rows.map(toRecord);
-  }
-
-  async lastVersionNo(documentKey: string): Promise<number> {
-    const result = await this.client.lightrag_knowledge_documents.aggregate({
-      where: { document_key: documentKey },
-      _max: { version_no: true },
-    });
-    return result._max.version_no ?? 0;
-  }
-
-  async insert(input: NewKnowledgeDocument): Promise<KnowledgeDocumentRecord> {
-    try {
-      const row = await this.client.lightrag_knowledge_documents.create({
+  create({
+    title,
+    assetId,
+    actorUserId,
+  }: {
+    readonly title: string;
+    readonly assetId: string;
+    readonly actorUserId: string;
+  }): Promise<StoredDocument | 'FILE_USED' | 'FILE_GONE'> {
+    return this.prisma.$transaction(async (tx) => {
+      // The second of two calls with this file waits here and then finds the document of the first.
+      const files = await tx.$queryRaw<unknown[]>`
+        SELECT 1 FROM platform.assets
+        WHERE id = ${assetId}::uuid AND deleted_at IS NULL FOR UPDATE`;
+      if (files.length === 0) return 'FILE_GONE';
+      if (await isUsed(tx, assetId)) return 'FILE_USED';
+      const now = new Date();
+      const row = await tx.knowledge_documents.create({
         data: {
-          id: input.id,
-          document_key: input.documentKey,
-          version_no: input.versionNo,
-          title: input.title,
-          document_type: input.documentType,
-          source_asset_key: input.sourceAssetKey,
-          checksum: input.checksum,
-          uploaded_by_user_id: input.uploadedByUserId,
-          status: toDbStatus('DRAFT'),
-          ingestion_status: toDbIngestionStatus('NOT_STARTED'),
-          lightrag_workspace: KNOWLEDGE_DEFAULT_WORKSPACE,
-          ...(input.supersedesDocumentId === undefined
-            ? {}
-            : { supersedes_document_id: input.supersedesDocumentId }),
+          title,
+          asset_id: assetId,
+          status: 'PROCESSING',
+          uploaded_by_user_id: actorUserId,
+          created_at: now,
+          updated_at: now,
         },
+        include: WITH_FILE,
       });
-      return toRecord(row);
-    } catch (error: unknown) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        throw new KnowledgeDocumentDuplicateError();
-      }
-      throw error;
-    }
-  }
-
-  async update(
-    id: string,
-    patch: KnowledgeDocumentPatch,
-  ): Promise<KnowledgeDocumentRecord> {
-    const data: Prisma.lightrag_knowledge_documentsUpdateInput = {};
-    if (patch.status !== undefined) {
-      data.status = toDbStatus(patch.status);
-    }
-    if (patch.ingestionStatus !== undefined) {
-      data.ingestion_status = toDbIngestionStatus(patch.ingestionStatus);
-    }
-    if (patch.lastIngestionError !== undefined) {
-      data.last_ingestion_error = patch.lastIngestionError;
-    }
-    if (patch.reviewedByUserId !== undefined) {
-      data.reviewed_by_user_id = patch.reviewedByUserId;
-    }
-    if (patch.reviewedAt !== undefined) {
-      data.reviewed_at = patch.reviewedAt;
-    }
-    if (patch.activatedAt !== undefined) {
-      data.activated_at = patch.activatedAt;
-    }
-    if (patch.deactivatedAt !== undefined) {
-      data.deactivated_at = patch.deactivatedAt;
-    }
-    if (patch.indexedAt !== undefined) {
-      data.indexed_at = patch.indexedAt;
-    }
-    if (patch.lightragDocId !== undefined) {
-      data.lightrag_doc_id = patch.lightragDocId;
-    }
-    if (patch.lightragWorkspace !== undefined) {
-      data.lightrag_workspace = patch.lightragWorkspace;
-    }
-    if (patch.requestSeq !== undefined) {
-      const current = await this.client.lightrag_knowledge_documents.findUnique(
-        {
-          where: { id },
-          select: { index_config_json: true },
-        },
-      );
-      data.index_config_json = {
-        ...configObject(current?.index_config_json),
-        [REQUEST_SEQ]: patch.requestSeq,
-      };
-    }
-    const row = await this.client.lightrag_knowledge_documents.update({
-      where: { id },
-      data,
+      await record(tx, row.id, 'KNOWLEDGE_DOCUMENT_ADDED', now, {
+        actorUserId,
+        changes: { title: [null, title], status: [null, 'PROCESSING'] },
+      });
+      return toDocument(row);
     });
-    return toRecord(row);
+  }
+
+  change(
+    documentId: string,
+    { action, from, to }: StatusChange,
+    actorUserId: string,
+  ): Promise<StoredDocument | 'NOT_FOUND' | 'WRONG_STATUS'> {
+    return this.prisma.$transaction(async (tx) => {
+      const [current] = await tx.$queryRaw<
+        { status: KnowledgeDocumentStatus }[]
+      >`
+        SELECT status FROM platform.knowledge_documents
+        WHERE id = ${documentId}::uuid FOR UPDATE`;
+      if (!current) return 'NOT_FOUND';
+      if (!from.includes(current.status)) return 'WRONG_STATUS';
+      const now = new Date();
+      const row = await tx.knowledge_documents.update({
+        where: { id: documentId },
+        data: { status: to, updated_at: now },
+        include: WITH_FILE,
+      });
+      await record(tx, documentId, action, now, {
+        actorUserId,
+        changes: { status: [current.status, to] },
+      });
+      return toDocument(row);
+    });
+  }
+
+  async claim(
+    documentId: string,
+    before: string | undefined,
+    lightragDocId: string,
+  ): Promise<boolean> {
+    const { count } = await this.prisma.knowledge_documents.updateMany({
+      where: {
+        id: documentId,
+        status: 'PROCESSING',
+        lightrag_doc_id: before ?? null,
+      },
+      data: { lightrag_doc_id: lightragDocId, updated_at: new Date() },
+    });
+    return count === 1;
+  }
+
+  finish(documentId: string, lightragDocId: string): Promise<boolean> {
+    return this.end(documentId, lightragDocId, {
+      action: 'KNOWLEDGE_DOCUMENT_INDEXED',
+      to: 'ACTIVE',
+    });
+  }
+
+  fail(
+    documentId: string,
+    lightragDocId: string | undefined,
+    reason: KnowledgeFailureReason,
+  ): Promise<boolean> {
+    return this.end(documentId, lightragDocId, {
+      action: FAILED,
+      to: 'FAILED',
+      reason,
+    });
+  }
+
+  async forget(documentId: string, lightragDocId: string): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const now = new Date();
+      const { count } = await tx.knowledge_documents.updateMany({
+        where: {
+          id: documentId,
+          status: { in: ['INACTIVE', 'FAILED'] },
+          lightrag_doc_id: lightragDocId,
+        },
+        data: { lightrag_doc_id: null, updated_at: now },
+      });
+      if (count === 0) return;
+      await record(tx, documentId, 'KNOWLEDGE_DOCUMENT_UNINDEXED', now);
+    });
+  }
+
+  async unfinished(before: Date, limit: number): Promise<string[]> {
+    const rows = await this.prisma.knowledge_documents.findMany({
+      where: {
+        updated_at: { lt: before },
+        OR: [
+          { status: 'PROCESSING' },
+          {
+            status: { in: ['INACTIVE', 'FAILED'] },
+            lightrag_doc_id: { not: null },
+          },
+        ],
+      },
+      orderBy: { updated_at: 'asc' },
+      take: limit,
+      select: { id: true },
+    });
+    return rows.map(({ id }) => id);
+  }
+
+  /** The end of PROCESSING, in the name of the system. */
+  private end(
+    documentId: string,
+    lightragDocId: string | undefined,
+    {
+      action,
+      to,
+      reason,
+    }: {
+      readonly action: string;
+      readonly to: KnowledgeDocumentStatus;
+      readonly reason?: KnowledgeFailureReason;
+    },
+  ): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      const now = new Date();
+      const { count } = await tx.knowledge_documents.updateMany({
+        where: {
+          id: documentId,
+          status: 'PROCESSING',
+          lightrag_doc_id: lightragDocId ?? null,
+        },
+        data: { status: to, updated_at: now },
+      });
+      if (count === 0) return false;
+      await record(tx, documentId, action, now, {
+        changes: { status: ['PROCESSING', to], ...(reason && { reason }) },
+      });
+      return true;
+    });
   }
 }
 
-function configObject(value: Prisma.JsonValue | null | undefined): {
-  [key: string]: Prisma.JsonValue | undefined;
-} {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? value
-    : {};
+async function isUsed(
+  db: Pick<Transaction, 'knowledge_documents'>,
+  assetId: string,
+): Promise<boolean> {
+  const found = await db.knowledge_documents.findFirst({
+    where: { asset_id: assetId },
+    select: { id: true },
+  });
+  return found !== null;
 }
 
-function toRecord(row: lightrag_knowledge_documents): KnowledgeDocumentRecord {
-  const seq = configObject(row.index_config_json)[REQUEST_SEQ];
+async function record(
+  tx: Transaction,
+  documentId: string,
+  action: string,
+  createdAt: Date,
+  more: { actorUserId?: string; changes?: Record<string, unknown> } = {},
+): Promise<void> {
+  await tx.audit_events.create({
+    data: auditEventData({
+      ...more,
+      action,
+      entityType: ENTITY,
+      entityId: documentId,
+      createdAt,
+    }),
+  });
+}
+
+function toDocument({ assets: file, ...row }: Row): StoredDocument {
   return {
     id: row.id,
-    documentKey: row.document_key,
-    versionNo: row.version_no,
     title: row.title,
-    documentType: row.document_type ?? undefined,
-    sourceAssetKey: row.source_asset_key,
-    checksum: row.checksum,
-    status: fromDbStatus(row.status),
-    ingestionStatus: fromDbIngestionStatus(row.ingestion_status),
-    lastIngestionError: row.last_ingestion_error ?? undefined,
-    uploadedByUserId: row.uploaded_by_user_id,
-    reviewedByUserId: row.reviewed_by_user_id ?? undefined,
-    reviewedAt: row.reviewed_at ?? undefined,
-    activatedAt: row.activated_at ?? undefined,
-    deactivatedAt: row.deactivated_at ?? undefined,
-    indexedAt: row.indexed_at ?? undefined,
-    createdAt: row.created_at,
-    supersedesDocumentId: row.supersedes_document_id ?? undefined,
+    status: row.status as KnowledgeDocumentStatus,
     lightragDocId: row.lightrag_doc_id ?? undefined,
-    lightragWorkspace: row.lightrag_workspace,
-    requestSeq: typeof seq === 'number' ? seq : 0,
+    file: {
+      assetId: file.id,
+      storageKey: file.storage_key,
+      fileName: file.file_name,
+      mimeType: file.mime_type,
+      sizeBytes: Number(file.size_bytes),
+    },
+    uploadedByUserId: row.uploaded_by_user_id,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }

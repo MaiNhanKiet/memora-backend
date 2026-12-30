@@ -1,85 +1,87 @@
 import type {
   KnowledgeDocumentStatus,
-  KnowledgeIngestionStatus,
+  KnowledgeFailureReason,
 } from '@app/contracts';
-import type { KnowledgeDocumentRecord } from '../domain/knowledge-document';
-
-export interface KnowledgeDocumentFilter {
-  readonly status?: KnowledgeDocumentStatus;
-  readonly documentType?: string;
-  readonly documentKey?: string;
-}
-
-export interface NewKnowledgeDocument {
-  readonly id: string;
-  readonly documentKey: string;
-  readonly versionNo: number;
-  readonly title: string;
-  readonly documentType: string;
-  readonly sourceAssetKey: string;
-  readonly checksum: string;
-  readonly uploadedByUserId: string;
-  readonly supersedesDocumentId: string | undefined;
-}
-
-/** `null` clears a nullable column; an omitted field is left as it is. */
-export interface KnowledgeDocumentPatch {
-  readonly status?: KnowledgeDocumentStatus;
-  readonly ingestionStatus?: KnowledgeIngestionStatus;
-  readonly lastIngestionError?: string | null;
-  readonly reviewedByUserId?: string | null;
-  readonly reviewedAt?: Date | null;
-  readonly activatedAt?: Date | null;
-  readonly deactivatedAt?: Date | null;
-  readonly indexedAt?: Date | null;
-  readonly lightragDocId?: string;
-  readonly lightragWorkspace?: string;
-  readonly requestSeq?: number;
-}
-
-/** Raised by `insert` when (document_key, version_no) or the id already exists. */
-export class KnowledgeDocumentDuplicateError extends Error {
-  constructor() {
-    super('Knowledge document already exists');
-    this.name = 'KnowledgeDocumentDuplicateError';
-  }
-}
-
-/** Reads and writes inside one transaction that holds the per-document-key lock. */
-export interface KnowledgeDocumentTx {
-  findById(id: string): Promise<KnowledgeDocumentRecord | undefined>;
-  /** Every ACTIVE version of the key (several while a new version is not INDEXED yet). */
-  listActiveOfKey(documentKey: string): Promise<KnowledgeDocumentRecord[]>;
-  /** The newest ACTIVE version of the key, if any. */
-  findActiveOfKey(
-    documentKey: string,
-  ): Promise<KnowledgeDocumentRecord | undefined>;
-  /** Highest `version_no` of the key, 0 when the key is new. */
-  lastVersionNo(documentKey: string): Promise<number>;
-  insert(input: NewKnowledgeDocument): Promise<KnowledgeDocumentRecord>;
-  update(
-    id: string,
-    patch: KnowledgeDocumentPatch,
-  ): Promise<KnowledgeDocumentRecord>;
-}
-
-export interface KnowledgeDocumentRepository {
-  findById(id: string): Promise<KnowledgeDocumentRecord | undefined>;
-  list(
-    filter: KnowledgeDocumentFilter,
-    page: number,
-    limit: number,
-  ): Promise<{ items: KnowledgeDocumentRecord[]; total: number }>;
-  /**
-   * One transaction under a per-`document_key` advisory lock. Everything that changes the
-   * state of a document runs here, so two requests for one key never interleave.
-   */
-  withKeyLock<T>(
-    documentKey: string,
-    work: (tx: KnowledgeDocumentTx) => Promise<T>,
-  ): Promise<T>;
-}
 
 export const KNOWLEDGE_DOCUMENT_REPOSITORY = Symbol(
   'KNOWLEDGE_DOCUMENT_REPOSITORY',
 );
+
+export interface StoredDocument {
+  readonly id: string;
+  readonly title: string;
+  readonly status: KnowledgeDocumentStatus;
+  /** Set as long as the index has, or may have, the document. */
+  readonly lightragDocId?: string;
+  readonly file: {
+    readonly assetId: string;
+    readonly storageKey: string;
+    readonly fileName: string;
+    readonly mimeType: string;
+    readonly sizeBytes: number;
+  };
+  readonly uploadedByUserId: string;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+}
+
+export interface DocumentFilter {
+  readonly status?: KnowledgeDocumentStatus;
+  readonly search?: string;
+}
+
+/** What a person does to a document; `action` is its name in the audit log. */
+export interface StatusChange {
+  readonly action: string;
+  readonly from: readonly KnowledgeDocumentStatus[];
+  readonly to: KnowledgeDocumentStatus;
+}
+
+export interface KnowledgeDocumentRepository {
+  find(documentId: string): Promise<StoredDocument | undefined>;
+  /** Newest first. */
+  list(
+    filter: DocumentFilter,
+    page: number,
+    limit: number,
+  ): Promise<{ items: StoredDocument[]; total: number }>;
+  isFileUsed(assetId: string): Promise<boolean>;
+  /** Why each of these failed the last time. One query. */
+  failureReasons(
+    documentIds: readonly string[],
+  ): Promise<Map<string, KnowledgeFailureReason>>;
+
+  /** PROCESSING. Two calls with the same file make one document. */
+  create(document: {
+    readonly title: string;
+    readonly assetId: string;
+    readonly actorUserId: string;
+  }): Promise<StoredDocument | 'FILE_USED' | 'FILE_GONE'>;
+  change(
+    documentId: string,
+    change: StatusChange,
+    actorUserId: string,
+  ): Promise<StoredDocument | 'NOT_FOUND' | 'WRONG_STATUS'>;
+
+  /**
+   * Writes the id a PROCESSING document will have in the index, before the index gets it: after a crash
+   * the row still says what to clean up. False: another worker was first.
+   */
+  claim(
+    documentId: string,
+    before: string | undefined,
+    lightragDocId: string,
+  ): Promise<boolean>;
+  /** PROCESSING to ACTIVE. False: it is not this attempt's document any more. */
+  finish(documentId: string, lightragDocId: string): Promise<boolean>;
+  /** PROCESSING to FAILED. The id stays until the index is clean. */
+  fail(
+    documentId: string,
+    lightragDocId: string | undefined,
+    reason: KnowledgeFailureReason,
+  ): Promise<boolean>;
+  /** The index does not have it any more. Only of an INACTIVE or FAILED document. */
+  forget(documentId: string, lightragDocId: string): Promise<void>;
+  /** Those with work left that nobody touched since `before`. */
+  unfinished(before: Date, limit: number): Promise<string[]>;
+}

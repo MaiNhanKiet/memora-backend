@@ -1,6 +1,5 @@
 import {
   LightragRequestError,
-  type IndexDocumentResult,
   type LightragDocumentsPort,
 } from '../application/lightrag-documents.port';
 
@@ -9,7 +8,7 @@ import {
  * stays recoverable (re-index) once the service is configured.
  */
 export class UnconfiguredLightragDocumentsAdapter implements LightragDocumentsPort {
-  indexDocument(): Promise<IndexDocumentResult> {
+  indexDocument(): Promise<void> {
     return Promise.reject(
       new LightragRequestError('LIGHTRAG_UNAVAILABLE', true),
     );

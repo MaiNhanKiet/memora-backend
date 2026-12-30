@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ClientsModule } from '@nestjs/microservices';
 import {
-  experienceKnowledgeGrpcClientOptions,
+  knowledgeGrpcClientOptions,
   KnowledgeGrpcClient,
 } from './clients/knowledge-grpc.client';
 import { ConsultationModule } from './consultation/consultation.module';
@@ -24,7 +24,7 @@ import { IamClientsModule } from '../iam/clients/iam-clients.module';
   imports: [
     IamClientsModule,
     ClientsModule.registerAsync([
-      experienceKnowledgeGrpcClientOptions(),
+      knowledgeGrpcClientOptions(),
       experienceNotificationClientOptions(),
     ]),
     ConsultationModule,

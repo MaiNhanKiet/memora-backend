@@ -82,7 +82,7 @@ export interface Slots {
   issue_type: string | null;
 }
 
-/** Merged need profile kept in `ai_conversations.context_json`. Never personal data. */
+/** Merged need profile kept in `metadata.profile` of the messages. Never personal data. */
 export type NeedProfile = Partial<Omit<Slots, 'topic' | 'order_ref'>>;
 
 export interface Flags {
@@ -156,6 +156,16 @@ export interface RouteDecision {
   clarifyingQuestions: string[];
 }
 
+/** What a customer may open: see `linkFor` of the routing policy. */
+export type Audience = 'ACCOUNT' | 'VERIFIED_GUEST' | 'ANONYMOUS';
+
+/** `userId` is `users.id`, also of a guest who proved a phone or email. */
 export type ConversationOwner =
   | { kind: 'USER'; userId: string }
   | { kind: 'GUEST_SESSION'; guestSessionId: string };
+
+export function ownerKey(owner: ConversationOwner): string {
+  return owner.kind === 'USER'
+    ? `u:${owner.userId}`
+    : `g:${owner.guestSessionId}`;
+}

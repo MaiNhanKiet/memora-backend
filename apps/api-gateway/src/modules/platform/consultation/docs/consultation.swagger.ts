@@ -1,13 +1,11 @@
 import { applyDecorators } from '@nestjs/common';
 import {
-  ApiBearerAuth,
   ApiOperation,
   ApiParam,
   ApiResponse,
   ApiSecurity,
 } from '@nestjs/swagger';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
-import { ApiAllowGuest } from '../../../../common/docs/api-allow-guest';
 import {
   ClaimGuestAiConversationsResponseDto,
   CreateAiConversationResponseDto,
@@ -25,27 +23,22 @@ const CONVERSATION_ID = ApiParam({
 
 export function ApiCreateAiConversationDocs() {
   return applyDecorators(
-    ApiAllowGuest({ session: true }),
     ApiOperation({
       summary: '[AI-001] Create a consultation conversation',
       description:
-        'Signed-in customers and anonymous guest sessions. The owner comes from the verified credential, never from the body.',
+        'For everybody: signed in, a guest who proved a phone, or an anonymous guest session. Gives an id only; the conversation is stored with its first message.',
     }),
     ApiSuccessResponse({
       type: CreateAiConversationResponseDto,
       status: 201,
       description: 'Conversation created',
     }),
-    ApiResponse({
-      status: 403,
-      description: 'Verified guests cannot own a conversation',
-    }),
+    ApiResponse({ status: 503, description: 'CONSULTATION_UNAVAILABLE' }),
   );
 }
 
 export function ApiSendAiMessageDocs() {
   return applyDecorators(
-    ApiAllowGuest({ session: true }),
     ApiOperation({
       summary: '[AI-002] Send a message to the consultation assistant',
       description:
@@ -69,10 +62,10 @@ export function ApiSendAiMessageDocs() {
 
 export function ApiListAiMessagesDocs() {
   return applyDecorators(
-    ApiAllowGuest({ session: true }),
     ApiOperation({
       summary: '[AI-003] List messages of a conversation',
-      description: 'Owner only. Oldest first, cursor pagination.',
+      description:
+        'Owner only. Oldest first, cursor pagination. Prices and stock are not kept: read the templates of `ringTemplateIds` again.',
     }),
     CONVERSATION_ID,
     ApiSuccessResponse({
@@ -86,12 +79,11 @@ export function ApiListAiMessagesDocs() {
 
 export function ApiClaimGuestAiConversationsDocs() {
   return applyDecorators(
-    ApiBearerAuth('bearer'),
     ApiSecurity('guest-session'),
     ApiOperation({
       summary: '[AI-005] Move my guest conversations to my account',
       description:
-        'Call once right after sign-in or registration, with the Bearer token AND the X-Guest-Session token the browser chatted with as a guest. IAM validates the guest token; every conversation of that guest session moves to the signed-in user (messages included) and then shows in AI-004. Idempotent: a second call returns claimedCount 0. Keep the guest token until the guest cart has also been moved to the account (call both right after sign-in, in parallel); drop it only when both succeed.',
+        'Call once right after sign-in, or after a guest proved a phone, with that credential AND the X-Guest-Session token the browser chatted with. Every conversation of that session moves with its messages, also one that is being answered now. A second call returns claimedCount 0. Keep the guest token until the guest cart has moved too (`POST /cart/claim-guest`).',
     }),
     ApiSuccessResponse({
       type: ClaimGuestAiConversationsResponseDto,
@@ -105,18 +97,18 @@ export function ApiClaimGuestAiConversationsDocs() {
     ApiResponse({
       status: 401,
       description:
-        'Missing or invalid Bearer token, or GUEST_SESSION_INVALID (expired or unknown guest token)',
+        'Missing or invalid credential, or GUEST_SESSION_INVALID (expired or unknown guest token)',
     }),
+    ApiResponse({ status: 503, description: 'CONSULTATION_UNAVAILABLE' }),
   );
 }
 
 export function ApiListAiConversationsDocs() {
   return applyDecorators(
-    ApiAllowGuest({ session: true }),
     ApiOperation({
       summary: '[AI-004] List my consultation conversations',
       description:
-        'Conversations of the caller, newest first, cursor pagination: a signed-in user sees their own, an anonymous guest (X-Guest-Session) sees those of that guest session only. A new or expired guest session sees an empty list.',
+        'Conversations of the caller with at least one message, newest first, cursor pagination. An anonymous guest (X-Guest-Session) sees those of that session only.',
     }),
     ApiSuccessResponse({
       type: ListAiConversationsResponseDto,

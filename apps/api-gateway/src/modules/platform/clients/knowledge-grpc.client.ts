@@ -1,39 +1,31 @@
-import {
-  HttpException,
-  HttpStatus,
-  Inject,
-  Injectable,
-  OnModuleInit,
-} from '@nestjs/common';
+import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ClientGrpc } from '@nestjs/microservices';
-import { status as GrpcStatus } from '@grpc/grpc-js';
-import { ERROR_CODES, isRecord, isSafePublicMessage } from '@app/common';
 import {
+  ASSET_REASONS,
   EXPERIENCE_PACKAGE,
   KNOWLEDGE_DOCUMENT_SERVICE_NAME,
-  type CreateKnowledgeDocumentRequest,
-  type GetKnowledgeDocumentRequest,
-  type InitiateKnowledgeUploadRequest,
-  type InitiateKnowledgeUploadResponse,
+  KNOWLEDGE_REASONS,
+  type AddKnowledgeDocumentRequest,
   type KnowledgeDocument,
-  type KnowledgeDocumentActionRequest,
+  type KnowledgeDocumentRequest,
   type KnowledgeDocumentServiceClient,
   type ListKnowledgeDocumentsRequest,
   type ListKnowledgeDocumentsResponse,
-  type ReindexKnowledgeDocumentRequest,
 } from '@app/contracts';
 import {
   DomainGrpcClient,
   domainGrpcClientOptions,
 } from '../../../common/grpc/domain-grpc';
 
-export const EXPERIENCE_KNOWLEDGE_GRPC_CLIENT =
-  'EXPERIENCE_KNOWLEDGE_GRPC_CLIENT';
+const KNOWLEDGE_GRPC_CLIENT = 'KNOWLEDGE_GRPC_CLIENT';
 
-export function experienceKnowledgeGrpcClientOptions() {
+/** The whole file is read once, up to 20 MB. */
+const ADD_TIMEOUT_MS = 30_000;
+
+export function knowledgeGrpcClientOptions() {
   return domainGrpcClientOptions({
-    name: EXPERIENCE_KNOWLEDGE_GRPC_CLIENT,
+    name: KNOWLEDGE_GRPC_CLIENT,
     urlConfigKey: 'apiGateway.experienceGrpcUrl',
     protoPackage: EXPERIENCE_PACKAGE,
     protoFile: 'experience/v1/knowledge.proto',
@@ -41,116 +33,68 @@ export function experienceKnowledgeGrpcClientOptions() {
   });
 }
 
-/**
- * Reasons Experience sends as INVALID_ARGUMENT that the Gateway answers as 422 (the content
- * of a stored upload is wrong), not 400 (the request itself is malformed).
- */
-const UNPROCESSABLE_REASONS: readonly string[] = [
-  'KNOWLEDGE_UPLOAD_INVALID',
-  'KNOWLEDGE_DOCUMENT_EMPTY',
-];
-
 @Injectable()
 export class KnowledgeGrpcClient
   extends DomainGrpcClient
   implements OnModuleInit
 {
-  private knowledgeService!: KnowledgeDocumentServiceClient;
+  private documents!: KnowledgeDocumentServiceClient;
 
   constructor(
-    @Inject(EXPERIENCE_KNOWLEDGE_GRPC_CLIENT)
-    private readonly grpcClient: ClientGrpc,
+    @Inject(KNOWLEDGE_GRPC_CLIENT) private readonly grpcClient: ClientGrpc,
     configService: ConfigService,
   ) {
     super(configService, 'apiGateway.experienceInternalGrpcSecret', {
       optional: true,
+      outageReasons: [
+        ASSET_REASONS.STORAGE_UNAVAILABLE,
+        KNOWLEDGE_REASONS.QUEUE_UNAVAILABLE,
+      ],
     });
   }
 
   onModuleInit(): void {
-    this.knowledgeService =
-      this.grpcClient.getService<KnowledgeDocumentServiceClient>(
-        KNOWLEDGE_DOCUMENT_SERVICE_NAME,
-      );
-  }
-
-  initiateKnowledgeUpload(
-    request: InitiateKnowledgeUploadRequest,
-  ): Promise<InitiateKnowledgeUploadResponse> {
-    return this.unary((metadata) =>
-      this.knowledgeService.initiateKnowledgeUpload(request, metadata),
+    this.documents = this.grpcClient.getService(
+      KNOWLEDGE_DOCUMENT_SERVICE_NAME,
     );
   }
 
-  createKnowledgeDocument(
-    request: CreateKnowledgeDocumentRequest,
-  ): Promise<KnowledgeDocument> {
-    return this.unary((metadata) =>
-      this.knowledgeService.createKnowledgeDocument(request, metadata),
+  add(request: AddKnowledgeDocumentRequest): Promise<KnowledgeDocument> {
+    return this.unary(
+      (metadata) => this.documents.addKnowledgeDocument(request, metadata),
+      ADD_TIMEOUT_MS,
     );
   }
 
-  listKnowledgeDocuments(
+  list(
     request: ListKnowledgeDocumentsRequest,
   ): Promise<ListKnowledgeDocumentsResponse> {
     return this.unary((metadata) =>
-      this.knowledgeService.listKnowledgeDocuments(request, metadata),
+      this.documents.listKnowledgeDocuments(request, metadata),
     );
   }
 
-  getKnowledgeDocument(
-    request: GetKnowledgeDocumentRequest,
-  ): Promise<KnowledgeDocument> {
+  get(request: KnowledgeDocumentRequest): Promise<KnowledgeDocument> {
     return this.unary((metadata) =>
-      this.knowledgeService.getKnowledgeDocument(request, metadata),
+      this.documents.getKnowledgeDocument(request, metadata),
     );
   }
 
-  activateKnowledgeDocument(
-    request: KnowledgeDocumentActionRequest,
-  ): Promise<KnowledgeDocument> {
+  activate(request: KnowledgeDocumentRequest): Promise<KnowledgeDocument> {
     return this.unary((metadata) =>
-      this.knowledgeService.activateKnowledgeDocument(request, metadata),
+      this.documents.activateKnowledgeDocument(request, metadata),
     );
   }
 
-  deactivateKnowledgeDocument(
-    request: KnowledgeDocumentActionRequest,
-  ): Promise<KnowledgeDocument> {
+  deactivate(request: KnowledgeDocumentRequest): Promise<KnowledgeDocument> {
     return this.unary((metadata) =>
-      this.knowledgeService.deactivateKnowledgeDocument(request, metadata),
+      this.documents.deactivateKnowledgeDocument(request, metadata),
     );
   }
 
-  reindexKnowledgeDocument(
-    request: ReindexKnowledgeDocumentRequest,
-  ): Promise<KnowledgeDocument> {
+  reindex(request: KnowledgeDocumentRequest): Promise<KnowledgeDocument> {
     return this.unary((metadata) =>
-      this.knowledgeService.reindexKnowledgeDocument(request, metadata),
+      this.documents.reindexKnowledgeDocument(request, metadata),
     );
-  }
-
-  /**
-   * INVALID_ARGUMENT with an upload-content reason becomes 422. Everything else (404, 409
-   * with the reason as the message, 503) uses the shared mapping.
-   */
-  protected override mapError(error: unknown): HttpException {
-    if (
-      isRecord(error) &&
-      error.code === GrpcStatus.INVALID_ARGUMENT &&
-      typeof error.details === 'string' &&
-      isSafePublicMessage(error.details) &&
-      UNPROCESSABLE_REASONS.includes(error.details)
-    ) {
-      return new HttpException(
-        {
-          statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
-          code: ERROR_CODES.BAD_REQUEST,
-          message: error.details,
-        },
-        HttpStatus.UNPROCESSABLE_ENTITY,
-      );
-    }
-    return super.mapError(error);
   }
 }

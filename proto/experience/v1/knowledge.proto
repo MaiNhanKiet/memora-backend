@@ -4,91 +4,62 @@ package memora.experience.v1;
 
 import "common/v1/actor.proto";
 
-// Consultation knowledge documents (F-11, KNOW-001..007). Staff-only: every request carries
-// the verified actor, the Gateway checks KNOWLEDGE_MANAGE. Optional strings are empty when absent.
+// The documents the advice chat answers from. The Gateway checks `knowledge.manage`.
 service KnowledgeDocumentService {
-  rpc InitiateKnowledgeUpload (InitiateKnowledgeUploadRequest) returns (InitiateKnowledgeUploadResponse);
-  rpc CreateKnowledgeDocument (CreateKnowledgeDocumentRequest) returns (KnowledgeDocument);
+  rpc AddKnowledgeDocument (AddKnowledgeDocumentRequest) returns (KnowledgeDocument);
   rpc ListKnowledgeDocuments (ListKnowledgeDocumentsRequest) returns (ListKnowledgeDocumentsResponse);
-  rpc GetKnowledgeDocument (GetKnowledgeDocumentRequest) returns (KnowledgeDocument);
-  rpc ActivateKnowledgeDocument (KnowledgeDocumentActionRequest) returns (KnowledgeDocument);
-  rpc DeactivateKnowledgeDocument (KnowledgeDocumentActionRequest) returns (KnowledgeDocument);
-  rpc ReindexKnowledgeDocument (ReindexKnowledgeDocumentRequest) returns (KnowledgeDocument);
+  rpc GetKnowledgeDocument (KnowledgeDocumentRequest) returns (KnowledgeDocument);
+  rpc ActivateKnowledgeDocument (KnowledgeDocumentRequest) returns (KnowledgeDocument);
+  rpc DeactivateKnowledgeDocument (KnowledgeDocumentRequest) returns (KnowledgeDocument);
+  rpc ReindexKnowledgeDocument (KnowledgeDocumentRequest) returns (KnowledgeDocument);
+}
+
+message KnowledgeFile {
+  string asset_id = 1;
+  string file_name = 2;
+  string mime_type = 3;
+  int64 size_bytes = 4;
+  // Ten minutes. Only of GetKnowledgeDocument; absent when the file service does not answer.
+  optional string url = 5;
+  optional string expires_at = 6;
 }
 
 message KnowledgeDocument {
-  string id = 1;
-  string document_key = 2;
-  int32 version_no = 3;
-  string title = 4;
-  string document_type = 5;
-  string status = 6;
-  string ingestion_status = 7;
-  string last_ingestion_error = 8;
-  string uploaded_by = 9;
-  string reviewed_by = 10;
-  string activated_at = 11;
-  string deactivated_at = 12;
-  string indexed_at = 13;
-  string created_at = 14;
-  string supersedes_document_id = 15;
-  // Presigned GET (300 s). Set by Create and Get only.
-  string source_url = 16;
+  string document_id = 1;
+  string title = 2;
+  // PROCESSING, ACTIVE, FAILED or INACTIVE.
+  string status = 3;
+  // Only when FAILED.
+  optional string failure_reason = 4;
+  KnowledgeFile file = 5;
+  string uploaded_by_user_id = 6;
+  string created_at = 7;
+  string updated_at = 8;
 }
 
-message InitiateKnowledgeUploadRequest {
+message AddKnowledgeDocumentRequest {
   memora.common.v1.VerifiedActor actor = 1;
-  string file_name = 2;
-  string content_type = 3;
-  int32 size_bytes = 4;
-}
-
-message InitiateKnowledgeUploadResponse {
-  string upload_id = 1;
-  string upload_url = 2;
-  map<string, string> headers = 3;
-  string expires_at = 4;
-  string object_key = 5;
-}
-
-message CreateKnowledgeDocumentRequest {
-  memora.common.v1.VerifiedActor actor = 1;
-  string upload_id = 2;
-  string document_key = 3;
-  string title = 4;
-  string document_type = 5;
-  bool contains_no_personal_data = 6;
+  string title = 2;
+  // A DOCUMENT this person uploaded.
+  string asset_id = 3;
+  bool contains_no_personal_data = 4;
 }
 
 message ListKnowledgeDocumentsRequest {
-  memora.common.v1.VerifiedActor actor = 1;
-  string status = 2;
-  string document_type = 3;
-  string document_key = 4;
-  int32 page = 5;
-  int32 limit = 6;
-}
-
-message ListKnowledgeDocumentsResponse {
-  repeated KnowledgeDocument items = 1;
-  int32 total = 2;
+  optional string status = 1;
+  // In the title.
+  optional string search = 2;
   int32 page = 3;
   int32 limit = 4;
 }
 
-message GetKnowledgeDocumentRequest {
-  memora.common.v1.VerifiedActor actor = 1;
-  string document_id = 2;
+// Newest first.
+message ListKnowledgeDocumentsResponse {
+  repeated KnowledgeDocument items = 1;
+  int32 total = 2;
 }
 
-// Activate and deactivate.
-message KnowledgeDocumentActionRequest {
+message KnowledgeDocumentRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string document_id = 2;
-}
-
-message ReindexKnowledgeDocumentRequest {
-  memora.common.v1.VerifiedActor actor = 1;
-  string document_id = 2;
-  bool force = 3;
 }

@@ -9,6 +9,7 @@ import {
   DELIVERY_REASONS,
   ENGRAVING_REASONS,
   IAM_ERROR,
+  KNOWLEDGE_REASONS,
   MEMORY_REASONS,
   ORDER_REASONS,
   REFUND_REASONS,
@@ -23,8 +24,8 @@ import { MOBILE_LOGIN_UNAVAILABLE } from '../modules/iam/auth/mobile/google-mobi
  * verification, file storage, catalog file checks, the settings a price needs, the styles of a sound
  * wave, the blanks made by AI, PayOS, its payouts, the road distance, the driving times, who is a
  * Jeweler or a shipper, who stands at the counter, the codes of the deliveries and of the repaired
- * rings, and the shared memories keep their stable code so clients can retry or fall back. Every other 5xx is
- * masked by `HttpExceptionFilter`.
+ * rings, the shared memories and the queue of the knowledge documents keep their stable code so clients can
+ * retry or fall back. Every other 5xx is masked by `HttpExceptionFilter`.
  */
 export const PUBLIC_SERVER_ERROR_MESSAGES: readonly string[] = [
   ...CONSULTATION_ERROR_CODES,
@@ -47,4 +48,5 @@ export const PUBLIC_SERVER_ERROR_MESSAGES: readonly string[] = [
   DELIVERY_REASONS.ROUTE_UNAVAILABLE,
   SHIPPER_TRIP_REASONS.CODES_UNAVAILABLE,
   MEMORY_REASONS.SHARE_UNAVAILABLE,
+  KNOWLEDGE_REASONS.QUEUE_UNAVAILABLE,
 ];

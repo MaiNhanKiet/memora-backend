@@ -1,4 +1,4 @@
-import type { AiLanguage } from '@app/contracts';
+import type { AiLanguage, RingNameStatus } from '@app/contracts';
 import type {
   AnalysisResult,
   ConversationOwner,
@@ -6,27 +6,22 @@ import type {
   NeedProfile,
   QueryMode,
 } from '../domain/consultation.types';
+import type { MessageMetadata } from '../domain/message-metadata';
 
+/** A conversation of the list. */
 export interface ConversationRecord {
   id: string;
-  title: string | null;
-  status: string;
-  /** Raw `context_json`; read with `readNeedProfile`. */
-  context: unknown;
+  title: string;
   startedAt: Date;
-  lastMessageAt: Date | null;
+  lastMessageAt: Date;
 }
 
 export interface MessageRecord {
   id: string;
-  role: 'USER' | 'ASSISTANT' | 'SYSTEM';
+  role: 'USER' | 'ASSISTANT';
   content: string;
-  /** True for a user message stored after a Python failure (D-AI-08). */
-  failed: boolean;
-  /** Assistant follow-up question, stored apart from `content`; null when none. */
-  clarifyingQuestion: string | null;
-  /** Raw `retrieval_trace_json`; read with `readTraceReferences`. */
-  retrievalTrace: unknown;
+  /** Raw `metadata`; read with `readMessageMetadata`. */
+  metadata: unknown;
   createdAt: Date;
 }
 
@@ -35,58 +30,99 @@ export interface PageCursor {
   id: string;
 }
 
-export interface SaveTurnInput {
-  conversationId: string;
-  user: { content: string; structuredContext: Record<string, unknown> };
-  /** Absent when the turn failed: only the question is kept (D-AI-08). */
-  assistant?: {
-    content: string;
-    structuredContext: Record<string, unknown>;
-    retrievalQuery: string | null;
-    retrievalTrace: Record<string, unknown>;
-    modelName: string | null;
-  };
-  profile: NeedProfile;
+export interface StoredMessage {
+  content: string;
+  metadata: MessageMetadata;
 }
 
-/** Persistence port, implemented with Prisma in infrastructure. */
+export interface SaveTurnInput {
+  conversationId: string;
+  /** For a conversation without an owner in its messages. Null: an anonymous guest. */
+  userId: string | null;
+  question: StoredMessage;
+  /** Absent when the turn failed: only the question is kept (D-AI-08). */
+  answer?: StoredMessage;
+}
+
+/** `platform.chat_messages`: a conversation is the messages with one `conversation_id`. */
 export abstract class ConsultationRepository {
-  abstract createConversation(
-    owner: ConversationOwner,
-    title: string | null,
-  ): Promise<ConversationRecord>;
-  /** Returns null for a missing conversation and for another owner's one. */
-  abstract findOwnedConversation(
-    id: string,
-    owner: ConversationOwner,
-  ): Promise<ConversationRecord | null>;
+  /** Null: no message. `userId` null: a guest session owns it, and only Redis knows which. */
+  abstract findOwner(
+    conversationId: string,
+  ): Promise<{ userId: string | null } | null>;
+  /** `metadata.profile` of the newest message that has one. */
+  abstract findProfile(conversationId: string): Promise<unknown>;
   /** The last `limit` messages, oldest first. */
   abstract listRecentMessages(
     conversationId: string,
     limit: number,
   ): Promise<MessageRecord[]>;
+  /** The owner that the messages have already wins. Null: this user does not exist any more. */
   abstract saveTurn(
     input: SaveTurnInput,
-  ): Promise<{ assistantMessageId?: string }>;
+  ): Promise<{ assistantMessageId?: string } | null>;
+  /** Oldest first. */
   abstract listMessages(
     conversationId: string,
     cursor: PageCursor | null,
     limit: number,
   ): Promise<MessageRecord[]>;
-  /** The owner's conversations (user or guest session), newest first. */
+  /** Newest first. An anonymous guest has the conversations that Redis names. */
   abstract listConversations(
-    owner: ConversationOwner,
+    owner: { userId: string } | { guestConversationIds: string[] },
     cursor: PageCursor | null,
     limit: number,
   ): Promise<ConversationRecord[]>;
-  /**
-   * AI-005: moves every conversation still owned by the guest session to the user, in one
-   * statement. Returns how many moved (0 when none are left).
-   */
-  abstract claimGuestConversations(
-    guestSessionId: string,
+  /** Messages without an owner get this one. Returns the number of conversations. */
+  abstract giveToUser(
+    conversationIds: string[],
     userId: string,
   ): Promise<number>;
+}
+
+export interface NewConversation {
+  owner: ConversationOwner;
+  /** Given by the customer; it moves into the first message. */
+  title?: string;
+}
+
+/**
+ * Who owns a conversation that has no message, or only messages of an anonymous guest. The
+ * database has no place for that, so it is in Redis. Every call answers 503 while Redis is away.
+ */
+export abstract class ConversationOwners {
+  abstract remember(
+    conversationId: string,
+    conversation: NewConversation,
+  ): Promise<void>;
+  abstract find(conversationId: string): Promise<NewConversation | null>;
+  /** The conversations that still belong to the session. */
+  abstract ofGuest(guestSessionId: string): Promise<string[]>;
+  /**
+   * Gives the conversations of the session to the user. Of two users only the first gets one.
+   * Answers all that this user got from the session until `forgetGuest`.
+   */
+  abstract claim(guestSessionId: string, userId: string): Promise<string[]>;
+  abstract forgetGuest(
+    guestSessionId: string,
+    conversationIds: string[],
+  ): Promise<void>;
+}
+
+export interface CitedDocument {
+  documentId: string;
+  title: string;
+}
+
+/** The knowledge documents behind an answer. */
+export abstract class KnowledgeSources {
+  /**
+   * The documents an answer cites, or null when it may not be shown (PLA-07): one of them is not
+   * ACTIVE, or it cites none while the index still has a document that was switched off.
+   */
+  abstract check(filePaths: string[]): Promise<CitedDocument[] | null>;
+  /** Also of documents that are not ACTIVE any more. */
+  abstract titles(documentIds: string[]): Promise<Map<string, string>>;
 }
 
 export interface AnalyzeInput {
@@ -94,7 +130,7 @@ export interface AnalyzeInput {
   history: HistoryTurn[];
   profile: NeedProfile;
   language: AiLanguage;
-  /** ACTIVE catalog options; the model may only use these values. Absent = free values. */
+  /** Choices of the rings on sale; the model may only use these values. Absent = free values. */
   catalog?: CatalogOptions;
 }
 
@@ -110,50 +146,48 @@ export interface ProductSearchInput {
   materialFamilies: string[];
   /** Uppercase stone types. Empty = any. */
   gemstoneTypes: string[];
-  /** FINGERPRINT or SOUNDWAVE; absent = no requirement. */
-  personalizationPackage?: string;
-  /** A template the customer named, or the id the FE sent. At most one. */
-  templateRef?: string;
+  /** TEXT, SOUNDWAVE or FINGERPRINT; absent = no requirement. */
+  engravingType?: string;
+  /** A ring the customer named, or the id the FE sent. At most one. */
+  ringName?: string;
   templateId?: string;
   limit: number;
   timeoutMs: number;
 }
 
-/** A template suggested in the chat (D-AI-02 phase 2). Price is an estimate (BR09). */
+/** A ring suggested in the chat, with the "price from" of the catalog page. */
 export interface ProductCandidateRecord {
   templateId: string;
   code: string;
   name: string;
   priceFromVnd: number;
-  currency: string;
   priceFromVariantId: string;
-  priceFromMaterial: string;
-  materials: string[];
-  personalizationPackages: string[];
-  /** Stock snapshot from Commerce; '' when unknown. Never a promise or a hold. */
-  availability: 'READY' | 'MADE_TO_ORDER' | '';
-  /** Matching materials with their own "price from", cheapest first. */
+  inStock: boolean;
+  /** Matching materials with their own "price from", cheapest first. At least one. */
   materialPrices: Array<{ name: string; family: string; priceFromVnd: number }>;
+  engravingTypes: string[];
   /** Stone types offered with the template (uppercase). */
   gemstoneTypes: string[];
 }
 
-export type TemplateRefStatus =
-  'MATCHED' | 'AMBIGUOUS' | 'NOT_SOLD' | 'NOT_FOUND';
-
 export interface ProductSearchResult {
+  /** Suggestions are in stock; a ring that was named may be sold out. */
   candidates: ProductCandidateRecord[];
-  /** Only with a template reference; '' otherwise. */
-  refStatus: TemplateRefStatus | '';
+  /** Rings that fit but are sold out. */
+  soldOutCount: number;
+  /** Only when a ring was named; '' otherwise. */
+  nameStatus: RingNameStatus | '';
 }
 
 /**
- * Commerce catalog for the chat. Implementations never throw: they return undefined / []
- * when Commerce is not configured or fails, so the chat still answers.
+ * Commerce catalog for the chat. Implementations never throw: they return undefined when Commerce
+ * is not configured or fails, so the chat still answers from the documents.
  */
 export abstract class ProductCatalog {
   abstract options(): Promise<CatalogOptions | undefined>;
-  abstract search(input: ProductSearchInput): Promise<ProductSearchResult>;
+  abstract search(
+    input: ProductSearchInput,
+  ): Promise<ProductSearchResult | undefined>;
 }
 
 export type AnalyzeOutput = Omit<AnalysisResult, 'fallback'> & {

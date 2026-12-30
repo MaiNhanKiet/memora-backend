@@ -99,54 +99,8 @@ export class ExperienceEnvironment extends NodeEnvironment {
   @EnvSecret(32)
   EXPERIENCE_INTERNAL_GRPC_SECRET!: string;
 
-  // Knowledge documents (F-11, KNOW-001..007). Everything below is optional so the other
-  // Experience features keep booting without it. Unset knowledge settings answer 503 on use.
-  @Expose()
-  @Transform(({ value }: { value: unknown }) => optionalText(value))
-  @ValidateIf(isPresent)
-  @IsString()
-  @Matches(HTTP_URL_PATTERN, { message: 'must be an absolute http(s) URL' })
-  EXPERIENCE_KNOWLEDGE_S3_ENDPOINT?: string;
-
-  // Optional host used only to sign browser-reachable presigned URLs.
-  @Expose()
-  @Transform(({ value }: { value: unknown }) => optionalText(value))
-  @ValidateIf(isPresent)
-  @IsString()
-  @Matches(HTTP_URL_PATTERN, { message: 'must be an absolute http(s) URL' })
-  EXPERIENCE_KNOWLEDGE_S3_PUBLIC_ENDPOINT?: string;
-
-  @Expose()
-  @Transform(({ value }: { value: unknown }) => optionalText(value))
-  @ValidateIf(isPresent)
-  @IsString()
-  @MinLength(1)
-  EXPERIENCE_KNOWLEDGE_S3_REGION?: string;
-
-  @Expose()
-  @Transform(({ value }: { value: unknown }) => optionalText(value))
-  @ValidateIf(isPresent)
-  @IsString()
-  @Matches(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/, {
-    message: 'must be a valid bucket name',
-  })
-  EXPERIENCE_KNOWLEDGE_S3_BUCKET?: string;
-
-  @Expose()
-  @Transform(({ value }: { value: unknown }) => optionalText(value))
-  @ValidateIf(isPresent)
-  @IsString()
-  @MinLength(1)
-  EXPERIENCE_KNOWLEDGE_S3_ACCESS_KEY_ID?: string;
-
-  @Expose()
-  @Transform(({ value }: { value: unknown }) => optionalText(value))
-  @ValidateIf(isPresent)
-  @IsString()
-  @MinLength(1)
-  EXPERIENCE_KNOWLEDGE_S3_SECRET_ACCESS_KEY?: string;
-
-  // Python memora-lightrag service (documents index/remove).
+  // Python memora-lightrag service (documents index/remove, chat). Everything of it is optional, so
+  // the other Experience features keep booting without it.
   @Expose()
   @Transform(({ value }: { value: unknown }) => optionalText(value))
   @ValidateIf(isPresent)
@@ -211,14 +165,6 @@ export class ExperienceEnvironment extends NodeEnvironment {
   @IsOptional()
   @EnvSecret(32)
   IAM_INTERNAL_GRPC_SECRET?: string;
-
-  // HMAC key of the signed upload token (D-AI-06). Never reuse another secret.
-  @Expose()
-  @Transform(({ value }: { value: unknown }) => optionalText(value))
-  @ValidateIf(isPresent)
-  @IsString()
-  @MinLength(32)
-  EXPERIENCE_KNOWLEDGE_UPLOAD_TOKEN_SECRET?: string;
 
   @Expose()
   @Transform(({ value }: { value: unknown }) => optionalText(value))
@@ -306,12 +252,6 @@ export interface ExperienceEnv {
   EXPERIENCE_HEALTH_PORT: number;
   EXPERIENCE_DATABASE_URL: string;
   EXPERIENCE_INTERNAL_GRPC_SECRET: string;
-  EXPERIENCE_KNOWLEDGE_S3_ENDPOINT: string | undefined;
-  EXPERIENCE_KNOWLEDGE_S3_PUBLIC_ENDPOINT: string | undefined;
-  EXPERIENCE_KNOWLEDGE_S3_REGION: string;
-  EXPERIENCE_KNOWLEDGE_S3_BUCKET: string;
-  EXPERIENCE_KNOWLEDGE_S3_ACCESS_KEY_ID: string | undefined;
-  EXPERIENCE_KNOWLEDGE_S3_SECRET_ACCESS_KEY: string | undefined;
   EXPERIENCE_LIGHTRAG_URL: string | undefined;
   EXPERIENCE_LIGHTRAG_SECRET: string | undefined;
   EXPERIENCE_LIGHTRAG_INDEX_TIMEOUT_MS: number;
@@ -321,7 +261,6 @@ export interface ExperienceEnv {
   COMMERCE_INTERNAL_GRPC_SECRET: string | undefined;
   IAM_GRPC_URL?: string;
   IAM_INTERNAL_GRPC_SECRET?: string;
-  EXPERIENCE_KNOWLEDGE_UPLOAD_TOKEN_SECRET: string | undefined;
   /** Shared BullMQ Redis (QUEUE_REDIS_*). Undefined when QUEUE_REDIS_HOST is not set. */
   knowledgeQueue: QueueRedisEnv | undefined;
   EXPERIENCE_OBJECT_STORAGE_ENDPOINT?: string;
@@ -369,7 +308,7 @@ export function validateExperienceEnv(
       'memora-memory',
     ),
   });
-  assertKnowledgeGroupsTogether(validated);
+  assertPairsTogether(validated);
   if (
     Boolean(validated.IAM_GRPC_URL) !==
     Boolean(validated.IAM_INTERNAL_GRPC_SECRET)
@@ -390,18 +329,6 @@ export function validateExperienceEnv(
     EXPERIENCE_HEALTH_PORT: validated.EXPERIENCE_HEALTH_PORT,
     EXPERIENCE_DATABASE_URL: validated.EXPERIENCE_DATABASE_URL,
     EXPERIENCE_INTERNAL_GRPC_SECRET: validated.EXPERIENCE_INTERNAL_GRPC_SECRET,
-    EXPERIENCE_KNOWLEDGE_S3_ENDPOINT:
-      validated.EXPERIENCE_KNOWLEDGE_S3_ENDPOINT,
-    EXPERIENCE_KNOWLEDGE_S3_PUBLIC_ENDPOINT:
-      validated.EXPERIENCE_KNOWLEDGE_S3_PUBLIC_ENDPOINT,
-    EXPERIENCE_KNOWLEDGE_S3_REGION:
-      validated.EXPERIENCE_KNOWLEDGE_S3_REGION ?? 'garage',
-    EXPERIENCE_KNOWLEDGE_S3_BUCKET:
-      validated.EXPERIENCE_KNOWLEDGE_S3_BUCKET ?? 'memora-knowledge',
-    EXPERIENCE_KNOWLEDGE_S3_ACCESS_KEY_ID:
-      validated.EXPERIENCE_KNOWLEDGE_S3_ACCESS_KEY_ID,
-    EXPERIENCE_KNOWLEDGE_S3_SECRET_ACCESS_KEY:
-      validated.EXPERIENCE_KNOWLEDGE_S3_SECRET_ACCESS_KEY,
     EXPERIENCE_LIGHTRAG_URL: validated.EXPERIENCE_LIGHTRAG_URL,
     EXPERIENCE_LIGHTRAG_SECRET: validated.EXPERIENCE_LIGHTRAG_SECRET,
     EXPERIENCE_LIGHTRAG_INDEX_TIMEOUT_MS:
@@ -414,8 +341,6 @@ export function validateExperienceEnv(
     COMMERCE_INTERNAL_GRPC_SECRET: validated.COMMERCE_INTERNAL_GRPC_SECRET,
     IAM_GRPC_URL: validated.IAM_GRPC_URL,
     IAM_INTERNAL_GRPC_SECRET: validated.IAM_INTERNAL_GRPC_SECRET,
-    EXPERIENCE_KNOWLEDGE_UPLOAD_TOKEN_SECRET:
-      validated.EXPERIENCE_KNOWLEDGE_UPLOAD_TOKEN_SECRET,
     knowledgeQueue: readKnowledgeQueue(source),
     EXPERIENCE_OBJECT_STORAGE_ENDPOINT:
       validated.EXPERIENCE_OBJECT_STORAGE_ENDPOINT,
@@ -440,9 +365,9 @@ export function validateExperienceEnv(
 }
 
 /**
- * The knowledge queue is optional: QUEUE_REDIS_HOST unset leaves Experience bootable and
- * knowledge activation answers 503. Once the host is set, the whole QUEUE_REDIS_* group is
- * validated (same names and defaults as Commerce), so a half-set group fails at boot.
+ * The knowledge queue is optional: QUEUE_REDIS_HOST unset leaves Experience bootable and adding or
+ * activating a knowledge document answers 503. Once the host is set, the whole QUEUE_REDIS_* group
+ * is validated (same names and defaults as Commerce), so a half-set group fails at boot.
  */
 function readKnowledgeQueue(
   source: NodeJS.ProcessEnv | Record<string, unknown>,
@@ -454,21 +379,8 @@ function readKnowledgeQueue(
   return validateQueueRedisEnv(source);
 }
 
-/** S3 and LightRAG settings only make sense as a group; a half-set group is a mistake. */
-function assertKnowledgeGroupsTogether(env: ExperienceEnvironment): void {
-  const s3 = [
-    env.EXPERIENCE_KNOWLEDGE_S3_ENDPOINT,
-    env.EXPERIENCE_KNOWLEDGE_S3_ACCESS_KEY_ID,
-    env.EXPERIENCE_KNOWLEDGE_S3_SECRET_ACCESS_KEY,
-  ];
-  if (
-    s3.some((value) => value !== undefined) &&
-    s3.some((value) => value === undefined)
-  ) {
-    throw new Error(
-      'Environment validation failed: EXPERIENCE_KNOWLEDGE_S3_ENDPOINT, EXPERIENCE_KNOWLEDGE_S3_ACCESS_KEY_ID and EXPERIENCE_KNOWLEDGE_S3_SECRET_ACCESS_KEY must be set together',
-    );
-  }
+/** These settings only make sense in pairs; half a pair is a mistake. */
+function assertPairsTogether(env: ExperienceEnvironment): void {
   if (
     (env.COMMERCE_GRPC_URL === undefined) !==
     (env.COMMERCE_INTERNAL_GRPC_SECRET === undefined)
@@ -502,12 +414,6 @@ export const experienceConfig = registerAs('experience', () => {
     healthPort: env.EXPERIENCE_HEALTH_PORT,
     databaseUrl: env.EXPERIENCE_DATABASE_URL,
     internalGrpcSecret: env.EXPERIENCE_INTERNAL_GRPC_SECRET,
-    knowledgeS3Endpoint: env.EXPERIENCE_KNOWLEDGE_S3_ENDPOINT,
-    knowledgeS3PublicEndpoint: env.EXPERIENCE_KNOWLEDGE_S3_PUBLIC_ENDPOINT,
-    knowledgeS3Region: env.EXPERIENCE_KNOWLEDGE_S3_REGION,
-    knowledgeS3Bucket: env.EXPERIENCE_KNOWLEDGE_S3_BUCKET,
-    knowledgeS3AccessKeyId: env.EXPERIENCE_KNOWLEDGE_S3_ACCESS_KEY_ID,
-    knowledgeS3SecretAccessKey: env.EXPERIENCE_KNOWLEDGE_S3_SECRET_ACCESS_KEY,
     lightragUrl: env.EXPERIENCE_LIGHTRAG_URL,
     lightragSecret: env.EXPERIENCE_LIGHTRAG_SECRET,
     lightragIndexTimeoutMs: env.EXPERIENCE_LIGHTRAG_INDEX_TIMEOUT_MS,
@@ -517,7 +423,6 @@ export const experienceConfig = registerAs('experience', () => {
     commerceInternalGrpcSecret: env.COMMERCE_INTERNAL_GRPC_SECRET,
     iamGrpcUrl: env.IAM_GRPC_URL,
     iamInternalGrpcSecret: env.IAM_INTERNAL_GRPC_SECRET,
-    knowledgeUploadTokenSecret: env.EXPERIENCE_KNOWLEDGE_UPLOAD_TOKEN_SECRET,
     knowledgeQueue: env.knowledgeQueue,
     storage: {
       endpoint: env.EXPERIENCE_OBJECT_STORAGE_ENDPOINT,

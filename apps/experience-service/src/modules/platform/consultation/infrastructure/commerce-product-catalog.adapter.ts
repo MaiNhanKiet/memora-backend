@@ -1,7 +1,11 @@
-import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
-import { firstValueFrom, timeout } from 'rxjs';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { firstValueFrom, timeout, type Observable } from 'rxjs';
 import type { OutboundGrpcConnection } from '@app/common';
-import type { AdviceTemplate, CatalogServiceClient } from '@app/contracts';
+import {
+  CATALOG_ADVICE_SERVICE_NAME,
+  type CatalogAdviceServiceClient,
+  type CatalogAdvisedRing,
+} from '@app/contracts';
 import { COMMERCE_GRPC } from '../../../shared/commerce-grpc/commerce-grpc.module';
 import {
   ProductCatalog,
@@ -11,38 +15,23 @@ import {
   type ProductSearchResult,
 } from '../application/consultation.ports';
 
-/** Catalog options change rarely; refresh at most every 10 minutes. */
+/** The choices change rarely; they are read at most every 10 minutes. */
 export const CATALOG_OPTIONS_TTL_MS = 10 * 60 * 1000;
 export const CATALOG_OPTIONS_TIMEOUT_MS = 1500;
-const MAX_GEMSTONE_OPTIONS = 100;
+/** /v1/analyze accepts 50 values of 80 characters. */
+const MAX_OPTIONS = 50;
+const MAX_OPTION_LENGTH = 80;
 
-/**
- * ProductCatalog over Commerce `CatalogService` (internal secret, read-only RPCs):
- * ListMaterials + ListGemstoneOptions for the analyze catalog, SearchTemplatesForAdvice for
- * product candidates. Disabled (undefined / []) when COMMERCE_GRPC_URL is not set; any
- * failure is logged and degrades to no product data.
- */
+/** `CatalogAdviceService` of Commerce. A failure is logged and means: no product data. */
 @Injectable()
-export class GrpcProductCatalog extends ProductCatalog implements OnModuleInit {
+export class GrpcProductCatalog extends ProductCatalog {
   private readonly logger = new Logger(GrpcProductCatalog.name);
-  private catalog: CatalogServiceClient | undefined;
   private cached: { at: number; value: CatalogOptions } | undefined;
 
   constructor(
     @Inject(COMMERCE_GRPC) private readonly commerce: OutboundGrpcConnection,
   ) {
     super();
-  }
-
-  onModuleInit(): void {
-    if (!this.commerce.isConfigured) {
-      this.logger.log(
-        'Commerce catalog not configured: chat without product data',
-      );
-      return;
-    }
-    this.catalog =
-      this.commerce.service<CatalogServiceClient>('CatalogService');
   }
 
   async options(): Promise<CatalogOptions | undefined> {
@@ -52,133 +41,101 @@ export class GrpcProductCatalog extends ProductCatalog implements OnModuleInit {
     ) {
       return this.cached.value;
     }
-    const catalog = this.catalog;
-    if (catalog === undefined) {
+    const choices = await this.call(
+      'choices',
+      CATALOG_OPTIONS_TIMEOUT_MS,
+      (c) => c.getRingChoices({}, this.commerce.metadata()),
+    );
+    // A stale list is better than none.
+    if (choices === undefined) return this.cached?.value;
+    const value: CatalogOptions = {
+      materials: toOptions(choices.materialFamilies),
+      gemstones: toOptions(choices.gemstoneTypes),
+    };
+    this.cached = { at: Date.now(), value };
+    return value;
+  }
+
+  async search(
+    input: ProductSearchInput,
+  ): Promise<ProductSearchResult | undefined> {
+    if (input.timeoutMs <= 0) return undefined;
+    const {
+      budgetMaxVnd,
+      engravingType,
+      ringName,
+      templateId,
+      limit,
+      materialFamilies,
+      gemstoneTypes,
+      timeoutMs,
+    } = input;
+    const response = await this.call('search', timeoutMs, (catalog) =>
+      catalog.searchRings(
+        {
+          materials: materialFamilies,
+          gemstoneTypes,
+          limit,
+          ...(budgetMaxVnd !== undefined && {
+            budgetMaxVnd: String(Math.trunc(budgetMaxVnd)),
+          }),
+          ...(engravingType !== undefined && { engravingType }),
+          ...(ringName !== undefined && { ringName }),
+          ...(templateId !== undefined && { templateId }),
+        },
+        this.commerce.metadata(),
+      ),
+    );
+    return (
+      response && {
+        candidates: (response.data ?? []).map(toCandidate),
+        soldOutCount: response.soldOutCount ?? 0,
+        nameStatus: response.nameStatus || '',
+      }
+    );
+  }
+
+  private async call<T extends object>(
+    what: string,
+    timeoutMs: number,
+    send: (catalog: CatalogAdviceServiceClient) => Observable<T>,
+  ): Promise<Partial<T> | undefined> {
+    if (!this.commerce.isConfigured) return undefined;
+    try {
+      const catalog = this.commerce.service<CatalogAdviceServiceClient>(
+        CATALOG_ADVICE_SERVICE_NAME,
+      );
+      return await firstValueFrom(send(catalog).pipe(timeout(timeoutMs)));
+    } catch (error: unknown) {
+      this.logger.warn(`Commerce ring ${what} failed: ${describe(error)}`);
       return undefined;
     }
-    try {
-      const [materials, gemstones] = await Promise.all([
-        firstValueFrom(
-          catalog
-            .listMaterials({ status: 'ACTIVE' }, this.metadata())
-            .pipe(timeout(CATALOG_OPTIONS_TIMEOUT_MS)),
-        ),
-        firstValueFrom(
-          catalog
-            .listGemstoneOptions(
-              { pagination: { page: 1, limit: MAX_GEMSTONE_OPTIONS } },
-              this.metadata(),
-            )
-            .pipe(timeout(CATALOG_OPTIONS_TIMEOUT_MS)),
-        ),
-      ]);
-      const value: CatalogOptions = {
-        materials: distinctLower(
-          (materials.data ?? []).map((m) => m.metalType),
-        ),
-        gemstones: distinctLower(
-          (gemstones.data ?? []).map((g) => g.stoneType),
-        ),
-      };
-      this.cached = { at: Date.now(), value };
-      return value;
-    } catch (error: unknown) {
-      this.logger.warn(`Commerce catalog options failed: ${describe(error)}`);
-      // A stale list is better than none.
-      return this.cached?.value;
-    }
-  }
-
-  async search(input: ProductSearchInput): Promise<ProductSearchResult> {
-    const none: ProductSearchResult = { candidates: [], refStatus: '' };
-    const catalog = this.catalog;
-    if (catalog === undefined || input.timeoutMs <= 0) {
-      return none;
-    }
-    try {
-      const response = await firstValueFrom(
-        catalog
-          .searchTemplatesForAdvice(
-            {
-              ...(input.budgetMaxVnd === undefined
-                ? {}
-                : { budgetMaxVnd: input.budgetMaxVnd }),
-              materialFamilies: input.materialFamilies,
-              gemstoneTypes: input.gemstoneTypes,
-              ...(input.personalizationPackage === undefined
-                ? {}
-                : { personalizationPackage: input.personalizationPackage }),
-              limit: input.limit,
-              ...(input.templateId === undefined
-                ? {}
-                : { templateId: input.templateId }),
-              ...(input.templateRef === undefined
-                ? {}
-                : { templateRef: input.templateRef }),
-            },
-            this.metadata(),
-          )
-          .pipe(timeout(input.timeoutMs)),
-      );
-      return {
-        candidates: (response.items ?? []).map(toCandidate),
-        refStatus: toRefStatus(response.refStatus),
-      };
-    } catch (error: unknown) {
-      this.logger.warn(`Commerce advice search failed: ${describe(error)}`);
-      return none;
-    }
-  }
-
-  private metadata() {
-    return this.commerce.metadata();
   }
 }
 
-function toCandidate(item: AdviceTemplate): ProductCandidateRecord {
+function toCandidate(ring: CatalogAdvisedRing): ProductCandidateRecord {
   return {
-    templateId: item.templateId,
-    code: item.code,
-    name: item.name,
-    priceFromVnd: Number(item.priceFromVnd ?? 0),
-    currency: item.currency || 'VND',
-    priceFromVariantId: item.priceFromVariantId ?? '',
-    priceFromMaterial: item.priceFromMaterial?.name ?? '',
-    materials: (item.materials ?? []).map((m) => m.name),
-    personalizationPackages: item.supportedPersonalizationPackages ?? [],
-    availability:
-      item.availability === 'READY' || item.availability === 'MADE_TO_ORDER'
-        ? item.availability
-        : '',
-    materialPrices: (item.materials ?? []).map((m) => ({
-      name: m.name,
-      family: m.family,
-      priceFromVnd: Number(m.priceFromVnd ?? 0),
+    templateId: ring.templateId,
+    code: ring.code,
+    name: ring.name,
+    priceFromVnd: Number(ring.priceFromVnd),
+    priceFromVariantId: ring.priceFromVariantId,
+    inStock: ring.inStock === true,
+    materialPrices: (ring.materials ?? []).map((material) => ({
+      name: material.name,
+      family: material.family,
+      priceFromVnd: Number(material.priceFromVnd),
     })),
-    gemstoneTypes: item.gemstoneTypes ?? [],
+    engravingTypes: ring.engravingTypes ?? [],
+    gemstoneTypes: ring.gemstoneTypes ?? [],
   };
 }
 
-function toRefStatus(
-  value: string | undefined,
-): ProductSearchResult['refStatus'] {
-  return value === 'MATCHED' ||
-    value === 'AMBIGUOUS' ||
-    value === 'NOT_SOLD' ||
-    value === 'NOT_FOUND'
-    ? value
-    : '';
-}
-
-function distinctLower(values: Array<string | undefined>): string[] {
-  const out = new Set<string>();
-  for (const value of values) {
-    const v = (value ?? '').trim().toLowerCase();
-    if (v !== '' && v.length <= 80) {
-      out.add(v);
-    }
-  }
-  return [...out].slice(0, 50);
+function toOptions(values: readonly string[] = []): string[] {
+  const options = values
+    .map((value) => value.trim().toLowerCase())
+    .filter((value) => value !== '' && value.length <= MAX_OPTION_LENGTH);
+  return [...new Set(options)].slice(0, MAX_OPTIONS);
 }
 
 function describe(error: unknown): string {
