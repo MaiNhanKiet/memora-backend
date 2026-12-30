@@ -204,7 +204,7 @@ export class UpdateMemoryTemplateBodyDto {
 
   @ApiPropertyOptional({
     type: [MemorySlotRuleBodyDto],
-    description: `All of them. ${SLOTS_HINT} What customers have in a slot that is not here is kept and not shown.`,
+    description: `All of them. ${SLOTS_HINT} Memories that already have this template keep it as it was.`,
   })
   @IfSent()
   @IsArray()

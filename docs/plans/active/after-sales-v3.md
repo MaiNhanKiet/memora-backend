@@ -319,9 +319,10 @@ The memory of a ring belongs to `experience`. `cardId` in the paths is `memories
 | M2 | `GET /memory/cards/:cardId` | Customer | One, with the ring and what can be done |
 | M3 | `GET /memory/cards/:cardId/contents` | Customer | Content by slot, with short links. The owner needs no PIN |
 | M4 | `PUT /memory/cards/:cardId/contents` | Customer | The whole content; keys, types and lengths by the template |
-| M5 | `PUT /memory/cards/:cardId/template` | Customer | Another template; slots with the same key and type keep their content |
+| M5 | `PUT /memory/cards/:cardId/template` | Customer | Another template, or the same one again for its newest version; slots with the same key and type keep their content |
 | M6 | `PUT /memory/cards/:cardId/pin` | Customer | Sets or changes the PIN; everybody who is looking has to type the new one |
 | M7 | `DELETE /memory/cards/:cardId/pin` | Customer | Stops sharing |
+| M12 | `PUT /memory/cards/:cardId/signature` | Customer | `{ visible }`: shows the sound wave or the fingerprint of the ring on the memory, or hides it |
 | M8 | `GET /memory/templates` | Customer | Active templates |
 | M9 | `POST /memory/shared-cards/:cardId/unlock` | public | `{ pin }`: a view session in Redis |
 | M10 | `GET /memory/shared-cards/:cardId/contents` | public | With the session of M9 |
@@ -336,7 +337,7 @@ Gone: activate, `POST …/pin`, PIN reset and its code, grants and invitations, 
 - PIN: the format of today (`pin-policy.ts`), stored hashed like a password, only for ACTIVE. `memory_pin_max_attempts` (5) wrong ones lock the link for a while, counted in Redis. The PIN and the content are never logged (MEM-05).
 - Files: at most 6 pictures of 5 MB and 1 sound of 60 seconds for a memory (decision 7), private, uploaded by the owner. A link lives for minutes and is only given with the content. A file that is replaced is deleted.
 - Editing never touches the engraving (MEM-06). A template that is switched off stays with the memories that use it (MEM-07).
-- The real templates are the 15 of the Digital Memory Kit of the team. `code` is the id of the kit in capitals (`sweet-ribbon` is `SWEET_RIBBON`), the slots are its fields and photos (`recipientName` is `recipient_name`). Six are ready; the others stay switched off until their edges are checked (13 needs its source file). The layers, masks and fonts stay in the clients. V3 has no place for the version of the kit, for showing the signature or for its picture: not decided.
+- The real templates are the 15 of the Digital Memory Kit of the team. `code` is the id of the kit in capitals (`sweet-ribbon` is `SWEET_RIBBON`), the slots are its fields and photos (`recipientName` is `recipient_name`). Six are ready; the others stay switched off until their edges are checked (13 needs its source file). The layers, masks and fonts stay in the clients. The two open points were decided on 2026-12-30: a memory keeps the template as it was chosen, and its owner may show the engraving. Both are in "8d as built".
 
 ### 8d as built
 
@@ -344,7 +345,9 @@ Gone: activate, `POST …/pin`, PIN reset and its code, grants and invitations, 
 - Commerce reads whose memory should be in which state from its own rows and tells Experience ids only: after a deposit, a handover at the store, a delivered parcel, a cancelled order and a closed refund of a claim, and for every ring once a minute (`ring-memories.timer.ts`). A memory only goes DRAFT, ACTIVE, DISABLED, so a message that comes late or twice does no harm. A fingerprint that is given up after the deposit does not take a memory away that is there.
 - Whose memory it is, is asked in Commerce each time (`MemoryRingService.ListOwnRings`), so an order that moves from a guest to an account takes its memory along. A guest orders plain rings only, and gets 403 here.
 - M4 and M5 need `expectedRevision` of the last read (409 `MEMORY_CHANGED`). M4 replaces everything; a slot that is not sent is empty.
-- M5: what does not fit the new template is dropped, and its files are deleted. When the Manager changes a template, content without a slot stays stored and is not shown.
+- M5: what does not fit the new template is dropped, and its files are deleted.
+- Template as chosen (2026-12-30): `memories.template_copy` holds the name, slots and colours of the template at the moment it was chosen. A change by the Manager touches no memory. The owner sees `newerTemplate: true` and takes the change by choosing the same template again (M5), with the rule above for what does not fit. The layers are in the clients, so a client keeps the old artwork of a template it changes.
+- Engraving on the memory (2026-12-30): `memories.show_signature`, off until the owner turns it on (M12). The type and the picture are read from the ring in Commerce each time and never copied, so erased fingerprint data is gone from the memory too. While Commerce does not answer the memory opens without it. No sound wave or fingerprint: 409 `MEMORY_NO_SIGNATURE`. DISABLED: 409 `MEMORY_DISABLED`. The clients warn before a fingerprint is shown, because everybody who opens the memory sees it. Turning it on or off is in the audit log.
 - A file is in one memory only. It is deleted when it leaves, unless a claim or an engraving source points to it; while Commerce does not answer it stays.
 - The server checks the type and the size of a sound, not its 60 seconds: the clients do that.
 - A text without `max_length` has at most 2000 characters. A template has at most 30 slots, 6 IMAGE and 1 AUDIO, and its preview is a public picture.

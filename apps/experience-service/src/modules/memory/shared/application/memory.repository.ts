@@ -1,6 +1,6 @@
 import type { MemoryStatus } from '@app/contracts';
 import type { StoredContent } from '../domain/memory-content';
-import type { TemplateConfig } from '../domain/template-config';
+import type { TemplateConfig, TemplateCopy } from '../domain/template-config';
 
 export const MEMORY_REPOSITORY = Symbol('MEMORY_REPOSITORY');
 
@@ -15,8 +15,13 @@ export interface StoredMemory {
   readonly id: string;
   readonly ringItemId: string;
   readonly status: MemoryStatus;
+  /** As it was when it was chosen; only the code and the preview are of today. */
   readonly template?: MemoryTemplateOf;
+  /** It was changed since, and it can still be chosen. */
+  readonly hasNewerTemplate: boolean;
   readonly content: StoredContent;
+  /** The engraving of the ring is on the page. */
+  readonly showsSignature: boolean;
   readonly pinHash?: string;
   readonly activatedAt?: Date;
   readonly createdAt: Date;
@@ -29,6 +34,8 @@ export interface ContentChange {
   /** Of the template and content this change was made from. */
   readonly expectedRevision: string;
   readonly templateId: string;
+  /** The template was chosen just now, and the memory keeps it like this. */
+  readonly templateCopy?: TemplateCopy;
   readonly content: Readonly<Record<string, string>>;
   /** Files that nothing outside of the memories uses. Those that leave this memory are given up. */
   readonly removableFileIds: readonly string[];
@@ -69,6 +76,12 @@ export interface MemoryRepository {
   saveContent(change: ContentChange): Promise<ContentSaved>;
   /** For files whose object could not be deleted: the rows say again that there is something. */
   keepFiles(assetIds: readonly string[]): Promise<void>;
+  /** Undefined: it does not exist, or it is DISABLED, and nothing was written. */
+  setSignature(
+    memoryId: string,
+    isVisible: boolean,
+    actorUserId: string,
+  ): Promise<StoredMemory | undefined>;
   /** Null removes it. Undefined: the memory is not ACTIVE, and nothing was written. */
   setPin(
     memoryId: string,

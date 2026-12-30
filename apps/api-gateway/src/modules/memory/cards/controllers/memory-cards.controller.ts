@@ -24,11 +24,13 @@ import {
   ApiRemoveMemoryPinDocs,
   ApiSaveMemoryContentDocs,
   ApiSetMemoryPinDocs,
+  ApiSetMemorySignatureDocs,
 } from '../docs/memory-cards.swagger';
 import {
   ChooseMemoryTemplateBodyDto,
   MemoryCardParamDto,
   MemoryPinBodyDto,
+  MemorySignatureBodyDto,
   SaveMemoryContentBodyDto,
 } from '../dto/memory-cards.request.dto';
 import type {
@@ -115,6 +117,19 @@ export class MemoryCardsController {
         templateId,
         expectedRevision,
       }),
+    );
+  }
+
+  @Put(':cardId/signature')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiSetMemorySignatureDocs()
+  async setSignature(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param() { cardId }: MemoryCardParamDto,
+    @Body() { visible }: MemorySignatureBodyDto,
+  ): Promise<MemoryContentDto> {
+    return toMemoryContentDto(
+      await this.memories.setSignature({ ...ownOf(user, cardId), visible }),
     );
   }
 

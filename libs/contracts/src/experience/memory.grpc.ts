@@ -5,7 +5,11 @@ import type { Metadata } from '@grpc/grpc-js';
 import type { Observable } from 'rxjs';
 import type { CatalogAssetLink } from '../catalog/catalog.grpc';
 import type { VerifiedActor } from '../common/actor';
-import type { MemoryRing, ScannedRing } from '../ordering/memory-ring.grpc';
+import type {
+  MemoryRing,
+  RingSignatureType,
+  ScannedRing,
+} from '../ordering/memory-ring.grpc';
 
 export const EXPERIENCE_PACKAGE = 'memora.experience.v1';
 export const MEMORY_SERVICE_NAME = 'MemoryService';
@@ -34,6 +38,8 @@ export const MEMORY_REASONS = {
   NOT_ACTIVE: 'MEMORY_NOT_ACTIVE',
   /** 409: it can only be read. */
   DISABLED: 'MEMORY_DISABLED',
+  /** 409: the ring has no sound wave and no fingerprint, or it is not drawn yet. */
+  NO_SIGNATURE: 'MEMORY_NO_SIGNATURE',
   /** 400: 4 to 6 digits. */
   PIN_INVALID: 'MEMORY_PIN_INVALID',
   /** 404 for every link that is closed, whatever the reason. */
@@ -132,6 +138,15 @@ export interface MemorySlotContent {
   file?: MemoryFile;
 }
 
+/** The sound wave or the fingerprint that is engraved on the ring. */
+export interface MemorySignature {
+  type: RingSignatureType;
+  /** On the page. false is not on the wire. */
+  visible?: boolean;
+  /** Only while it is visible. */
+  file?: MemoryFile;
+}
+
 export interface MemoryContent {
   memoryId: string;
   status: MemoryStatus;
@@ -140,6 +155,10 @@ export interface MemoryContent {
   slots?: MemorySlotContent[];
   /** Of the template and the content together. Sent back with the next change. */
   revision: string;
+  /** Absent: the ring has none. */
+  signature?: MemorySignature;
+  /** The Manager changed the template since. Choosing it again takes the new one. false is not on the wire. */
+  newerTemplate?: boolean;
 }
 
 export interface MemorySlotInput {
@@ -157,6 +176,11 @@ export interface MemoryContentSaveRequest extends MemoryRequest {
 export interface MemoryTemplateChoiceRequest extends MemoryRequest {
   templateId: string;
   expectedRevision: string;
+}
+
+export interface MemorySignatureRequest extends MemoryRequest {
+  /** false is not on the wire. */
+  visible?: boolean;
 }
 
 export interface MemoryPinRequest extends MemoryRequest {
@@ -195,6 +219,8 @@ export interface SharedMemory {
   memoryId: string;
   template?: MemoryTemplateLook;
   slots?: MemorySlotContent[];
+  /** Absent: the owner does not show it. */
+  signature?: MemorySignature;
 }
 
 export interface RingScanRequest {
@@ -309,6 +335,7 @@ export interface MemoryServiceClient {
   getMemoryContent: Call<MemoryRequest, MemoryContent>;
   saveMemoryContent: Call<MemoryContentSaveRequest, MemoryContent>;
   chooseMemoryTemplate: Call<MemoryTemplateChoiceRequest, MemoryContent>;
+  setMemorySignature: Call<MemorySignatureRequest, MemoryContent>;
   setMemoryPin: Call<MemoryPinRequest, Memory>;
   removeMemoryPin: Call<MemoryRequest, Memory>;
   listActiveTemplates: Call<ActiveTemplatesRequest, ActiveTemplatesResponse>;

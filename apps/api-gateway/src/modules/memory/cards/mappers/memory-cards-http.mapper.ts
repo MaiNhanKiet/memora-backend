@@ -49,15 +49,23 @@ export function toMemoryContentDto(content: MemoryContent): MemoryContentDto {
     ...toSharedMemoryDto(content),
     status: content.status,
     revision: content.revision,
+    newerTemplate: content.newerTemplate ?? false,
   };
 }
 
 export function toSharedMemoryDto(memory: SharedMemory): SharedMemoryDto {
-  const { memoryId, template, slots = [] } = memory;
+  const { memoryId, template, slots = [], signature } = memory;
   return {
     cardId: memoryId,
     template: template ? toTemplateLookDto(template) : null,
     slots: slots.map(toSlotContentDto),
+    signature: signature
+      ? {
+          type: signature.type,
+          visible: signature.visible ?? false,
+          file: signature.file ? toMemoryFileDto(signature.file) : null,
+        }
+      : null,
   };
 }
 

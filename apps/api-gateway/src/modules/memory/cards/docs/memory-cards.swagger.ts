@@ -93,7 +93,7 @@ export function ApiChooseMemoryTemplateDocs() {
   return applyDecorators(
     ApiMemoryOwnerRoute(
       'Choose the template of a memory',
-      'What is in a slot with the same key and type stays; the rest is lost, and its files are deleted.',
+      'What is in a slot with the same key and type stays; the rest is lost, and its files are deleted. The memory keeps the template as it is now, also when it is changed later. Choose the same one again to take the changes (`newerTemplate`).',
     ),
     ApiSuccessResponse({ type: MemoryContentDto }),
     ApiNotFoundResponse({
@@ -102,6 +102,21 @@ export function ApiChooseMemoryTemplateDocs() {
     ApiConflictResponse({
       description:
         '`MEMORY_CHANGED`: load it again. `MEMORY_TEMPLATE_NOT_ACTIVE`: it is switched off. `MEMORY_DISABLED`',
+    }),
+  );
+}
+
+export function ApiSetMemorySignatureDocs() {
+  return applyDecorators(
+    ApiMemoryOwnerRoute(
+      'Show the engraving of the ring on its memory',
+      'The sound wave or the fingerprint. Off at first. Everybody who can open the memory sees it then, so say that before a fingerprint is shown. Can be repeated.',
+    ),
+    ApiSuccessResponse({ type: MemoryContentDto }),
+    NOT_FOUND(),
+    ApiConflictResponse({
+      description:
+        '`MEMORY_NO_SIGNATURE`: the ring has none, or it is not drawn yet. `MEMORY_DISABLED`',
     }),
   );
 }

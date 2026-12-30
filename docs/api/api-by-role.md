@@ -17,16 +17,16 @@
 
 | Đối tượng | Số route |
 |---|---|
-| Tổng route phân biệt | 298 |
+| Tổng route phân biệt | 306 |
 | Public | 37 |
-| Khách vãng lai | 45 |
+| Khách vãng lai | 48 |
 | Mọi user đã đăng nhập | 39 |
-| CUSTOMER (chỉ route có quyền riêng) | 13 |
-| STORE_STAFF (chỉ route có quyền riêng) | 38 |
-| MANAGER (chỉ route có quyền riêng) | 120 |
+| CUSTOMER (chỉ route có quyền riêng) | 14 |
+| STORE_STAFF (chỉ route có quyền riêng) | 39 |
+| MANAGER (chỉ route có quyền riêng) | 123 |
 | JEWELER (chỉ route có quyền riêng) | 9 |
 | DELIVERY_STAFF (chỉ route có quyền riêng) | 7 |
-| ADMIN (chỉ route có quyền riêng) | 24 |
+| ADMIN (chỉ route có quyền riêng) | 27 |
 | Chưa phân loại | 0 |
 
 ## Public
@@ -56,7 +56,6 @@
 | GET | `/api/v1/delivery-areas/wards` | công khai | `apps/api-gateway/src/modules/fulfillment/delivery-areas/controllers/delivery-areas.controller.ts` |
 | POST | `/api/v1/guest/email/code` | công khai | `apps/api-gateway/src/modules/iam/guest-identity/controllers/guest-identity.controller.ts` |
 | POST | `/api/v1/guest/email/verify` | công khai | `apps/api-gateway/src/modules/iam/guest-identity/controllers/guest-identity.controller.ts` |
-| POST | `/api/v1/guest/phone/verify` | công khai | `apps/api-gateway/src/modules/iam/guest-identity/controllers/guest-identity.controller.ts` |
 | POST | `/api/v1/guest/sessions` | công khai | `apps/api-gateway/src/modules/iam/guest-identity/controllers/guest-identity.controller.ts` |
 | POST | `/api/v1/memory/ar-scan` | công khai | `apps/api-gateway/src/modules/memory/sharing/controllers/ring-scan.controller.ts` |
 | GET | `/api/v1/memory/ar-scan/:scanToken` | công khai | `apps/api-gateway/src/modules/memory/sharing/controllers/ring-scan.controller.ts` |
@@ -68,6 +67,7 @@
 | GET | `/api/v1/personalization/policies/current` | công khai | `apps/api-gateway/src/modules/personalization/policies/controllers/policies.controller.ts` |
 | GET | `/api/v1/personalization/soundwave/styles` | công khai | `apps/api-gateway/src/modules/personalization/sources/controllers/soundwave-styles.controller.ts` |
 | POST | `/api/v1/pricing/estimates` | công khai | `apps/api-gateway/src/modules/pricing/estimates/controllers/pricing-estimate.controller.ts` |
+| GET | `/api/v1/store` | công khai | `apps/api-gateway/src/modules/platform/store-info/controllers/store-info.controller.ts` |
 | GET | `/health/live` | công khai | `apps/api-gateway/src/modules/health/health.controller.ts` |
 | GET | `/health/ready` | công khai | `apps/api-gateway/src/modules/health/health.controller.ts` |
 
@@ -75,11 +75,12 @@
 
 | Method | Route | Quyền kiểm tra | Controller |
 |---|---|---|---|
-| GET | `/api/v1/after-sales/services` | khách (verified + chỉ email) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/after-sales/services/controllers/services.controller.ts` |
+| GET | `/api/v1/after-sales/services` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/after-sales/services/controllers/services.controller.ts` |
 | GET | `/api/v1/ai/conversations` | khách (session + verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/platform/consultation/controllers/consultation.controller.ts` |
 | POST | `/api/v1/ai/conversations` | khách (session + verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/platform/consultation/controllers/consultation.controller.ts` |
 | GET | `/api/v1/ai/conversations/:conversationId/messages` | khách (session + verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/platform/consultation/controllers/consultation.controller.ts` |
 | POST | `/api/v1/ai/conversations/:conversationId/messages` | khách (session + verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/platform/consultation/controllers/consultation.controller.ts` |
+| POST | `/api/v1/ai/conversations/:conversationId/store-questions` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/platform/consultation/controllers/consultation.controller.ts` |
 | POST | `/api/v1/ai/conversations/claim-guest` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/platform/consultation/controllers/consultation.controller.ts` |
 | GET | `/api/v1/cart` | khách (session + verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/design/cart/controllers/cart.controller.ts` |
 | POST | `/api/v1/cart/claim-guest` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/design/cart/controllers/cart.controller.ts` |
@@ -87,14 +88,14 @@
 | DELETE | `/api/v1/cart/items/:itemId` | khách (session + verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/design/cart/controllers/cart.controller.ts` |
 | PATCH | `/api/v1/cart/items/:itemId` | khách (session + verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/design/cart/controllers/cart.controller.ts` |
 | POST | `/api/v1/cart/validate-checkout` | khách (session + verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/design/cart/controllers/cart.controller.ts` |
-| GET | `/api/v1/claims` | khách (verified + chỉ email) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
-| GET | `/api/v1/claims/:claimId` | khách (verified + chỉ email) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
-| POST | `/api/v1/claims/:claimId/cancel` | khách (verified + chỉ email) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
-| POST | `/api/v1/claims/:claimId/consent` | khách (verified + chỉ email) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
-| POST | `/api/v1/claims/:claimId/evidence` | khách (verified + chỉ email) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
-| POST | `/api/v1/claims/:claimId/payments` | khách (verified + chỉ email) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
-| GET | `/api/v1/claims/:claimId/pickup-code` | khách (verified + chỉ email) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
-| POST | `/api/v1/claims/:claimId/pickup-code` | khách (verified + chỉ email) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
+| GET | `/api/v1/claims` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
+| GET | `/api/v1/claims/:claimId` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
+| POST | `/api/v1/claims/:claimId/cancel` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
+| POST | `/api/v1/claims/:claimId/consent` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
+| POST | `/api/v1/claims/:claimId/evidence` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
+| POST | `/api/v1/claims/:claimId/payments` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
+| GET | `/api/v1/claims/:claimId/pickup-code` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
+| POST | `/api/v1/claims/:claimId/pickup-code` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/after-sales/claims/controllers/claims.controller.ts` |
 | GET | `/api/v1/delivery-addresses/places/:refId` | khách (session + verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/delivery-areas/controllers/delivery-areas.controller.ts` |
 | GET | `/api/v1/delivery-addresses/reverse` | khách (session + verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/delivery-areas/controllers/delivery-areas.controller.ts` |
 | GET | `/api/v1/delivery-addresses/suggestions` | khách (session + verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/delivery-areas/controllers/delivery-areas.controller.ts` |
@@ -116,6 +117,8 @@
 | POST | `/api/v1/orders/:orderId/payments` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/payments/controllers/order-payments.controller.ts` |
 | GET | `/api/v1/orders/:orderId/payments/:paymentId` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/payments/controllers/order-payments.controller.ts` |
 | GET | `/api/v1/orders/:orderId/payments/:paymentId/receipt` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/receipts-invoices/controllers/receipts-invoices.controller.ts` |
+| GET | `/api/v1/orders/:orderId/pickup-code` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/checkout-orders/controllers/checkout-orders.controller.ts` |
+| POST | `/api/v1/orders/:orderId/pickup-code` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/checkout-orders/controllers/checkout-orders.controller.ts` |
 | POST | `/api/v1/orders/:orderId/shortages/:shortageId/choice` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/shortages/controllers/order-shortages.controller.ts` |
 | GET | `/api/v1/orders/:orderId/shortages/:shortageId/substitutes` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/shortages/controllers/order-shortages.controller.ts` |
 | GET | `/api/v1/orders/:orderId/timeline` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/checkout-orders/controllers/checkout-orders.controller.ts` |
@@ -147,13 +150,13 @@
 | GET | `/api/v1/me` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/iam/me/controllers/me.controller.ts` |
 | PATCH | `/api/v1/me` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/iam/me/controllers/me.controller.ts` |
 | GET | `/api/v1/me/permissions` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/iam/me/controllers/me.controller.ts` |
-| POST | `/api/v1/me/phone/verify` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/iam/me/controllers/me.controller.ts` |
 | GET | `/api/v1/memory/cards` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/cards/controllers/memory-cards.controller.ts` |
 | GET | `/api/v1/memory/cards/:cardId` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/cards/controllers/memory-cards.controller.ts` |
 | GET | `/api/v1/memory/cards/:cardId/contents` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/cards/controllers/memory-cards.controller.ts` |
 | PUT | `/api/v1/memory/cards/:cardId/contents` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/cards/controllers/memory-cards.controller.ts` |
 | DELETE | `/api/v1/memory/cards/:cardId/pin` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/cards/controllers/memory-cards.controller.ts` |
 | PUT | `/api/v1/memory/cards/:cardId/pin` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/cards/controllers/memory-cards.controller.ts` |
+| PUT | `/api/v1/memory/cards/:cardId/signature` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/cards/controllers/memory-cards.controller.ts` |
 | PUT | `/api/v1/memory/cards/:cardId/template` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/cards/controllers/memory-cards.controller.ts` |
 | GET | `/api/v1/memory/templates` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/memory/templates/controllers/memory-templates.controller.ts` |
 | GET | `/api/v1/notifications` | đăng nhập / chủ sở hữu | `apps/api-gateway/src/modules/platform/notifications/controllers/notifications.controller.ts` |
@@ -180,6 +183,7 @@
 | PUT | `/api/v1/orders/:orderId/items/:ringItemId/engravings/:zoneCode/source` | order.create | `apps/api-gateway/src/modules/personalization/ring-engravings/controllers/ring-engravings.controller.ts` |
 | POST | `/api/v1/orders/:orderId/items/:ringItemId/engravings/confirm` | order.create | `apps/api-gateway/src/modules/personalization/ring-engravings/controllers/ring-engravings.controller.ts` |
 | POST | `/api/v1/quote-requests/:requestId/cancel` | quote.request | `apps/api-gateway/src/modules/design/quotes/controllers/quotes.controller.ts` |
+| POST | `/api/v1/quote-requests/:requestId/restore` | quote.request | `apps/api-gateway/src/modules/design/quotes/controllers/quotes.controller.ts` |
 | POST | `/api/v1/quotes/:quoteId/accept` | quote.request | `apps/api-gateway/src/modules/design/quotes/controllers/quotes.controller.ts` |
 | POST | `/api/v1/quotes/:quoteId/reject` | quote.request | `apps/api-gateway/src/modules/design/quotes/controllers/quotes.controller.ts` |
 
@@ -210,6 +214,7 @@
 | POST | `/api/v1/admin/orders/:orderId/handover` | store.handover | `apps/api-gateway/src/modules/ordering/order-handover/controllers/order-handover.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/payments` | store.handover | `apps/api-gateway/src/modules/ordering/order-handover/controllers/order-handover.controller.ts` |
 | GET | `/api/v1/admin/orders/action-counts` | order.read | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
+| POST | `/api/v1/admin/orders/pickup-codes/check` | store.handover | `apps/api-gateway/src/modules/ordering/order-handover/controllers/order-pickup-codes.controller.ts` |
 | GET | `/api/v1/admin/orders/stage-counts` | order.read | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | GET | `/api/v1/admin/payments` | order.read | `apps/api-gateway/src/modules/ordering/payments/controllers/admin-payments.controller.ts` |
 | GET | `/api/v1/admin/payments/summary` | order.read | `apps/api-gateway/src/modules/ordering/payments/controllers/admin-payments.controller.ts` |
@@ -350,6 +355,9 @@
 | POST | `/api/v1/admin/quote-requests/:requestId/return` | quote.approve | `apps/api-gateway/src/modules/design/quotes/controllers/admin-quote-requests.controller.ts` |
 | GET | `/api/v1/admin/quote-requests/:requestId/waves/:zoneCode` | một trong: quote.assess \| quote.approve | `apps/api-gateway/src/modules/design/quotes/controllers/admin-quote-requests.controller.ts` |
 | GET | `/api/v1/admin/settings` | một trong: delivery.manage \| setting.manage | `apps/api-gateway/src/modules/platform/settings/controllers/settings.controller.ts` |
+| GET | `/api/v1/admin/store-questions` | knowledge.manage | `apps/api-gateway/src/modules/platform/store-questions/controllers/store-questions.controller.ts` |
+| GET | `/api/v1/admin/store-questions/:questionId` | knowledge.manage | `apps/api-gateway/src/modules/platform/store-questions/controllers/store-questions.controller.ts` |
+| POST | `/api/v1/admin/store-questions/:questionId/answer` | knowledge.manage | `apps/api-gateway/src/modules/platform/store-questions/controllers/store-questions.controller.ts` |
 
 ## JEWELER
 
@@ -396,6 +404,9 @@
 | DELETE | `/api/v1/admin/roles/:roleCode/permissions/:permissionCode` | role.manage | `apps/api-gateway/src/modules/iam/role-management/controllers/role-management.controller.ts` |
 | GET | `/api/v1/admin/settings` | một trong: delivery.manage \| setting.manage | `apps/api-gateway/src/modules/platform/settings/controllers/settings.controller.ts` |
 | PUT | `/api/v1/admin/settings/:key` | setting.manage | `apps/api-gateway/src/modules/platform/settings/controllers/settings.controller.ts` |
+| GET | `/api/v1/admin/store-questions` | knowledge.manage | `apps/api-gateway/src/modules/platform/store-questions/controllers/store-questions.controller.ts` |
+| GET | `/api/v1/admin/store-questions/:questionId` | knowledge.manage | `apps/api-gateway/src/modules/platform/store-questions/controllers/store-questions.controller.ts` |
+| POST | `/api/v1/admin/store-questions/:questionId/answer` | knowledge.manage | `apps/api-gateway/src/modules/platform/store-questions/controllers/store-questions.controller.ts` |
 | GET | `/api/v1/admin/users` | user.manage | `apps/api-gateway/src/modules/iam/user-management/controllers/user-management.controller.ts` |
 | POST | `/api/v1/admin/users` | user.manage, role.manage | `apps/api-gateway/src/modules/iam/user-management/controllers/user-management.controller.ts` |
 | GET | `/api/v1/admin/users/:userId` | user.manage | `apps/api-gateway/src/modules/iam/user-management/controllers/user-management.controller.ts` |

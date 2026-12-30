@@ -2,8 +2,10 @@ import { ApiProperty } from '@nestjs/swagger';
 import {
   MEMORY_SLOT_TYPES,
   MEMORY_STATUSES,
+  RING_SIGNATURE_TYPES,
   type MemorySlotType,
   type MemoryStatus,
+  type RingSignatureType,
 } from '@app/contracts';
 import { CatalogFileDto } from '../../../catalog/shared/dto/catalog.response.dto';
 
@@ -143,6 +145,22 @@ export class MemorySlotContentDto extends MemorySlotDto {
   file!: MemoryFileDto | null;
 }
 
+export class MemorySignatureDto {
+  @ApiProperty({ enum: RING_SIGNATURE_TYPES })
+  type!: RingSignatureType;
+
+  @ApiProperty({ description: 'On the page. Only the owner can change it.' })
+  visible!: boolean;
+
+  @ApiProperty({
+    type: MemoryFileDto,
+    nullable: true,
+    description:
+      'SVG of the engraving. Null: it is not visible, or it cannot be read right now.',
+  })
+  file!: MemoryFileDto | null;
+}
+
 export class SharedMemoryDto {
   @ApiProperty({ format: 'uuid' })
   cardId!: string;
@@ -155,6 +173,14 @@ export class SharedMemoryDto {
     description: 'In the order of the template. Without text and file: empty.',
   })
   slots!: MemorySlotContentDto[];
+
+  @ApiProperty({
+    type: MemorySignatureDto,
+    nullable: true,
+    description:
+      'The sound wave or the fingerprint of the ring. Null for the owner: the ring has none, or it is not drawn yet. Null for a guest: also when the owner does not show it.',
+  })
+  signature!: MemorySignatureDto | null;
 }
 
 export class MemoryContentDto extends SharedMemoryDto {
@@ -163,4 +189,10 @@ export class MemoryContentDto extends SharedMemoryDto {
 
   @ApiProperty({ description: 'Send it back with the next change' })
   revision!: string;
+
+  @ApiProperty({
+    description:
+      'The template was changed after it was chosen. The memory stays as it is; choosing the same template again takes the new one.',
+  })
+  newerTemplate!: boolean;
 }

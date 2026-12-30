@@ -12,6 +12,7 @@ import {
   type MemoryRing,
   type MemoryRingServiceClient,
   type RingMatch,
+  type RingSignature,
   type VerifiedActor,
 } from '@app/contracts';
 import { COMMERCE_GRPC } from '../../../shared/commerce-grpc/commerce-grpc.module';
@@ -54,6 +55,14 @@ export class CommerceMemoryRings implements MemoryRings {
       'COMMERCE_UNAVAILABLE',
     );
     return used ?? [];
+  }
+
+  signature(ringItemId: string): Promise<RingSignature> {
+    return this.call(
+      (client, metadata) => client.getRingSignature({ ringItemId }, metadata),
+      READ_TIMEOUT_MS,
+      'COMMERCE_UNAVAILABLE',
+    );
   }
 
   match(frame: Uint8Array, ringItemIds: readonly string[]): Promise<RingMatch> {

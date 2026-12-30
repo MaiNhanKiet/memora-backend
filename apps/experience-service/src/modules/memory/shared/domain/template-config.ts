@@ -12,6 +12,11 @@ export interface TemplateConfig {
   readonly slots: readonly MemorySlot[];
 }
 
+/** `memories.template_copy`: what a memory keeps of its template. */
+export interface TemplateCopy extends TemplateConfig {
+  readonly name: string;
+}
+
 /** A slot this code does not know is left out: the page is shown without it. */
 export function readTemplateConfig(config: unknown): TemplateConfig {
   const { colors, slots } = isRecord(config) ? config : {};
@@ -21,6 +26,18 @@ export function readTemplateConfig(config: unknown): TemplateConfig {
     backgroundColor: typeof background === 'string' ? background : undefined,
     slots: Array.isArray(slots) ? slots.flatMap(readSlot) : [],
   };
+}
+
+export function readTemplateCopy(copy: unknown): TemplateCopy {
+  const { name } = isRecord(copy) ? copy : {};
+  return {
+    name: typeof name === 'string' ? name : '',
+    ...readTemplateConfig(copy),
+  };
+}
+
+export function writeTemplateCopy(copy: TemplateCopy): Record<string, unknown> {
+  return { ...writeTemplateConfig(copy), name: copy.name };
 }
 
 /** Other keys of the stored value stay as they are. */

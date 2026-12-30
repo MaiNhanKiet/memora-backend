@@ -5,6 +5,7 @@ import {
   type MemoryContent,
   type MemoryContentSaveRequest,
   type MemoryRequest,
+  type MemorySignatureRequest,
   type MemoryTemplateChoiceRequest,
 } from '@app/contracts';
 import { memoryRefusal } from '../../shared/application/memory-errors';
@@ -14,6 +15,11 @@ import {
   MEMORY_REPOSITORY,
   type MemoryRepository,
 } from '../../shared/application/memory.repository';
+import {
+  MEMORY_RINGS,
+  type MemoryRings,
+} from '../../shared/application/memory-rings.port';
+import type { TemplateCopy } from '../../shared/domain/template-config';
 import {
   fileIdsOf,
   moveContent,
@@ -36,6 +42,7 @@ export class MemoryContentUseCases {
     private readonly views: MemoryViews,
     @Inject(MEMORY_REPOSITORY) private readonly memories: MemoryRepository,
     @Inject(TEMPLATE_REPOSITORY) private readonly templates: TemplateRepository,
+    @Inject(MEMORY_RINGS) private readonly rings: MemoryRings,
   ) {}
 
   async get({ actor, memoryId }: MemoryRequest): Promise<MemoryContent> {
@@ -78,6 +85,7 @@ export class MemoryContentUseCases {
     return this.write(own, template.id, content);
   }
 
+  /** The same template again takes what a Manager changed in it. */
   async chooseTemplate({
     actor,
     memoryId,
@@ -89,20 +97,41 @@ export class MemoryContentUseCases {
       expectedRevision,
     );
     const { memory } = own;
-    if (memory.template?.id === templateId) return this.views.content(memory);
+    if (memory.template?.id === templateId && !memory.hasNewerTemplate) {
+      return this.views.content(memory);
+    }
     const template = await this.templates.find(templateId);
     if (!template) throw memoryRefusal(MEMORY_REASONS.TEMPLATE_NOT_FOUND);
     return this.write(
       own,
       template.id,
       moveContent(memory.content, memory.template?.slots ?? [], template.slots),
+      template,
     );
+  }
+
+  /** Whoever opens the memory sees the engraving then, so it is off until the owner says so. */
+  async setSignature({
+    actor,
+    memoryId,
+    visible = false,
+  }: MemorySignatureRequest): Promise<MemoryContent> {
+    const { memory, userId } = await this.own.requireEditable(actor, memoryId);
+    if (visible) {
+      const { artworkAssetId } = await this.rings.signature(memory.ringItemId);
+      if (!artworkAssetId) throw memoryRefusal(MEMORY_REASONS.NO_SIGNATURE);
+    }
+    const saved = await this.memories.setSignature(memory.id, visible, userId);
+    // It could be edited a moment ago.
+    if (!saved) throw memoryRefusal(MEMORY_REASONS.DISABLED);
+    return this.views.content(saved);
   }
 
   private async write(
     { memory, userId }: OwnMemory,
     templateId: string,
     content: Readonly<Record<string, string>>,
+    templateCopy?: TemplateCopy,
   ): Promise<MemoryContent> {
     const kept = fileIdsOf(content);
     const saved = await this.memories.saveContent({
@@ -110,6 +139,7 @@ export class MemoryContentUseCases {
       actorUserId: userId,
       expectedRevision: revisionOf(memory.template?.id, memory.content),
       templateId,
+      templateCopy,
       content,
       removableFileIds: await this.files.removable(
         fileIdsOf(memory.content).filter((id) => !kept.includes(id)),

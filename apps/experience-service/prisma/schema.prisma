@@ -37,8 +37,12 @@ model memories {
   /// ordering.ring_items; the foreign key is in the migration only, Commerce owns that table.
   ring_item_id       String            @unique @db.Uuid
   memory_template_id String?           @db.Uuid
+  /// `config` and name of the template when it was chosen. CHECK in SQL: there with a template, and only then.
+  template_copy      Json?
   /// { slot key: text or asset id }
   content            Json              @default("{}")
+  /// The sound wave or the fingerprint of the ring is on the page.
+  show_signature     Boolean           @default(false)
   status             String            @default("DRAFT")
   pin_hash           String?
   activated_at       DateTime?         @db.Timestamptz(6)

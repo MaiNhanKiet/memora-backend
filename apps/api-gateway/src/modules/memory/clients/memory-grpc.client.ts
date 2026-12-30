@@ -19,6 +19,7 @@ import {
   type MemoryPinRequest,
   type MemoryRequest,
   type MemoryServiceClient,
+  type MemorySignatureRequest,
   type MemoryTemplate,
   type MemoryTemplateChoiceRequest,
   type MemoryTemplateCreateRequest,
@@ -112,6 +113,12 @@ export class MemoryGrpcClient extends DomainGrpcClient implements OnModuleInit {
     return this.unary(
       (metadata) => this.memories.chooseMemoryTemplate(request, metadata),
       SAVE_TIMEOUT_MS,
+    );
+  }
+
+  setSignature(request: MemorySignatureRequest): Promise<MemoryContent> {
+    return this.unary((metadata) =>
+      this.memories.setMemorySignature(request, metadata),
     );
   }
 
