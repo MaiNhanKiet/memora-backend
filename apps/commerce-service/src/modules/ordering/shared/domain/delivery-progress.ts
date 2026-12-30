@@ -1,4 +1,4 @@
-import type { DeliveryState } from '@app/contracts';
+import type { DeliveryState, FaultParty } from '@app/contracts';
 
 /** What the rules of an order ask about its deliveries. */
 export interface DeliveryTry {
@@ -57,6 +57,15 @@ export function deliveryProgress(
 /** A delivery brings the rings, or brought them. */
 export function isTaken(deliveries: readonly DeliveryTry[]): boolean {
   return deliveries.some(({ status }) => TAKEN.has(status));
+}
+
+/**
+ * The customer paid for a delivery and fetches the rings because the store failed the last one. After a
+ * failure of their own the fee stays. `deliveries`: the newest first.
+ */
+export function isFeeOwed(deliveries: readonly DeliveryTry[]): boolean {
+  const last = deliveries.find(({ status }) => FAILED.has(status));
+  return last?.faultParty === ('MEMORA' satisfies FaultParty);
 }
 
 /** Too many failures by the customer: only the store hands the rings over (FUL-09). */

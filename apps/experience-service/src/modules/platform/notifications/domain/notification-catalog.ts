@@ -95,6 +95,8 @@ function refundCause(v: Variables): string {
       return `Khách đổi sang viên đá rẻ hơn nên đơn ${v.orderCode} đã trả dư ${v.amount}.`;
     case 'RING_RETURNED':
       return `Khách trả nhẫn theo yêu cầu ${v.claimNo} của đơn ${v.orderCode} và được hoàn ${v.amount}.`;
+    case 'DELIVERY_FEE_BACK':
+      return `Khách tự đến nhận đơn ${v.orderCode} sau lần giao không được do cửa hàng và được hoàn phí giao ${v.amount}.`;
     default:
       return `Khách hủy đơn ${v.orderCode} vì thiếu nguyên liệu và được hoàn ${v.amount}.`;
   }
@@ -898,6 +900,7 @@ export const NOTIFICATION_CATALOG: Readonly<
         'FEE_WRONG_AMOUNT',
         'CUSTOMER_CANCELLED',
         'RING_RETURNED',
+        'DELIVERY_FEE_BACK',
       ],
     },
     requiredFor: (v) => (v.cause === 'RING_RETURNED' ? ['claimNo'] : []),

@@ -64,6 +64,9 @@ export class HandOverOrderUseCase {
     }
     if (handed) {
       this.notices.completed(handed.order, handed.warrantyUntil);
+      if (handed.feeBackVnd !== undefined) {
+        this.notices.feeToSendBack(handed.order, handed.feeBackVnd);
+      }
       void this.memories.follow(orderId);
     }
     return this.orders.detail(await this.orders.require(orderId), true);

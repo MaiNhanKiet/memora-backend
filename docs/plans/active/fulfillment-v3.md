@@ -10,7 +10,7 @@ V3 is a new database. Nothing is migrated from `memora`, and nothing in this pla
 Decisions of the user on top of the V3 documents:
 
 - A. Balance money that arrives after the hold ended is still recorded, the order counts as paid in full, and the customer picks a day again.
-- B. Whether a day has room is calculated from the driving time (OSRM) and 10 minutes per stop. MF03 says 15; it is the setting `delivery_stop_minutes`, default 10.
+- B. Whether a day has room is calculated from the driving time (OSRM) and 15 minutes per stop, as MF03 says: the setting `delivery_stop_minutes`. It was 10 until 2026-12-30.
 - C. The delivery code is only shown on the order page of the customer. Never in a notice, an email, a log or an answer to staff.
 - D. PayOS is tested with the local stand-in only. The screens of the shipper are made in the local test page, not in the mobile app.
 
@@ -106,7 +106,7 @@ Gone from the Gateway in 7a: the appointment routes A319 to A322, A324 to A326, 
 - Paid in full: 412 `ORDER_NOT_PAID` with what is left. READY_FOR_FULFILLMENT, no refund that ends the order.
 - STORE_PICKUP; or DELIVERY after a delivery that failed and came back, without a new booking (FUL-09). Otherwise 409 `HANDOVER_IS_DELIVERY`.
 - `completeOrder` (shared, also used by 7c): COMPLETED, `completed_at`, `warranty_expires_at` of every ring = that moment + `warranty_months`, audit with who handed over and who received. `ORDER_COMPLETED`. Again: the same answer.
-- The delivery fee is not given back (FUL-09).
+- The delivery fee stays when the last delivery that failed was the fault of the customer (FUL-09). When it was the fault of MEMORA, decided 2026-12-30: `delivery_fee_vnd` becomes 0 (`ORDER_DELIVERY_FEE_DROPPED`) and a refund of the whole fee is opened in the same transaction. A Manager is told (`REFUND_NEEDS_REVIEW`, cause `DELIVERY_FEE_BACK`) and sends it. While another refund of the order is open none is opened; the fee can be given back by hand after it, because the order costs that much less.
 
 ### 3.7. Reminders
 

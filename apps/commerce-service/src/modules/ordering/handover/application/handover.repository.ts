@@ -16,7 +16,8 @@ export interface WaitingOrder {
 export interface HandoverRepository {
   /**
    * The order is over and its warranty starts. Nothing the second time. `refused`: a code of
-   * ORDER_REASONS; `remainingVnd` with NOT_PAID.
+   * ORDER_REASONS; `remainingVnd` with NOT_PAID. `feeBackVnd`: the fee of a delivery the store failed. The
+   * order does not cost it any more, and a refund waits for a Manager to send it.
    */
   handOver(input: {
     readonly orderId: string;
@@ -27,7 +28,11 @@ export interface HandoverRepository {
     readonly actorUserId: string;
     readonly now: Date;
   }): Promise<
-    | { readonly order: NoticedOrder; readonly warrantyUntil: Date }
+    | {
+        readonly order: NoticedOrder;
+        readonly warrantyUntil: Date;
+        readonly feeBackVnd?: bigint;
+      }
     | { readonly refused: string; readonly remainingVnd?: bigint }
     | undefined
   >;
