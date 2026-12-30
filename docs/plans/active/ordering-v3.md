@@ -47,7 +47,7 @@ All paths are under `/api/v1`. "Buyer" is a signed-in customer or a guest with a
 | S1 | `GET /admin/orders` | `order.read` | `status`, `search` (order code, recipient, phone), `waiting` (`STOCK`, `FINGERPRINT`), `page`, `limit` |
 | S2 | `GET /admin/orders/stage-counts` | `order.read` | 7 states |
 | S3 | `GET /admin/orders/action-counts` | `order.read` | waiting for stock, for a fingerprint, ready to assign, refund pending |
-| S4 | `GET /admin/orders/:orderId` | `order.read` | Also components with what is held from which lot, and the artwork |
+| S4 | `GET /admin/orders/:orderId` | `order.read` | Also components with what is held from which lot, the artwork, and `rework` of a ring that is made again (`consultation-v3.md` part 5) |
 | S5 | `GET /admin/orders/:orderId/events` | `order.read` | Audit |
 
 Removed from the Gateway in 5a: ring versions and `design-confirmation` (A142 to A146), quotes on an order and final confirmations (A163 to A174), `production-lock/retry`, `payments/cash`, `unclaimed-case*` and `delivery-follow-ups` (steps 7 and 8 decide them again). Routes of 5b, 5c and of claims stay as they are until their part.

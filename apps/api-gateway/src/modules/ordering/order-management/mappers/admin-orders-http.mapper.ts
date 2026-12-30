@@ -122,6 +122,13 @@ function toAdminOrderRingDto(ring: OrderRing): AdminOrderRingDto {
       })),
     })),
     waitingForStock: ring.waitingForStock ?? false,
+    rework: ring.rework
+      ? {
+          reason: ring.rework.reason,
+          note: ring.rework.note,
+          decidedAt: ring.rework.decidedAt,
+        }
+      : null,
   };
 }
 

@@ -42,6 +42,7 @@ export class OrderViews {
     ]);
     const cutoffTime = await this.cutoffTime(order);
     const sameDayUntil = await this.sameDayUntil(order, new Date());
+    const reworkNotes = isStaff ? await this.orders.reworkNotes(order.id) : [];
     return this.show(
       (viewer) =>
         toOrderDetail(order, {
@@ -49,6 +50,7 @@ export class OrderViews {
           maxFailures,
           cutoffTime,
           sameDayUntil,
+          reworkNotes,
         }),
       isStaff,
     );

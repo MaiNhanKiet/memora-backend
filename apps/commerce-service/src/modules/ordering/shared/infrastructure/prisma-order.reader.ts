@@ -16,6 +16,10 @@ import {
 } from '../../../shared/deliveries/delivery-request-view';
 import { readStoredLines } from '../../../shared/ring-designs/price-lines-json';
 import { promisedDay } from '../../../shared/ring-production/promised-day';
+import {
+  readReworkNotes,
+  type ReworkNote,
+} from '../../../shared/ring-production/rework-notes';
 import { PART_NAMES, partName } from '../../../shared/stock-levels/part-name';
 import type { OrderReader } from '../application/order-reader.port';
 import { isAnswered } from '../domain/shortage';
@@ -72,6 +76,10 @@ type ClaimRow = Prisma.claimsGetPayload<object>;
 @Injectable()
 export class PrismaOrderReader implements OrderReader {
   constructor(private readonly prisma: PrismaService) {}
+
+  reworkNotes(orderId: string): Promise<ReworkNote[]> {
+    return readReworkNotes(this.prisma, [orderId]);
+  }
 
   async find(
     orderId: string,

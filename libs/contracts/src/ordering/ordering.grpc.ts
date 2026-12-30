@@ -18,6 +18,7 @@ import type {
   OrderDelivery,
 } from '../fulfillment/order-delivery.grpc';
 import type { PriceEstimateLine } from '../pricing/pricing.grpc';
+import type { ReworkReason } from '../production/work-order.grpc';
 import type { OrderShortage } from './shortage.grpc';
 
 export const ORDERING_PACKAGE = 'memora.ordering.v1';
@@ -398,9 +399,18 @@ export interface OrderRing {
   expectedCompletionDate?: string;
   /** From the day the customer has the ring. */
   warrantyExpiresAt?: string;
-  /** This and `waitingForStock` are for staff only. */
+  /** This and the next two are for staff only. */
   components?: OrderComponent[];
   waitingForStock?: boolean;
+  /** The last time it had to be made again. */
+  rework?: OrderRingRework;
+}
+
+export interface OrderRingRework {
+  reason: ReworkReason;
+  /** What the Manager wrote. */
+  note: string;
+  decidedAt: string;
 }
 
 export interface OrderCustomer {
