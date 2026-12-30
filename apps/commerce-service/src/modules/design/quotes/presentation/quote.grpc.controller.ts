@@ -52,6 +52,13 @@ export class QuoteGrpcController {
     return this.customer.cancel(request);
   }
 
+  @GrpcMethod(QUOTE_SERVICE_NAME, 'RestoreQuoteVersion')
+  restoreQuoteVersion(
+    request: QuoteRequestActionRequest,
+  ): Promise<QuoteVersion> {
+    return this.customer.restore(request);
+  }
+
   @GrpcMethod(QUOTE_SERVICE_NAME, 'AcceptQuote')
   acceptQuote(request: QuoteAnswerRequest): Promise<QuoteVersion> {
     return this.customer.accept(request);

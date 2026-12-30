@@ -59,6 +59,11 @@ export interface QuoteRepository {
 
   create(request: NewQuoteRequest): Promise<QuoteChange>;
   cancel(customerId: string, requestId: string): Promise<QuoteChange>;
+  /**
+   * The design becomes this version again, except its name, to be worked on: a DRAFT, whatever came of the
+   * request. In the cart it leaves the cart, and its accepted quote is open again.
+   */
+  restore(customerId: string, requestId: string): Promise<QuoteChange>;
   /** The design becomes this version again, except its name, and is in the cart. */
   accept(customerId: string, quoteId: string): Promise<QuoteChange>;
   reject(

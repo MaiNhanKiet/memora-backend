@@ -18,6 +18,7 @@ import { QuoteGrpcClient } from '../../clients/quote-grpc.client';
 import {
   ApiAcceptQuoteDocs,
   ApiCancelQuoteRequestDocs,
+  ApiRestoreQuoteVersionDocs,
   ApiListQuoteVersionsDocs,
   ApiRejectQuoteDocs,
   ApiRequestQuoteDocs,
@@ -76,6 +77,19 @@ export class QuotesController {
     const actor = toVerifiedActor(user);
     return toQuoteVersionDto(
       await this.quotes.cancelQuoteRequest({ actor, requestId }),
+    );
+  }
+
+  @Post('quote-requests/:requestId/restore')
+  @HttpCode(HttpStatus.OK)
+  @ApiRestoreQuoteVersionDocs()
+  async restore(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param('requestId', ParseUUIDPipe) requestId: string,
+  ): Promise<QuoteVersionDto> {
+    const actor = toVerifiedActor(user);
+    return toQuoteVersionDto(
+      await this.quotes.restoreQuoteVersion({ actor, requestId }),
     );
   }
 

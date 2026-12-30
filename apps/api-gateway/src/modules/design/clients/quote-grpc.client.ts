@@ -96,6 +96,14 @@ export class QuoteGrpcClient extends DomainGrpcClient implements OnModuleInit {
     );
   }
 
+  restoreQuoteVersion(
+    request: QuoteRequestActionRequest,
+  ): Promise<QuoteVersion> {
+    return this.unary((metadata) =>
+      this.service.restoreQuoteVersion(request, metadata),
+    );
+  }
+
   acceptQuote(request: QuoteAnswerRequest): Promise<QuoteVersion> {
     return this.unary((metadata) =>
       this.service.acceptQuote(request, metadata),
