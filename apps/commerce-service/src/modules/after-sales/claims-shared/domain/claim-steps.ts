@@ -72,6 +72,8 @@ const RULES: Readonly<Record<ClaimStep, Rule>> = {
       'WAITING_PRODUCT',
       'UNDER_REVIEW',
       'WAITING_CONFIRMATION',
+      // Only when the store lost the ring that waits for its owner, or broke it.
+      'READY_FOR_HANDOVER',
     ],
   },
   ANSWER: { from: ['WAITING_CONFIRMATION'] },
@@ -226,6 +228,9 @@ export function proposalRefusal(
   isAgreed: boolean,
 ): string | undefined {
   const isGivenBack = resolution === 'RETURN_AS_IS';
+  if (isReady(claim) && (isGivenBack || resolution === 'REPAIR')) {
+    return CLAIM_REASONS.STATE_CHANGED;
+  }
   if (isWrittenOff(claim) && (isGivenBack || resolution === 'REPAIR')) {
     return CLAIM_REASONS.RING_WRITTEN_OFF;
   }
@@ -235,6 +240,24 @@ export function proposalRefusal(
   return isAgreed && resolution === 'REFUND' && !isOwnClaim(claim)
     ? CLAIM_REASONS.OWNER_DECIDES
     : undefined;
+}
+
+/** What was agreed is done. Another plan is only for a ring that the store does not have any more. */
+export function isReady({ status }: Pick<StoredClaim, 'status'>): boolean {
+  return status === 'READY_FOR_HANDOVER';
+}
+
+/** `storeFault` needs the ring in the store, and a ring that is ready needs `storeFault`. */
+export function requireStoreFault(
+  claim: StoredClaim,
+  isStoreFault: boolean,
+): void {
+  if (isStoreFault && !claim.received) {
+    throw new Refusal(CLAIM_REASONS.RING_NOT_IN_STORE);
+  }
+  if (!isStoreFault && isReady(claim)) {
+    throw new Refusal(CLAIM_REASONS.STATE_CHANGED);
+  }
 }
 
 /**
@@ -247,8 +270,9 @@ export function exchangeOf(
   offers: Parameters<typeof isCovered>[0],
 ): 'FREELY' | 'ONLY_STORE_FAULT' | undefined {
   if (
-    isCovered(offers, claim.createdAt) ||
-    lastOf(claim, CLAIM_ACTION.WORK_STOPPED)
+    !isReady(claim) &&
+    (isCovered(offers, claim.createdAt) ||
+      lastOf(claim, CLAIM_ACTION.WORK_STOPPED))
   ) {
     return 'FREELY';
   }
@@ -260,9 +284,6 @@ export function requireExchange(
   offers: Parameters<typeof isCovered>[0],
   isStoreFault: boolean,
 ): void {
-  if (isStoreFault && !claim.received) {
-    throw new Refusal(CLAIM_REASONS.RING_NOT_IN_STORE);
-  }
   if (!isStoreFault && exchangeOf(claim, offers) !== 'FREELY') {
     throw new Refusal(CLAIM_REASONS.EXCHANGE_NOT_POSSIBLE);
   }

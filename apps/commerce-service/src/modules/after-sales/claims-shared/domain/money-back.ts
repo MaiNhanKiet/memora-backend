@@ -7,8 +7,9 @@ import { addDays } from '../../../shared/deliveries/delivery-days';
 import { Refusal } from '../../../shared/refusal';
 import { vietnamDate } from '../../../shared/vietnam-day';
 import type { MoneyBack } from './claim-change';
+import { isReady } from './claim-steps';
 import { isUnderWarranty } from './repair-offers';
-import type { StoredClaim } from './stored-claim';
+import { paidFeeOf, type StoredClaim } from './stored-claim';
 
 /** What can go back for one ring now. */
 export interface RefundMoney {
@@ -18,7 +19,7 @@ export interface RefundMoney {
   readonly sourcePaymentIds: readonly string[];
 }
 
-type SentClaim = Pick<StoredClaim, 'createdAt'> & {
+type SentClaim = Pick<StoredClaim, 'createdAt' | 'status'> & {
   readonly ring: Pick<StoredClaim['ring'], 'completedAt' | 'warrantyExpiresAt'>;
 };
 
@@ -32,12 +33,14 @@ export function directReturnUntil(
 
 /**
  * `FREELY`: sent soon enough after the handover. `NOT_REPAIRABLE`: later, but under warranty, so only for a
- * ring that cannot be repaired. Both count from the day the claim was sent. Undefined: no money back.
+ * ring that cannot be repaired. Both count from the day the claim was sent. Undefined: only when the store
+ * lost the ring or broke it (`lostRingMoney`).
  */
 export function returnOf(
-  { createdAt, ring }: SentClaim,
+  { createdAt, status, ring }: SentClaim,
   directReturnDays: number,
 ): 'FREELY' | 'NOT_REPAIRABLE' | undefined {
+  if (isReady({ status })) return undefined;
   const until = directReturnUntil(ring, directReturnDays);
   if (until && vietnamDate(createdAt) <= until) return 'FREELY';
   const { warrantyExpiresAt } = ring;
@@ -45,6 +48,18 @@ export function returnOf(
   return isUnderWarranty({ warrantyUntil }, createdAt)
     ? 'NOT_REPAIRABLE'
     : undefined;
+}
+
+/**
+ * The store lost the ring or broke it: all of its price that is left, and what was paid for its repair.
+ * Nobody types this amount.
+ */
+export function lostRingMoney(
+  claim: Pick<StoredClaim, 'history'>,
+  { mostVnd }: Pick<RefundMoney, 'mostVnd'>,
+): Required<Pick<MoneyBack, 'amountVnd' | 'feeBackVnd'>> {
+  const feeBackVnd = paidFeeOf(claim);
+  return { amountVnd: mostVnd + feeBackVnd, feeBackVnd };
 }
 
 export function requireMoneyBack(
@@ -66,7 +81,14 @@ export function requireMoneyBack(
       },
     ]);
   }
-  if (sourcePaymentId && !sourcePaymentIds.includes(sourcePaymentId)) {
+  requireSource(sourcePaymentId, sourcePaymentIds);
+}
+
+export function requireSource(
+  sourcePaymentId: string | undefined,
+  known: RefundMoney['sourcePaymentIds'],
+): void {
+  if (sourcePaymentId && !known.includes(sourcePaymentId)) {
     throw new Refusal(ORDER_REASONS.REFUND_SOURCE_INVALID);
   }
 }

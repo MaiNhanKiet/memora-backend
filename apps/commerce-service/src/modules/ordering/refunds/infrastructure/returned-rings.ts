@@ -18,7 +18,7 @@ interface By {
 
 /** Refunds of an order that a claim opened for a ring that was given back. */
 export interface Returns {
-  /** Sent or still open. */
+  /** Sent or still open, without the fee of a repair. */
   readonly returnedVnd: bigint;
   /** Their refund failed, the one that waits longest first. The money is still owed. */
   readonly failed: readonly claims[];
@@ -29,6 +29,7 @@ export async function readReturns(
   tx: Transaction,
   orderId: string,
   known: readonly payments[],
+  feesBack: ReadonlyMap<string, bigint>,
 ): Promise<Returns> {
   const returned = await tx.claims.findMany({
     where: {
@@ -44,7 +45,7 @@ export async function readReturns(
     returnedVnd: returned.reduce((sum, claim) => {
       const refund = refundOf(claim);
       return refund && refund.status !== 'FAILED'
-        ? sum + refund.amount_vnd
+        ? sum + refund.amount_vnd - (feesBack.get(refund.id) ?? 0n)
         : sum;
     }, 0n),
     failed: returned.filter(

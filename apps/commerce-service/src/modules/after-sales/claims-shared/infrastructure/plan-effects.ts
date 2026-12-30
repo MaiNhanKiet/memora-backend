@@ -2,6 +2,7 @@ import type { payments, Prisma } from '../../../../../generated/prisma/client';
 import { recordClaim } from '../../../shared/claims/claim-log';
 import { openRefund, toStored } from '../../../shared/refunds/open-refund';
 import { refundableOf } from '../../../shared/refunds/refundable';
+import { readFeesBack } from '../../../shared/refunds/repair-fees';
 import { Refusal } from '../../../shared/refusal';
 import {
   lockStock,
@@ -15,7 +16,7 @@ import type { ClaimChange } from '../domain/claim-change';
 import type { RefundMoney } from '../domain/money-back';
 import {
   CLAIM_ACTION,
-  isWrittenOff,
+  hasRingToWriteOff,
   type StoredClaim,
   type StoredRing,
 } from '../domain/stored-claim';
@@ -39,6 +40,7 @@ export async function readRefundMoney(
   const known = await client.payments.findMany({
     where: { order_id: orderId },
   });
+  const feesBack = await readFeesBack(client, orderId);
   const earlier = await client.claims.findMany({
     where: { ring_item_id: id, resolution: 'REFUND' },
     select: { payment_id: true },
@@ -49,9 +51,13 @@ export async function readRefundMoney(
         earlier.some(({ payment_id }) => payment_id === row.id) &&
         (row.status === 'SUCCEEDED' || row.status === 'PENDING'),
     )
-    .reduce((sum, { amount_vnd }) => sum + amount_vnd, 0n);
+    .reduce(
+      (sum, { id: refundId, amount_vnd }) =>
+        sum + amount_vnd - (feesBack.get(refundId) ?? 0n),
+      0n,
+    );
   const ofRingVnd = price_vnd - backVnd;
-  const ofOrderVnd = refundableOf(toStored(known));
+  const ofOrderVnd = refundableOf(toStored(known, feesBack));
   const mostVnd = ofRingVnd < ofOrderVnd ? ofRingVnd : ofOrderVnd;
   return {
     mostVnd: mostVnd > 0n ? mostVnd : 0n,
@@ -76,17 +82,21 @@ export async function openMoneyBack(
   known: readonly payments[],
   { actorUserId, now }: By,
 ): Promise<string> {
-  const refund = (change.proposal ?? claim).refund;
+  const { refund, isStoreFault } = change.proposal ?? claim;
   if (!refund) throw new Error('A refund was agreed without an amount');
   const { mostVnd } = await readRefundMoney(tx, claim.ring);
+  const { feeBackVnd = 0n } = refund;
   const opened = await openRefund(tx, {
     orderId: claim.ring.orderId,
     payments: known,
     amountVnd: refund.amountVnd,
-    reason: `Hoàn tiền trả nhẫn theo yêu cầu ${claim.code}`,
+    reason: isStoreFault
+      ? `Hoàn tiền nhẫn cửa hàng làm mất hoặc làm hỏng theo yêu cầu ${claim.code}`
+      : `Hoàn tiền trả nhẫn theo yêu cầu ${claim.code}`,
     actorUserId,
     sourcePaymentId: refund.sourcePaymentId,
-    limitVnd: mostVnd,
+    limitVnd: mostVnd + feeBackVnd,
+    feeBackVnd,
     now,
   });
   if ('refused' in opened) throw new Refusal(opened.refused);
@@ -123,7 +133,7 @@ export async function moveParts(
   if (starts !== 'EXCHANGE' && !freesParts) return [];
   await lockStock(tx);
   if (freesParts) await releaseRings(tx, ring, now);
-  if (starts === 'EXCHANGE' && !isWrittenOff(claim)) {
+  if (starts === 'EXCHANGE' && hasRingToWriteOff(claim)) {
     const facts = await writeOffRings(tx, ring, { reason: claim.code, now });
     await recordClaim(
       tx,

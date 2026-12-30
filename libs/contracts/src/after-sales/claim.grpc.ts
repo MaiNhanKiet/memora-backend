@@ -215,6 +215,8 @@ export const CLAIM_SERVICE_REFUSALS = {
   /** This ring never had the service, or only a free one. */
   NOT_DONE_BEFORE: 'SERVICE_NOT_DONE_BEFORE',
   SERVICE_WARRANTY_ENDED: 'SERVICE_WARRANTY_ENDED',
+  /** Without a field: the fee of this claim was paid before the store lost the ring. */
+  FEE_PAID_BEFORE: 'CLAIM_FEE_PAID_BEFORE',
 } as const;
 
 export const CLAIM_CURRENT_SERIAL = 'CURRENT_SERIAL_NO';
@@ -281,7 +283,10 @@ export interface ClaimProposal {
   amountVnd: string;
   /** Working days of all services, or to make the ring again. */
   durationDays?: number;
-  /** Only of an EXCHANGE: the store lost the ring or broke it, so it is free without a warranty too. */
+  /**
+   * The store lost the ring or broke it. EXCHANGE: free without a warranty too. REFUND: all of the price and
+   * the fee that was paid for its repair.
+   */
   storeFault?: boolean;
   /** `YYYY-MM-DD`. Only with the ring in the store; no promise. */
   expectedDate?: string;
@@ -477,6 +482,13 @@ export interface ClaimRefundOffer {
   directReturnUntil?: string;
   /** The claim came later: only a ring under warranty that cannot be repaired. */
   needsNotRepairable?: boolean;
+  /** REFUND only with `storeFault`: no other reason for it is left. */
+  needsStoreFault?: boolean;
+  /**
+   * What goes back with `storeFault`: `maxAmountVnd` and the fee that was paid for the repair. Absent: the
+   * store does not have the ring.
+   */
+  storeFaultAmountVnd?: string;
 }
 
 export interface ClaimRefund {
@@ -653,9 +665,9 @@ export interface ClaimProposeRequest extends ClaimRequest {
   customerAgreed?: boolean;
   /** Only for EXCHANGE, and needed there: working days to make the ring again. */
   days?: number;
-  /** Only for EXCHANGE: the store lost the ring or broke it. `note` says what happened. */
+  /** Only for EXCHANGE and REFUND: the store lost the ring or broke it. `note` says what happened. */
   storeFault?: boolean;
-  /** Only for REFUND, and needed there. */
+  /** Only for REFUND, and needed there, but never with `storeFault`: that amount is counted. */
   amountVnd?: string;
   /** Only for REFUND: the payment whose account gets the money. Absent: the newest that can. */
   sourcePaymentId?: string;

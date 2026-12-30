@@ -29,6 +29,7 @@ interface ServiceJson {
 interface RefundJson {
   readonly source_payment_id?: string;
   readonly not_repairable?: boolean;
+  readonly fee_vnd?: number;
 }
 
 export function toProposalJson(proposal: NewProposal): Prisma.InputJsonObject {
@@ -43,6 +44,7 @@ export function toProposalJson(proposal: NewProposal): Prisma.InputJsonObject {
       source_payment_id: refund.sourcePaymentId,
     }),
     ...(refund?.isNotRepairable && { not_repairable: true }),
+    ...(refund?.feeBackVnd && { fee_vnd: Number(refund.feeBackVnd) }),
     services: lines.map((line) => ({
       service_id: line.serviceId,
       name: line.serviceName,
@@ -90,10 +92,11 @@ export function readProposalJson(
 }
 
 function readRefund(changes: Readonly<Record<string, unknown>>): MoneyBack {
-  const { source_payment_id, not_repairable } = changes as RefundJson;
+  const { source_payment_id, not_repairable, fee_vnd } = changes as RefundJson;
   return {
     amountVnd: BigInt(changes.amount_vnd as number),
     sourcePaymentId: source_payment_id,
     isNotRepairable: not_repairable === true,
+    feeBackVnd: fee_vnd === undefined ? undefined : BigInt(fee_vnd),
   };
 }

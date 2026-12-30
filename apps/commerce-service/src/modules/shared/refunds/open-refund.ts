@@ -25,6 +25,8 @@ export interface NewRefund {
    * change agreed on the amount, and everything that came in can go back.
    */
   readonly limitVnd?: bigint;
+  /** The part of the amount that is the fee of a repair. See `readFeesBack`. */
+  readonly feeBackVnd?: bigint;
   readonly now: Date;
 }
 
@@ -42,6 +44,7 @@ export async function openRefund(
     actorUserId,
     sourcePaymentId,
     limitVnd,
+    feeBackVnd = 0n,
     now,
   }: NewRefund,
 ): Promise<{ readonly refundId: string } | { readonly refused: string }> {
@@ -94,13 +97,17 @@ export async function openRefund(
       amount_vnd: [null, Number(amountVnd)],
       reason: [null, reason],
       ...(limitVnd !== undefined && { limit_vnd: [null, Number(limitVnd)] }),
+      ...(feeBackVnd > 0n && { fee_vnd: [null, Number(feeBackVnd)] }),
     },
   });
   return { refundId };
 }
 
-/** The payments of one order in the form the rules read. */
-export function toStored(rows: readonly payments[]) {
+/** The payments of one order in the form the rules read. `feesBack`: only a completed order can have some. */
+export function toStored(
+  rows: readonly payments[],
+  feesBack: ReadonlyMap<string, bigint> = new Map(),
+) {
   const typeOf = new Map(rows.map((row) => [row.id, row.payment_type]));
   return rows.map((row) => ({
     id: row.id,
@@ -109,5 +116,6 @@ export function toStored(rows: readonly payments[]) {
     amountVnd: row.amount_vnd,
     refundOf: typeOf.get(row.source_payment_id ?? '') as
       OrderPaymentType | undefined,
+    feeBackVnd: feesBack.get(row.id),
   }));
 }

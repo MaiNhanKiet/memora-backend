@@ -71,7 +71,7 @@ const TEXTS: RefusalTexts = {
   [CLAIM_REASONS.RETURN_NOT_POSSIBLE]: {
     status: CONFLICT,
     message:
-      'Yêu cầu gửi sau thời hạn trả nhẫn. Chỉ hoàn tiền được khi nhẫn còn bảo hành và không sửa được.',
+      'Yêu cầu gửi sau thời hạn trả nhẫn. Chỉ hoàn tiền được khi nhẫn còn bảo hành và không sửa được, hoặc khi cửa hàng làm mất, làm hỏng nhẫn.',
   },
   [CLAIM_REASONS.EXCHANGE_NOT_POSSIBLE]: {
     status: CONFLICT,

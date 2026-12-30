@@ -8,6 +8,7 @@ import type {
 } from '@app/contracts';
 import { CLAIM_ACTION } from '../../../shared/claims/claim-log';
 import type { OrderedDesign } from '../../../shared/orders/design-snapshot';
+import type { PaidFeeFacts } from '../../../shared/refunds/repair-fees';
 import type { PlanDetails } from './claim-change';
 
 export {
@@ -131,6 +132,25 @@ export function lastOf(
 /** An exchange was agreed: the old ring is scrap and never goes back to anybody. */
 export function isWrittenOff(claim: Pick<StoredClaim, 'history'>): boolean {
   return lastOf(claim, CLAIM_ACTION.RING_WRITTEN_OFF) !== undefined;
+}
+
+/** The old one, or the one that was made again and that the store lost before it was handed over. */
+export function hasRingToWriteOff(
+  claim: Pick<StoredClaim, 'history'>,
+): boolean {
+  const last = lastOf(
+    claim,
+    CLAIM_ACTION.RING_WRITTEN_OFF,
+    CLAIM_ACTION.WORK_PASSED,
+  );
+  return last?.action !== CLAIM_ACTION.RING_WRITTEN_OFF;
+}
+
+/** What was paid for the repair, without what came by mistake. */
+export function paidFeeOf(claim: Pick<StoredClaim, 'history'>): bigint {
+  const { fee_vnd } = (lastOf(claim, CLAIM_ACTION.FEE_PAID)?.changes ??
+    {}) as Partial<PaidFeeFacts>;
+  return BigInt(fee_vnd ?? 0);
 }
 
 export function isOwnClaim({

@@ -16,6 +16,7 @@ import {
   isExchangeWaiting,
   isFeeOpen,
   isQuickService,
+  isReady,
   needsPickupCode,
   proposalRefusal,
   requireStep,
@@ -135,6 +136,7 @@ export function propose(
   const refusal = proposalRefusal(claim, proposal.resolution, isAgreed);
   if (refusal) throw new Refusal(refusal);
   const isWaiting = isExchangeWaiting(claim);
+  const undoesPlan = isReady(claim);
   const proposed = {
     action: CLAIM_ACTION.PROPOSED,
     facts: toProposalJson(proposal),
@@ -147,6 +149,7 @@ export function propose(
       proposal,
       acceptedAt: null,
       freesParts: isWaiting,
+      undoesPlan,
     };
   }
   return {
@@ -164,6 +167,7 @@ export function propose(
     proposal,
     acceptedAt: now,
     freesParts: isWaiting && proposal.resolution !== 'EXCHANGE',
+    undoesPlan,
   };
 }
 

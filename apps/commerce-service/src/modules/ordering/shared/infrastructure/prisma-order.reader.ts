@@ -15,6 +15,10 @@ import {
   WITH_DELIVERY,
 } from '../../../shared/deliveries/delivery-request-view';
 import { daysCancelledByStore } from '../../../shared/deliveries/store-cancellations';
+import {
+  readFeesBack,
+  readPaidFees,
+} from '../../../shared/refunds/repair-fees';
 import { readStoredLines } from '../../../shared/ring-designs/price-lines-json';
 import { promisedDay } from '../../../shared/ring-production/promised-day';
 import {
@@ -161,6 +165,13 @@ export class PrismaOrderReader implements OrderReader {
           })
         : [],
     ]);
+    const claimIds = claims.map(({ id }: ClaimRow) => id);
+    const [paidFees, feesBack] = await Promise.all([
+      readPaidFees(this.prisma, claimIds),
+      claimIds.length > 0
+        ? readFeesBack(this.prisma, orderId)
+        : new Map<string, bigint>(),
+    ]);
     const { users } = row;
     return {
       id: row.id,
@@ -198,7 +209,8 @@ export class PrismaOrderReader implements OrderReader {
             ({ resolution, payment_id }) =>
               resolution === 'REFUND' && payment_id === payment.id,
           ),
-          fee: feeOf(payment, payments, claims),
+          feeBackVnd: feesBack.get(payment.id),
+          fee: feeOf(payment, payments, claims, paidFees),
         }))
         .filter(
           ({ fee }) => !fee || !customerId || fee.requesterId === customerId,
@@ -257,6 +269,7 @@ function feeOf(
   payment: PaymentRow,
   known: readonly PaymentRow[],
   claims: readonly ClaimRow[],
+  paidFees: ReadonlyMap<string, bigint>,
 ): StoredPayment['fee'] {
   const source = known.find(({ id }) => id === payment.source_payment_id);
   const fee = source ?? payment;
@@ -264,7 +277,7 @@ function feeOf(
   const claim = claimOfFee(claims, fee);
   return {
     requesterId: claim?.requester_user_id,
-    extraVnd: extraOfFee(payment, claim, known),
+    extraVnd: extraOfFee(payment, claim, known, paidFees),
   };
 }
 

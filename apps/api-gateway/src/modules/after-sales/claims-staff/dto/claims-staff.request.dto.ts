@@ -382,7 +382,7 @@ export class ProposeResolutionBodyDto {
   @ApiPropertyOptional({
     default: false,
     description:
-      'Only for EXCHANGE, with the ring in the store: the store lost it or broke it, and `note` says what happened. Needed when `exchangeNeedsStoreFault`.',
+      'Only for EXCHANGE and REFUND, with the ring taken in: the store lost it or broke it, and `note` says what happened. Needed when `exchangeNeedsStoreFault` or `refundOffer.needsStoreFault`, so always for a ring that is READY_FOR_HANDOVER.',
   })
   @Transform(({ value }: { value: unknown }) => value ?? undefined)
   @IsOptional()
@@ -395,7 +395,7 @@ export class ProposeResolutionBodyDto {
     example: 690000,
     minimum: 1,
     description:
-      'Needed for REFUND and only there. At most `refundOffer.maxAmountVnd`.',
+      'Needed for REFUND and only there. At most `refundOffer.maxAmountVnd`. Never with `storeFault`: then `refundOffer.storeFaultAmountVnd` goes back.',
   })
   @IsOptional()
   @IsInt()
