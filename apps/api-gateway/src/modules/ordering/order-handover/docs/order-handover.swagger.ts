@@ -2,6 +2,7 @@ import { applyDecorators } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
+  ApiNotFoundResponse,
   ApiPreconditionFailedResponse,
   ApiServiceUnavailableResponse,
 } from '@nestjs/swagger';
@@ -61,6 +62,32 @@ export function ApiHandOverOrderDocs() {
     ApiPreconditionFailedResponse({
       description:
         '`ORDER_NOT_PAID`: `details` holds `REMAINING_VND` with what is left in `message`. Ask for the QR of the balance.',
+    }),
+  );
+}
+
+export function ApiRefuseOrderRingsDocs() {
+  return applyDecorators(
+    ApiStaffRoute(
+      'The customer does not take the rings',
+      'For rings that are ready and in the store. They wait for a Jeweler again and the order is PROCESSING; they keep their parts and serial numbers, and it costs the customer nothing. What is paid stays paid, an open QR of the balance is closed at PayOS first, and a delivery day that was only held or proposed is given back. After the next quality check the order is ready once more. To end the order, cancel it. Repeated with the same body: the same answer.',
+      'order.manage',
+    ),
+    ApiSuccessResponse({ type: AdminOrderDto }),
+    ApiBadRequestResponse({ description: 'The body is not valid' }),
+    ApiNotFoundResponse({
+      description: '`ORDER_NOT_FOUND`, `ORDER_RING_NOT_FOUND`',
+    }),
+    ApiConflictResponse({
+      description:
+        '`ORDER_NOT_READY`: the rings are not ready, or the order is over. `HANDOVER_IS_DELIVERY`: a delivery is booked or on its way; cancel it first. `ORDER_PARCEL_NOT_BACK`: take the rings back first. `ORDER_BALANCE_CHANGED`: a new QR was made at the same time; try again.',
+    }),
+    ApiPreconditionFailedResponse({
+      description:
+        '`ORDER_REWORK_RINGS_REQUIRED`: the order has several rings, say which',
+    }),
+    ApiServiceUnavailableResponse({
+      description: '`PAYMENT_UNAVAILABLE`: PayOS does not answer, try again',
     }),
   );
 }

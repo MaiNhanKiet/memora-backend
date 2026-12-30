@@ -17,13 +17,13 @@
 
 | Đối tượng | Số route |
 |---|---|
-| Tổng route phân biệt | 298 |
+| Tổng route phân biệt | 299 |
 | Public | 37 |
 | Khách vãng lai | 40 |
 | Mọi user đã đăng nhập | 44 |
 | CUSTOMER (chỉ route có quyền riêng) | 13 |
 | STORE_STAFF (chỉ route có quyền riêng) | 38 |
-| MANAGER (chỉ route có quyền riêng) | 120 |
+| MANAGER (chỉ route có quyền riêng) | 121 |
 | JEWELER (chỉ route có quyền riêng) | 9 |
 | DELIVERY_STAFF (chỉ route có quyền riêng) | 7 |
 | ADMIN (chỉ route có quyền riêng) | 25 |
@@ -317,6 +317,7 @@
 | POST | `/api/v1/admin/orders/:orderId/cancel` | order.manage | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/delivery-failure/resolve` | order.manage | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | GET | `/api/v1/admin/orders/:orderId/events` | order.read | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
+| POST | `/api/v1/admin/orders/:orderId/handover/refuse` | order.manage | `apps/api-gateway/src/modules/ordering/order-handover/controllers/order-handover.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/items/:ringItemId/engravings/:zoneCode/drop` | order.manage | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | GET | `/api/v1/admin/orders/:orderId/refund-destinations` | order.manage | `apps/api-gateway/src/modules/ordering/payments/controllers/admin-refunds.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/refunds` | order.manage | `apps/api-gateway/src/modules/ordering/payments/controllers/admin-refunds.controller.ts` |

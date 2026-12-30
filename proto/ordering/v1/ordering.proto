@@ -56,6 +56,9 @@ service OrderStaffService {
   rpc DropOrderEngraving (OrderEngravingDropRequest) returns (OrderDetail);
   // The customer has the rings: the order is COMPLETED and the warranty starts. Again: the same answer.
   rpc HandOverOrder (OrderHandoverRequest) returns (OrderDetail);
+  // The customer looked at the rings in the store and did not take them: a Jeweler works on them again, the
+  // order is PROCESSING. Again: the same answer.
+  rpc RefuseOrderRings (OrderRingsRefuseRequest) returns (OrderDetail);
   // The rings of a delivery that failed are in the store: they are delivered again, or worked on first.
   // Again: the same answer.
   rpc ResolveDeliveryFailure (DeliveryFailureResolveRequest) returns (OrderDetail);
@@ -475,6 +478,15 @@ message PayosNoticeRequest {
   // The `data` object exactly as it came: the signature covers all of it.
   string data_json = 1;
   string signature = 2;
+}
+
+message OrderRingsRefuseRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string order_id = 2;
+  // What is wrong. The Jeweler reads it.
+  string reason = 3;
+  // When the order has more than one ring.
+  repeated string ring_item_ids = 4;
 }
 
 message DeliveryFailureResolveRequest {

@@ -2,6 +2,8 @@ import type { V3Client } from '../v3-client';
 
 /** What a Manager decided about an order whose delivery failed; Ordering writes it. */
 export const DELIVERY_FAILURE_DECIDED = 'ORDER_DELIVERY_FAILURE_RESOLVED';
+/** The customer did not take the rings in the store. */
+export const RINGS_REFUSED = 'ORDER_RINGS_REFUSED';
 
 export interface ReworkNote {
   readonly ringItemIds: readonly string[];
@@ -21,7 +23,7 @@ export async function readReworkNotes(
     where: {
       entity_type: 'orders',
       entity_id: { in: [...orderIds] },
-      action: DELIVERY_FAILURE_DECIDED,
+      action: { in: [DELIVERY_FAILURE_DECIDED, RINGS_REFUSED] },
       changes: { path: ['resolved_as'], equals: 'REWORK' },
     },
     select: { changes: true, created_at: true },
