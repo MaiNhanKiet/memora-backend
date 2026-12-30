@@ -46,7 +46,7 @@ export function ApiHandOverOrderDocs() {
   return applyDecorators(
     ApiStaffRoute(
       'The customer has the rings',
-      'For an order that is collected, or whose delivery failed and came back. The order is COMPLETED and the warranty of every ring starts. Repeated: the same answer.',
+      'For an order that is collected, or whose delivery failed and came back. The order is COMPLETED and the warranty of every ring starts. When the store failed the last delivery, the delivery fee becomes 0 and a refund of it waits for a Manager to send it. Repeated: the same answer.',
       'store.handover',
     ),
     ApiSuccessResponse({ type: AdminOrderDto }),

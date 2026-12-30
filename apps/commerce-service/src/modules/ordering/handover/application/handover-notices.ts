@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { vnd } from '../../../shared/experience-grpc/notice-text';
 import { Notices } from '../../../shared/experience-grpc/notices';
 import { completedNotice } from '../../../shared/orders/completed-notice';
 import type { NoticedOrder } from '../../shared/application/received-money';
@@ -12,6 +13,21 @@ export class HandoverNotices {
   /** Sent after the commit. */
   completed(order: NoticedOrder, warrantyUntil: Date): void {
     void this.notices.send(completedNotice(order, warrantyUntil));
+  }
+
+  /** Nobody but a Manager sends money. */
+  feeToSendBack({ orderId, orderCode }: NoticedOrder, amountVnd: bigint): void {
+    void this.notices.send({
+      eventKey: `order:${orderId}:delivery-fee-back`,
+      notificationType: 'REFUND_NEEDS_REVIEW',
+      roleCode: 'MANAGER',
+      variables: {
+        orderCode,
+        amount: vnd(amountVnd),
+        cause: 'DELIVERY_FEE_BACK',
+        actionPath: `/admin/orders/${orderId}`,
+      },
+    });
   }
 
   remind(order: WaitingOrder, days: number): void {

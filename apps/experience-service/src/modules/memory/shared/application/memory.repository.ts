@@ -65,7 +65,7 @@ export interface MemoryRepository {
   listShared(
     limit: number,
   ): Promise<{ readonly id: string; readonly ringItemId: string }[]>;
-  /** One transaction with the memory locked. */
+  /** One transaction with the memory locked. Of a DISABLED memory things can only be taken out. */
   saveContent(change: ContentChange): Promise<ContentSaved>;
   /** For files whose object could not be deleted: the rows say again that there is something. */
   keepFiles(assetIds: readonly string[]): Promise<void>;

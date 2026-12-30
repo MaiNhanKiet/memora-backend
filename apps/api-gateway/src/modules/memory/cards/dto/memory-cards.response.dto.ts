@@ -64,7 +64,7 @@ export class MemoryCardDto {
   @ApiProperty({
     enum: MEMORY_STATUSES,
     description:
-      'DRAFT: the rings are not handed over yet. ACTIVE: it can be shared. DISABLED: the order was cancelled or the ring was paid back; it can only be read.',
+      'DRAFT: the rings are not handed over yet. ACTIVE: it can be shared. DISABLED: the order was cancelled or the ring was paid back; its owner can only read it and delete what is in it.',
   })
   status!: MemoryStatus;
 

@@ -6,7 +6,6 @@ import {
   type MemoryContentSaveRequest,
   type MemoryRequest,
   type MemoryTemplateChoiceRequest,
-  type VerifiedActor,
 } from '@app/contracts';
 import { memoryRefusal } from '../../shared/application/memory-errors';
 import { MemoryFiles } from '../../shared/application/memory-files';
@@ -18,6 +17,7 @@ import {
 import {
   fileIdsOf,
   moveContent,
+  onlyRemoves,
   revisionOf,
 } from '../../shared/domain/memory-content';
 import {
@@ -43,19 +43,28 @@ export class MemoryContentUseCases {
     return this.views.content(memory);
   }
 
-  /** All of it at once: what is left out is empty afterwards. */
+  /**
+   * All of it at once: what is left out is empty afterwards. The owner of a DISABLED memory can still delete
+   * what they put into it, and nothing else.
+   */
   async save({
     actor,
     memoryId,
     slots = [],
     expectedRevision,
   }: MemoryContentSaveRequest): Promise<MemoryContent> {
-    const own = await this.requireUnchanged(actor, memoryId, expectedRevision);
-    const { template, content: before } = own.memory;
+    const own = requireRevision(
+      await this.own.require(actor, memoryId),
+      expectedRevision,
+    );
+    const { template, content: before, status } = own.memory;
     if (!template) throw memoryRefusal(MEMORY_REASONS.TEMPLATE_REQUIRED);
     const read = readContent(template.slots, slots);
     if ('problems' in read) throw contentInvalid(read.problems);
     const { content } = read;
+    if (status === 'DISABLED' && !onlyRemoves(before, content)) {
+      throw memoryRefusal(MEMORY_REASONS.DISABLED);
+    }
     // What was already in this slot was checked when it came.
     const problems = await this.files.problems(
       template.slots.flatMap(({ key, type }) =>
@@ -75,7 +84,10 @@ export class MemoryContentUseCases {
     templateId,
     expectedRevision,
   }: MemoryTemplateChoiceRequest): Promise<MemoryContent> {
-    const own = await this.requireUnchanged(actor, memoryId, expectedRevision);
+    const own = requireRevision(
+      await this.own.requireEditable(actor, memoryId),
+      expectedRevision,
+    );
     const { memory } = own;
     if (memory.template?.id === templateId) return this.views.content(memory);
     const template = await this.templates.find(templateId);
@@ -85,19 +97,6 @@ export class MemoryContentUseCases {
       template.id,
       moveContent(memory.content, memory.template?.slots ?? [], template.slots),
     );
-  }
-
-  private async requireUnchanged(
-    actor: VerifiedActor,
-    memoryId: string,
-    expectedRevision: string,
-  ): Promise<OwnMemory> {
-    const own = await this.own.requireEditable(actor, memoryId);
-    const { template, content } = own.memory;
-    if (revisionOf(template?.id, content) !== expectedRevision) {
-      throw memoryRefusal(MEMORY_REASONS.CHANGED);
-    }
-    return own;
   }
 
   private async write(
@@ -131,6 +130,14 @@ export class MemoryContentUseCases {
         throw memoryRefusal(MEMORY_REASONS[saved.outcome]);
     }
   }
+}
+
+function requireRevision(own: OwnMemory, expected: string): OwnMemory {
+  const { template, content } = own.memory;
+  if (revisionOf(template?.id, content) !== expected) {
+    throw memoryRefusal(MEMORY_REASONS.CHANGED);
+  }
+  return own;
 }
 
 function contentInvalid(problems: readonly ErrorReason[]): ReasonedException {

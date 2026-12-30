@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { ORDER_REASONS } from '@app/contracts';
-import { Prisma } from '../../../../../generated/prisma/client';
+import {
+  Prisma,
+  type orders,
+  type payments,
+} from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { recordAudit } from '../../../shared/audit-trail/record-audit';
 import { withdrawRequest } from '../../../shared/deliveries/delivery-requests';
@@ -10,9 +14,11 @@ import { remainingOf } from '../../../shared/orders/remaining';
 import { RINGS_REFUSED } from '../../../shared/ring-production/rework-notes';
 import {
   deliveryProgress,
+  isFeeOwed,
   isTaken,
 } from '../../shared/domain/delivery-progress';
 import { lockOrder } from '../../shared/infrastructure/lock-order';
+import { openRefund } from '../../shared/infrastructure/open-refund';
 import {
   lastDecision,
   ringsToRework,
@@ -28,6 +34,8 @@ import type {
   HandoverRepository,
   WaitingOrder,
 } from '../application/handover.repository';
+
+const FEE_BACK = 'Hoàn phí giao hàng: giao không được do cửa hàng';
 
 @Injectable()
 export class PrismaHandoverRepository implements HandoverRepository {
@@ -71,7 +79,15 @@ export class PrismaHandoverRepository implements HandoverRepository {
         note,
         now,
       });
-      return { order: await noticedOrder(tx, order), warrantyUntil };
+      const feeBackVnd =
+        order.fulfillment_method === 'DELIVERY' && isFeeOwed(deliveries)
+          ? await giveFeeBack(tx, { order, payments, actorUserId, now })
+          : undefined;
+      return {
+        order: await noticedOrder(tx, order),
+        warrantyUntil,
+        feeBackVnd,
+      };
     });
   }
 
@@ -159,6 +175,49 @@ export class PrismaHandoverRepository implements HandoverRepository {
       ORDER BY o.id
       LIMIT ${limit}`;
   }
+}
+
+/**
+ * The order is paid in full, so without its fee it is overpaid by it: also when this refund fails, or cannot
+ * be opened because another one is, a Manager can open one for the same amount.
+ */
+async function giveFeeBack(
+  tx: Prisma.TransactionClient,
+  {
+    order,
+    payments,
+    actorUserId,
+    now,
+  }: {
+    readonly order: orders;
+    readonly payments: readonly payments[];
+    readonly actorUserId: string;
+    readonly now: Date;
+  },
+): Promise<bigint | undefined> {
+  const feeVnd = order.delivery_fee_vnd;
+  if (feeVnd === 0n) return undefined;
+  await tx.orders.update({
+    where: { id: order.id },
+    data: { delivery_fee_vnd: 0n },
+  });
+  await recordAudit(tx, {
+    actorUserId,
+    action: 'ORDER_DELIVERY_FEE_DROPPED',
+    entityType: 'orders',
+    entityId: order.id,
+    changes: { delivery_fee_vnd: [Number(feeVnd), 0] },
+  });
+  await openRefund(tx, {
+    orderId: order.id,
+    payments,
+    amountVnd: feeVnd,
+    limitVnd: feeVnd,
+    reason: FEE_BACK,
+    actorUserId,
+    now,
+  });
+  return feeVnd;
 }
 
 function isSame(

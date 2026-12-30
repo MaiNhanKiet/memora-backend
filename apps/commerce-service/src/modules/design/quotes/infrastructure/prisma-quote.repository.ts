@@ -32,6 +32,7 @@ import {
 } from '../domain/quote-request';
 import { vietnamDayStart } from '../../../shared/vietnam-day';
 import {
+  isSameRing,
   toPriceSnapshot,
   toSnapshot,
   toStoredSpec,
@@ -129,6 +130,10 @@ export class PrismaQuoteRepository implements QuoteRepository {
       if (await hasPendingRequest(tx, design.id)) {
         return QUOTE_REASONS.REQUEST_PENDING;
       }
+      const snapshot = toSnapshot(design, estimate, stored.design_config);
+      if (await wasSentBack(tx, design.id, snapshot)) {
+        return QUOTE_REASONS.DESIGN_UNCHANGED;
+      }
       // Requests for two designs at once must not both be the last one of the day.
       await tx.$executeRaw`
         SELECT pg_advisory_xact_lock(hashtextextended('quote-requests:' || ${customerId}, 0))`;
@@ -143,7 +148,7 @@ export class PrismaQuoteRepository implements QuoteRepository {
       const { id } = await tx.quote_requests.create({
         data: {
           ring_design_id: design.id,
-          design_snapshot: toSnapshot(design, estimate, stored.design_config),
+          design_snapshot: snapshot,
           customer_note: customerNote,
           created_at: now,
         },
@@ -419,6 +424,24 @@ async function hasPendingRequest(
     select: { id: true },
   });
   return pending !== null;
+}
+
+/** A Jeweler sent back this very ring, in any version of the design. */
+async function wasSentBack(
+  tx: Prisma.TransactionClient,
+  designId: string,
+  snapshot: Prisma.InputJsonObject,
+): Promise<boolean> {
+  const sentBack = await tx.quote_requests.findMany({
+    where: {
+      ring_design_id: designId,
+      status: { in: ['NEEDS_CHANGES', 'REJECTED'] },
+    },
+    select: { design_snapshot: true },
+  });
+  return sentBack.some(({ design_snapshot }) =>
+    isSameRing(design_snapshot, snapshot as Prisma.JsonObject),
+  );
 }
 
 function newQuoteCode(): string {

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import type {
   CustomRingEstimate,
   EstimateWeightSource,
@@ -100,6 +101,19 @@ export function readSnapshot(value: Prisma.JsonValue): {
       pricedAt: estimate.priced_at,
     },
   };
+}
+
+/** The same ring to make. Its name and its memory are nothing a Jeweler looks at. */
+export function isSameRing(
+  one: Prisma.JsonValue,
+  other: Prisma.JsonValue,
+): boolean {
+  return isDeepStrictEqual(ringToMake(one), ringToMake(other));
+}
+
+function ringToMake(snapshot: Prisma.JsonValue): Prisma.InputJsonObject {
+  const { ring } = readSnapshot(snapshot);
+  return compact({ ...ring, name: undefined, memoryEnabled: undefined });
 }
 
 export function toStoredSpec(spec: TechnicalSpec): Prisma.InputJsonObject {

@@ -75,6 +75,8 @@ export const QUOTE_REASONS = {
   DESIGN_INCOMPLETE: 'QUOTE_DESIGN_INCOMPLETE',
   /** 409: another version of the design waits for a Jeweler. */
   REQUEST_PENDING: 'QUOTE_REQUEST_PENDING',
+  /** 409: a Jeweler already sent back this same ring. Change it first. */
+  DESIGN_UNCHANGED: 'QUOTE_DESIGN_UNCHANGED',
   /** 409: the setting `quote_request_daily_limit`. */
   LIMIT_REACHED: 'QUOTE_REQUEST_LIMIT_REACHED',
   /** 409: it has a result or a quote. */

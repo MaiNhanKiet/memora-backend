@@ -73,6 +73,11 @@ const TEXTS: RefusalTexts = {
     message:
       'Yêu cầu gửi sau thời hạn trả nhẫn. Chỉ hoàn tiền được khi nhẫn còn bảo hành và không sửa được.',
   },
+  [CLAIM_REASONS.EXCHANGE_NOT_POSSIBLE]: {
+    status: CONFLICT,
+    message:
+      'Nhẫn đã hết bảo hành lúc gửi yêu cầu nên không làm lại nhẫn mới miễn phí được. Mời chọn sửa có tính phí.',
+  },
   // Comes with details.
   [ORDER_REASONS.REFUND_TOO_MUCH]: {
     status: CONFLICT,

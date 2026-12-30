@@ -11,6 +11,7 @@ import type {
 } from '../application/memory.repository';
 import {
   fileIdsOf,
+  onlyRemoves,
   revisionOf,
   type StoredContent,
 } from '../domain/memory-content';
@@ -76,10 +77,15 @@ export class PrismaMemoryRepository implements MemoryRepository {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('memory.files:' || ${actorUserId}, 0))`;
       const before = await lockMemory(tx, memoryId);
       if (!before) return { outcome: 'NOT_FOUND' };
-      if (before.status === 'DISABLED') return { outcome: 'DISABLED' };
+      const isNewTemplate = before.template?.id !== templateId;
+      if (
+        before.status === 'DISABLED' &&
+        (isNewTemplate || !onlyRemoves(before.content, content))
+      ) {
+        return { outcome: 'DISABLED' };
+      }
       const revision = revisionOf(before.template?.id, before.content);
       if (revision !== change.expectedRevision) return { outcome: 'CHANGED' };
-      const isNewTemplate = before.template?.id !== templateId;
       if (isNewTemplate && !(await isActive(tx, templateId))) {
         return { outcome: 'TEMPLATE_NOT_ACTIVE' };
       }

@@ -145,7 +145,7 @@ export const SETTINGS: {
     'Giữ chỗ lịch giao trong lúc khách thanh toán (phút)',
   ),
   delivery_stop_minutes: integer(
-    10,
+    15,
     1,
     60,
     'Thời gian bàn giao dự tính ở mỗi điểm giao (phút)',

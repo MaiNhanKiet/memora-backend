@@ -52,6 +52,7 @@ import {
   triage,
 } from '../../claims-shared/domain/claim-decisions';
 import {
+  canExchange,
   handoverOf,
   hasPickupCode,
   proposalRefusal,
@@ -200,6 +201,12 @@ export class ClaimDecisionsUseCases {
               await refundMoney(),
               directReturnDays,
             );
+          }
+          if (
+            resolution === 'EXCHANGE' &&
+            !canExchange(found, await offers(serviceWarrantyDays))
+          ) {
+            throw new Refusal(CLAIM_REASONS.EXCHANGE_NOT_POSSIBLE);
           }
           const lines =
             resolution === 'REPAIR'

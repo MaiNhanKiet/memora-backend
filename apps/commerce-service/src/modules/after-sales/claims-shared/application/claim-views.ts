@@ -14,6 +14,7 @@ import { vietnamDate } from '../../../shared/vietnam-day';
 import { amountOfProposal, daysOf } from '../domain/claim-change';
 import {
   canDo,
+  canExchange,
   handoverOf,
   isOverdue,
   isReadyToStart,
@@ -122,7 +123,7 @@ export class ClaimViews {
       needsPickupCode:
         canDo('HAND_BACK', claim) && needsPickupCode(handoverOf(claim)),
       underWarranty: isUnderWarranty(offers, claim.createdAt),
-      ...(money && toPossiblePlans(claim, money, returnDays)),
+      ...(money && toPossiblePlans(claim, offers, money, returnDays)),
       refund: toRefund(claim),
       ...(canRepair && {
         services: toServiceOptions(offers, claim.createdAt),
@@ -218,6 +219,7 @@ export function toServiceOptions(
 /** What can be proposed, whoever may do it, and how much can go back. */
 function toPossiblePlans(
   claim: StoredClaim,
+  offers: RepairOffers,
   { mostVnd }: RefundMoney,
   directReturnDays: number,
 ): Pick<ClaimStaffDetail, 'proposals' | 'refundOffer'> {
@@ -226,7 +228,8 @@ function toPossiblePlans(
     proposals: CLAIM_RESOLUTIONS.filter(
       (resolution) =>
         !proposalRefusal(claim, resolution, false) &&
-        (resolution !== 'REFUND' || way),
+        (resolution !== 'REFUND' || way) &&
+        (resolution !== 'EXCHANGE' || canExchange(claim, offers)),
     ),
     refundOffer: way && {
       maxAmountVnd: String(mostVnd),

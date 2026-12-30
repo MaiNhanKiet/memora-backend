@@ -73,7 +73,7 @@ export function ApiSaveMemoryContentDocs() {
   return applyDecorators(
     ApiMemoryOwnerRoute(
       'Save what is in a memory',
-      'The whole content. At most 6 pictures of 5 MB and one sound of 60 seconds; upload them first with `POST /assets/uploads` (`isPrivate: true`). The page has to check the length of a sound: the server cannot measure it. A file that is not used any more is deleted. Never changes the engraving.',
+      'The whole content. At most 6 pictures of 5 MB and one sound of 60 seconds; upload them first with `POST /assets/uploads` (`isPrivate: true`). The page has to check the length of a sound: the server cannot measure it. A file that is not used any more is deleted. Never changes the engraving. Of a DISABLED memory things can only be taken out: send what stays exactly as it is, or no slots to delete everything.',
     ),
     ApiSuccessResponse({ type: MemoryContentDto }),
     ApiBadRequestResponse({
@@ -83,7 +83,7 @@ export function ApiSaveMemoryContentDocs() {
     NOT_FOUND(),
     ApiConflictResponse({
       description:
-        '`MEMORY_CHANGED`: load it again. `MEMORY_TEMPLATE_REQUIRED`: choose a template first. `MEMORY_DISABLED`',
+        '`MEMORY_CHANGED`: load it again. `MEMORY_TEMPLATE_REQUIRED`: choose a template first. `MEMORY_DISABLED`: something is new or different',
     }),
     STORAGE_AWAY(),
   );

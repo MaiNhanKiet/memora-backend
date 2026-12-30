@@ -45,6 +45,16 @@ export function moveContent(
   return kept;
 }
 
+/** Nothing is new or different: things were only taken out. */
+export function onlyRemoves(
+  before: StoredContent,
+  after: Readonly<Record<string, string>>,
+): boolean {
+  return Object.entries(after).every(
+    ([key, value]) => Object.hasOwn(before, key) && before[key] === value,
+  );
+}
+
 /** Changes with the template and with the content, and with nothing else. */
 export function revisionOf(
   templateId: string | undefined,

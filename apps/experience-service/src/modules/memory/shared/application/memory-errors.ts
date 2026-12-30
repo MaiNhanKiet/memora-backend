@@ -30,7 +30,7 @@ const REFUSALS = {
   },
   [MEMORY_REASONS.DISABLED]: {
     status: HttpStatus.CONFLICT,
-    message: 'Kỷ niệm này đã tắt, chỉ còn xem được.',
+    message: 'Kỷ niệm này đã tắt, chỉ còn xem và xóa nội dung được.',
   },
   [MEMORY_REASONS.PIN_INVALID]: {
     status: HttpStatus.BAD_REQUEST,

@@ -76,7 +76,7 @@ export function ApiRequestQuoteDocs() {
     }),
     ApiConflictResponse({
       description:
-        '`QUOTE_REQUEST_PENDING`: another version waits for a Jeweler. `QUOTE_REQUEST_LIMIT_REACHED`: the setting `quote_request_daily_limit`, cancelled requests included. `DESIGN_CHANGED`: the design changed at the same time. `DESIGN_ORDERED`.',
+        '`QUOTE_REQUEST_PENDING`: another version waits for a Jeweler. `QUOTE_DESIGN_UNCHANGED`: a Jeweler already answered NEEDS_CHANGES or REJECTED to this same ring; the name and the memory do not count as a change. `QUOTE_REQUEST_LIMIT_REACHED`: the setting `quote_request_daily_limit`, cancelled requests included. `DESIGN_CHANGED`: the design changed at the same time. `DESIGN_ORDERED`.',
     }),
     ApiPreconditionFailedResponse({
       description:

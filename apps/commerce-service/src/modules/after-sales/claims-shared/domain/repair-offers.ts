@@ -74,6 +74,21 @@ export function coveragesOf(
   );
 }
 
+/** The ring, or work that was done on it, is under warranty. */
+export function isCovered(
+  offers: Pick<RepairOffers, 'warrantyUntil' | 'services'>,
+  sentAt: Date,
+): boolean {
+  const day = vietnamDate(sentAt);
+  return (
+    isUnderWarranty(offers, sentAt) ||
+    offers.services.some(
+      ({ redoneFreeUntil }) =>
+        redoneFreeUntil !== undefined && day <= redoneFreeUntil,
+    )
+  );
+}
+
 export function isUnderWarranty(
   { warrantyUntil }: Pick<RepairOffers, 'warrantyUntil'>,
   sentAt: Date,
