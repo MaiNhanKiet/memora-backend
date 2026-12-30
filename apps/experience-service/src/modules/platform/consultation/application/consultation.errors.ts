@@ -1,7 +1,11 @@
-import { HttpException, HttpStatus, NotFoundException } from '@nestjs/common';
+import { HttpStatus, NotFoundException } from '@nestjs/common';
 import { RpcException } from '@nestjs/microservices';
 import { status as GrpcStatus } from '@grpc/grpc-js';
-import type { ConsultationErrorCode } from '@app/contracts';
+import { ReasonedException } from '@app/common';
+import {
+  RETRY_AFTER_SECONDS,
+  type ConsultationErrorCode,
+} from '@app/contracts';
 
 /** Stable code is the gRPC status message; the Gateway maps it to HTTP. */
 export function conversationNotFound(): NotFoundException {
@@ -9,9 +13,13 @@ export function conversationNotFound(): NotFoundException {
   return new NotFoundException(code);
 }
 
-export function consultationRateLimited(): HttpException {
+export function consultationRateLimited(
+  retryAfterSeconds: number,
+): ReasonedException {
   const code: ConsultationErrorCode = 'CONSULTATION_RATE_LIMITED';
-  return new HttpException(code, HttpStatus.TOO_MANY_REQUESTS);
+  return new ReasonedException(HttpStatus.TOO_MANY_REQUESTS, code, [
+    { code: RETRY_AFTER_SECONDS, message: String(retryAfterSeconds) },
+  ]);
 }
 
 export function consultationUnavailable(): RpcException {

@@ -14,6 +14,7 @@ import {
   type ClaimGuestAiConversationsRequest,
   type ClaimGuestAiConversationsResponse,
   type AiAction,
+  type AiActionCode,
   type AiLanguage,
   type AiMessageItem,
   type CreateAiConversationRequest,
@@ -375,7 +376,7 @@ export class ConsultationService {
           ])
         : [],
     });
-    const actions = buildActions(decision, answered, answerLanguage);
+    const actionCodes = pickActions(decision, answered);
 
     const messageId = await this.saveTurn(conversation, owner, {
       question: {
@@ -391,6 +392,7 @@ export class ConsultationService {
           answered,
           language: answerLanguage,
           clarifyingQuestion,
+          actionCodes,
           ringTemplateIds: candidates.map((ring) => ring.templateId),
           sourceDocumentIds: references.map(({ documentId }) => documentId),
           suggestedFilters: query?.suggestedFilters ?? null,
@@ -413,7 +415,7 @@ export class ConsultationService {
       answered,
       intent: decision.primaryIntent,
       clarifyingQuestion,
-      actions,
+      actions: toActions(actionCodes, answerLanguage),
       references,
       productCandidates: candidates.map(toProductCandidate),
     };
@@ -523,7 +525,7 @@ export class ConsultationService {
   async listMessages(
     request: ListAiMessagesRequest,
   ): Promise<ListAiMessagesResponse> {
-    const { owner } = readActor(request.actor);
+    const { owner, audience } = readActor(request.actor);
     const conversation = await this.requireOwned(request.conversationId, owner);
     const limit = normalizeLimit(request.limit);
     const rows = await this.repository.listMessages(
@@ -551,6 +553,14 @@ export class ConsultationService {
         }),
         ringTemplateIds: facts.ringTemplateIds,
         createdAt: row.createdAt.toISOString(),
+        // Who has signed in since the answer needs no button for it.
+        actions: toActions(
+          facts.actionCodes.filter(
+            (code) => code !== 'SIGN_IN' || audience !== 'ACCOUNT',
+          ),
+          facts.language,
+        ),
+        isFailed: facts.failed,
       })),
       nextCursor:
         rows.length > limit && last !== undefined
@@ -647,9 +657,9 @@ export class ConsultationService {
   }
 
   private async assertWithinRateLimit(owner: ConversationOwner): Promise<void> {
-    let allowed: boolean;
+    let secondsToWait: number;
     try {
-      allowed = await this.rateLimiter.tryConsume(ownerKey(owner));
+      secondsToWait = await this.rateLimiter.consume(ownerKey(owner));
     } catch (error: unknown) {
       // Fail closed: without counters the LLM cost cannot be bounded.
       this.logger.error(
@@ -657,9 +667,7 @@ export class ConsultationService {
       );
       throw consultationUnavailable();
     }
-    if (!allowed) {
-      throw consultationRateLimited();
-    }
+    if (secondsToWait > 0) throw consultationRateLimited(secondsToWait);
   }
 
   /** /v1/analyze, or the keyword rules when it times out or fails. */
@@ -856,15 +864,16 @@ function composeAnswer(
   return blocks.join('\n\n');
 }
 
-function buildActions(
-  decision: RouteDecision,
+function pickActions(
+  { actionCodes }: RouteDecision,
   answered: boolean,
-  language: AiLanguage,
-): AiAction[] {
-  let codes = decision.actionCodes;
-  if (!answered && !codes.includes('CONTACT_STORE')) {
-    codes = [...codes.slice(0, 2), 'CONTACT_STORE'];
-  }
+): AiActionCode[] {
+  return answered || actionCodes.includes('CONTACT_STORE')
+    ? actionCodes
+    : [...actionCodes.slice(0, 2), 'CONTACT_STORE'];
+}
+
+function toActions(codes: AiActionCode[], language: AiLanguage): AiAction[] {
   return codes.map((code) => ({
     type: 'LINK' as const,
     code,

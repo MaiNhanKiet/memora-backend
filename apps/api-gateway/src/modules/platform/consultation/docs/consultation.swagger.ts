@@ -54,7 +54,11 @@ export function ApiSendAiMessageDocs() {
       status: 404,
       description: 'CONVERSATION_NOT_FOUND (missing or another owner)',
     }),
-    ApiResponse({ status: 429, description: 'CONSULTATION_RATE_LIMITED' }),
+    ApiResponse({
+      status: 429,
+      description:
+        'CONSULTATION_RATE_LIMITED; `details` holds RETRY_AFTER_SECONDS with the seconds to wait in `message`',
+    }),
     ApiResponse({ status: 503, description: 'CONSULTATION_UNAVAILABLE' }),
     ApiResponse({ status: 504, description: 'CONSULTATION_TIMEOUT' }),
   );
@@ -65,7 +69,7 @@ export function ApiListAiMessagesDocs() {
     ApiOperation({
       summary: '[AI-003] List messages of a conversation',
       description:
-        'Owner only. Oldest first, cursor pagination. Prices and stock are not kept: read the templates of `ringTemplateIds` again.',
+        'Owner only. Oldest first, cursor pagination. Prices and stock are not kept, because they change: read the templates of `ringTemplateIds` for those of now.',
     }),
     CONVERSATION_ID,
     ApiSuccessResponse({
