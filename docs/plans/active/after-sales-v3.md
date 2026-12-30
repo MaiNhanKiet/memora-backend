@@ -56,7 +56,7 @@ One open claim for a ring is guarded by `claims_one_open_uq`: the second one get
 
 ### 3.1. Routes
 
-"Claimant" is a signed-in account or a guest who proved their email or phone, and only for claims whose requester they are. Somebody else's claim is 404.
+"Claimant" is a signed-in account or a guest who proved their email, and only for claims whose requester they are. Somebody else's claim is 404.
 
 | # | API | Who | Notes |
 |---|---|---|---|
@@ -65,7 +65,7 @@ One open claim for a ring is guarded by `claims_one_open_uq`: the second one get
 | V3 | `POST /admin/after-sales/services` | `claim.manage` | Code, name, type, price, days, price note |
 | V4 | `PATCH /admin/after-sales/services/:serviceId` | `claim.manage` | Name, price, days, price note, active. Code and type never change |
 | E1 | `POST /guest/email/code` | public | `{ email }`. Sends a code |
-| E2 | `POST /guest/email/verify` | public | `{ challengeId, code }`. Gives a guest access that opens claims only |
+| E2 | `POST /guest/email/verify` | public | `{ challengeId, code }`. Gives a guest access that opens the orders and the claims of that email |
 | C1 | `GET /claims/rings` | Account | Rings of my completed orders: serial, name, picture, warranty, open claim |
 | C2 | `POST /claims` | Account | `{ ringItemId, requestedType, description, evidenceAssetIds? }` |
 | C3 | `GET /claims` | Claimant | `open`, `page`, `limit`, newest first. `ownerDecides`: the buyer has to answer, not the reader |
