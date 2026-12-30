@@ -1,10 +1,15 @@
 -- REVIEW ONLY. CI/CD step 4 does not execute this file.
--- Connect to database memora as the bootstrap superuser that owns the service schemas.
+-- For the V3 database: run it after the migrations of IAM, Experience and Commerce, and again after a
+-- migration that adds a schema. Roles belong to the whole server, their rights to one database, so the
+-- rights in the old database memora do not count here.
+-- Connect to database memora_v3 as the bootstrap superuser that owns the service schemas.
 -- deploy/infra/compose.yaml defaults that user to memora. This script stops if the
 -- live owner is different. It does not remove existing grants and does not change owners.
 -- Set passwords from the secret store after review. Do not put passwords in this file.
 --
--- Runtime roles: commerce_app, experience_app.
+-- Runtime roles: commerce_app, experience_app. IAM keeps the owner memora: it merges the accounts of guests
+-- in the tables of every service.
+-- V3 has foreign keys between the services. Checking them needs no right of the runtime roles.
 -- Migration roles: commerce_migrate, experience_migrate.
 -- Migration roles can create new objects in their schemas. They cannot ALTER or DROP
 -- existing objects until ownership is reviewed in service-roles-ownership.sql.
@@ -19,11 +24,10 @@ DECLARE
   ];
   experience_schemas text[] := ARRAY['memory', 'platform'];
   service_schemas text[];
-  foreign_keys integer;
   wrong_owners integer;
 BEGIN
-  IF current_database() <> 'memora' THEN
-    RAISE EXCEPTION 'connect to database memora before applying service roles';
+  IF current_database() <> 'memora_v3' THEN
+    RAISE EXCEPTION 'connect to database memora_v3 before applying service roles';
   END IF;
 
   IF NOT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) THEN
@@ -64,29 +68,6 @@ BEGIN
     RAISE EXCEPTION 'table or sequence owner is not memora; do not apply until ownership is reviewed';
   END IF;
 
-  SELECT count(*)
-  INTO foreign_keys
-  FROM pg_constraint con
-  JOIN pg_class source_table ON source_table.oid = con.conrelid
-  JOIN pg_namespace source_schema ON source_schema.oid = source_table.relnamespace
-  JOIN pg_class referenced_table ON referenced_table.oid = con.confrelid
-  JOIN pg_namespace referenced_schema ON referenced_schema.oid = referenced_table.relnamespace
-  WHERE con.contype = 'f'
-    AND (
-      (
-        source_schema.nspname = ANY (commerce_schemas)
-        AND NOT (referenced_schema.nspname = ANY (commerce_schemas))
-      )
-      OR (
-        source_schema.nspname = ANY (experience_schemas)
-        AND NOT (referenced_schema.nspname = ANY (experience_schemas))
-      )
-    );
-
-  IF foreign_keys > 0 THEN
-    RAISE EXCEPTION 'cross-service foreign key found; do not apply until it is reviewed';
-  END IF;
-
   IF EXISTS (
     SELECT 1
     FROM pg_roles
@@ -124,8 +105,8 @@ BEGIN
 END
 $$;
 
-GRANT CONNECT ON DATABASE memora TO commerce_app, experience_app;
-GRANT CONNECT ON DATABASE memora TO commerce_migrate, experience_migrate;
+GRANT CONNECT ON DATABASE memora_v3 TO commerce_app, experience_app;
+GRANT CONNECT ON DATABASE memora_v3 TO commerce_migrate, experience_migrate;
 
 DO $$
 DECLARE
@@ -211,5 +192,21 @@ BEGIN
   END LOOP;
 END
 $$;
+
+-- What Commerce needs outside its own schemas. New columns of iam.users are not included by themselves.
+GRANT USAGE ON SCHEMA iam, platform TO commerce_app;
+GRANT SELECT (
+  id, full_name, account_type, email, phone, email_verified_at, phone_verified_at, status,
+  terms_version, terms_accepted_at, last_login_at, created_at, updated_at
+) ON iam.users TO commerce_app;
+GRANT SELECT ON platform.assets TO commerce_app;
+GRANT SELECT, INSERT ON platform.audit_events TO commerce_app;
+
+-- A migration that adds a foreign key needs REFERENCES on the table it points to.
+GRANT USAGE ON SCHEMA iam, platform TO commerce_migrate;
+GRANT USAGE ON SCHEMA iam, ordering TO experience_migrate;
+GRANT REFERENCES ON iam.users TO commerce_migrate, experience_migrate;
+GRANT REFERENCES ON platform.assets TO commerce_migrate;
+GRANT REFERENCES ON ordering.ring_items TO experience_migrate;
 
 COMMIT;
