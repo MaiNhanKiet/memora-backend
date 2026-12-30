@@ -6,7 +6,7 @@ export function toPublicUserResponse(
   user: PublicUserMessage,
 ): PublicUserResponseDto {
   // An empty string on the wire means "none".
-  const { emailVerifiedAt, phoneVerifiedAt, lastLoginAt } = user;
+  const { emailVerifiedAt, lastLoginAt } = user;
   return {
     id: user.id,
     fullName: user.fullName,
@@ -16,8 +16,6 @@ export function toPublicUserResponse(
     emailVerified: Boolean(emailVerifiedAt),
     ...(emailVerifiedAt ? { emailVerifiedAt } : {}),
     ...(user.phone ? { phone: user.phone } : {}),
-    phoneVerified: Boolean(phoneVerifiedAt),
-    ...(phoneVerifiedAt ? { phoneVerifiedAt } : {}),
     hasPassword: user.hasPassword,
     googleLinked: user.googleLinked,
     ...(lastLoginAt ? { lastLoginAt } : {}),

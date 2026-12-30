@@ -28,7 +28,7 @@ message StaffDelivery {
   string order_id = 2;
   string order_code = 3;
   string recipient_name = 4;
-  string recipient_phone = 5;
+  optional string recipient_phone = 5;
   // Absent: the customer collects the order since then.
   optional string address = 6;
   string delivery_date = 7;

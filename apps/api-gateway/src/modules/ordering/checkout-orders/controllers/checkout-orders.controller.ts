@@ -103,11 +103,7 @@ export class CheckoutOrdersController {
       body,
       this.config.get<string[]>('apiGateway.mobileRedirectUris') ?? [],
     );
-    const actor = await this.buyers.requireWithContact(
-      user,
-      guest,
-      body.guestEmail ?? undefined,
-    );
+    const actor = await this.buyers.require(user, guest);
     return toPlacedOrderDto(
       await this.orders.placeOrder({ actor, ...toPlaceFields(body) }),
     );
@@ -242,7 +238,7 @@ export class CheckoutOrdersController {
           ...order,
           ...toFulfillmentFields(body),
           recipientName: body.recipientName,
-          recipientPhone: body.recipientPhone,
+          recipientPhone: body.recipientPhone ?? undefined,
         }),
       ),
     );

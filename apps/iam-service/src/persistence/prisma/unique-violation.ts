@@ -1,9 +1,8 @@
 import { Prisma } from '../../../generated/prisma/client';
 
-/** Unique constraints of `iam` that callers tell apart. Two are partial indexes (SQL only). */
+/** Unique constraints of `iam` that callers tell apart. The email one is a partial index (SQL only). */
 export const IAM_UNIQUE = {
   VERIFIED_EMAIL: 'users_email_verified_uq',
-  VERIFIED_PHONE: 'users_phone_verified_uq',
   GOOGLE_SUB: 'users_google_sub_key',
 } as const;
 

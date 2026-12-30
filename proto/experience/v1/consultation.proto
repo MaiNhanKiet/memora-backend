@@ -5,7 +5,7 @@ package memora.experience.v1;
 import "common/v1/actor.proto";
 
 // AI consultation chat (MF01-S01, F-11). AI-001..AI-006 (docs/plans/active/consultation-v3.md).
-// Owner of a conversation: users.id of a signed-in user or of a guest who proved a phone or email
+// Owner of a conversation: users.id of a signed-in user or of a guest who proved an email
 // (user_id, customer_identity_id), or an anonymous guest session (guest_session_id). The actor
 // always comes from the Gateway, never from the client.
 service ConsultationService {
@@ -163,7 +163,7 @@ message ListAiConversationsResponse {
   string next_cursor = 2;
 }
 
-// AI-005: an account, or a guest who proved a phone or email, takes over the conversations of the
+// AI-005: an account, or a guest who proved an email, takes over the conversations of the
 // anonymous guest session it chatted in. `actor` must not be a guest session; `guest_session_id` is the id IAM returned when the Gateway validated
 // the guest session token, never a client-chosen value.
 message ClaimGuestAiConversationsRequest {
@@ -186,7 +186,7 @@ message AskStoreRequest {
 message StoreQuestion {
   string id = 1;
   string conversation_id = 2;
-  // users.id of an account or of a guest who proved a phone or email.
+  // users.id of an account or of a guest who proved an email.
   string customer_user_id = 3;
   string question = 4;
   // WAITING or ANSWERED.

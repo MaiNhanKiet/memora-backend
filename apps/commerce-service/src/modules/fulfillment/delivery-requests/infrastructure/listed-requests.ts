@@ -53,7 +53,7 @@ export async function readListed(
         orderCode: order.order_code,
         customerName: order.users.full_name,
         recipientName: order.recipient_name,
-        recipientPhone: order.recipient_phone,
+        recipientPhone: order.recipient_phone ?? undefined,
         // The same keys as in the program.
         orderAddress:
           (order.delivery_address as unknown as DeliveryRequestAddress | null) ??

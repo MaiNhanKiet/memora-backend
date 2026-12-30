@@ -93,11 +93,12 @@ export class RegistrationService {
     const fullName = normalizeFullName(input.fullName);
     const email = normalizeEmail(input.email);
     assertValidPassword(input.password);
-    // A guest keeps the phone they proved; the typed one is ignored, not validated.
-    const contact =
-      input.guestAccessToken === undefined
-        ? toUnverifiedPhone(input.phone)
-        : { guestUserId: await this.requireGuest(input.guestAccessToken) };
+    const contact = {
+      ...toUnverifiedPhone(input.phone),
+      ...(input.guestAccessToken === undefined
+        ? {}
+        : { guestUserId: await this.requireGuest(input.guestAccessToken) }),
+    };
 
     const guest = await this.findGuestByEmail(email);
     if (guest !== null && !isActiveUserStatus(guest.status)) {

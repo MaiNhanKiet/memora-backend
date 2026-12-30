@@ -128,7 +128,7 @@ export interface StoredOrder {
   readonly status: OrderStatus;
   readonly fulfillmentMethod: FulfillmentMethod;
   readonly recipientName: string;
-  readonly recipientPhone: string;
+  readonly recipientPhone?: string;
   readonly address?: DeliveryPoint;
   readonly deliveryFeeVnd: bigint;
   readonly extraFeeVnd: bigint;

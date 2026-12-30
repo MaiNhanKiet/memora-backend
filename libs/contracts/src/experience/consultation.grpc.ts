@@ -196,7 +196,7 @@ export interface StoreQuestionContext {
 export interface StoreQuestion {
   id: string;
   conversationId: string;
-  /** `users.id` of an account or of a guest who proved a phone or email. */
+  /** `users.id` of an account or of a guest who proved an email. */
   customerUserId: string;
   question: string;
   status: StoreQuestionStatus;

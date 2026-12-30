@@ -8,22 +8,17 @@ import { GoogleAuthService } from './auth/google-auth.service';
 import { GoogleMobileLoginService } from './auth/google-mobile-login.service';
 import { GoogleIdTokenVerifier } from './auth/google-id-token.verifier';
 import { EMAIL_SENDER } from './auth/email-sender';
-import { FirebasePhoneProofVerifier } from './auth/firebase-phone-proof.verifier';
 import { MemoryPinResetOtpService } from './auth/memory-pin-reset-otp.service';
 import { DeliveryQrOtpService } from './auth/delivery-qr-otp.service';
 import { ResendEmailSender } from './auth/resend-email.sender';
 import { PasswordHasher } from './auth/password-hasher';
 import { PasswordRecoveryService } from './auth/password-recovery.service';
-import { PhoneProofService } from './auth/phone-proof.service';
-import { PHONE_PROOF_VERIFIER } from './auth/phone-proof.verifier';
 import { RegistrationService } from './auth/registration.service';
 import { SecurityAuditService } from './auth/security-audit.service';
 import { RefreshTokenService } from './auth/refresh-token.service';
 import { AuthorizationService } from './authorization/authorization.service';
 import { GuestAccessService } from './users/guest-access.service';
 import { GuestEmailService } from './users/guest-email.service';
-import { GuestIdentityService } from './users/guest-identity.service';
-import { PhoneVerificationService } from './users/phone-verification.service';
 import { UsersService } from './users/users.service';
 import { CatalogAdminService } from './admin/catalog-admin.service';
 import { IamAdminPolicyService } from './admin/iam-admin-policy.service';
@@ -35,14 +30,7 @@ import { UserRoleAdminService } from './admin/user-role-admin.service';
   providers: [
     UsersService,
     GuestAccessService,
-    GuestIdentityService,
     GuestEmailService,
-    PhoneProofService,
-    {
-      provide: PHONE_PROOF_VERIFIER,
-      useClass: FirebasePhoneProofVerifier,
-    },
-    PhoneVerificationService,
     AuthorizationService,
     PasswordHasher,
     AccessTokenService,
@@ -70,9 +58,7 @@ import { UserRoleAdminService } from './admin/user-role-admin.service';
     MemoryPinResetOtpService,
     UsersService,
     GuestAccessService,
-    GuestIdentityService,
     GuestEmailService,
-    PhoneVerificationService,
     AuthorizationService,
     AuthenticationService,
     GoogleAuthService,

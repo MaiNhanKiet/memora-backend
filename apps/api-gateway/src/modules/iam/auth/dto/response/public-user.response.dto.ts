@@ -23,14 +23,11 @@ export class PublicUserResponseDto {
   @ApiPropertyOptional({ format: 'date-time' })
   emailVerifiedAt?: string;
 
-  @ApiPropertyOptional({ example: '+84912345678' })
+  @ApiPropertyOptional({
+    example: '+84912345678',
+    description: 'What the person said, never verified',
+  })
   phone?: string;
-
-  @ApiProperty()
-  phoneVerified!: boolean;
-
-  @ApiPropertyOptional({ format: 'date-time' })
-  phoneVerifiedAt?: string;
 
   @ApiProperty()
   hasPassword!: boolean;

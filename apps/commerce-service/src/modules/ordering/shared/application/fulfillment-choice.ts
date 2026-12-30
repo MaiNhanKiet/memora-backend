@@ -17,7 +17,7 @@ export interface FulfillmentChoice {
 
 export interface Recipient {
   readonly name: string;
-  readonly phone: string;
+  readonly phone?: string;
 }
 
 export function readFulfillment(request: {
@@ -53,15 +53,15 @@ export function readFulfillment(request: {
 
 export function readRecipient(request: {
   readonly recipientName: string;
-  readonly recipientPhone: string;
+  readonly recipientPhone?: string;
 }): Recipient {
-  const phone = request.recipientPhone.replace(/[\s.-]/g, '');
-  if (!RECIPIENT_PHONE_PATTERN.test(phone)) {
+  const phone = request.recipientPhone?.replace(/[\s.-]/g, '');
+  if (phone && !RECIPIENT_PHONE_PATTERN.test(phone)) {
     throw invalid('The phone number is not valid');
   }
   return {
     name: readText(request.recipientName, ORDER_LIMITS.NAME_LENGTH),
-    phone,
+    ...(phone && { phone }),
   };
 }
 

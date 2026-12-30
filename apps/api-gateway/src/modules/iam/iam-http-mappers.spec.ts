@@ -1,7 +1,6 @@
 import type { PublicUserMessage } from '@app/contracts';
 import { toPublicUserResponse } from './auth/mappers/auth-http.mapper';
 import { toGuestVerificationResponse } from './guest-identity/mappers/guest-identity-http.mapper';
-import { toVerifyMyPhoneResponse } from './me/mappers/me-http.mapper';
 import {
   maskPhone,
   toAdminUserResponse,
@@ -14,7 +13,6 @@ const user: PublicUserMessage = {
   fullName: 'Ada',
   accountType: 'REGISTERED',
   phone: '+84912345678',
-  phoneVerifiedAt: AT,
   hasPassword: true,
   googleLinked: false,
   status: 'ACTIVE',
@@ -45,8 +43,6 @@ describe('toPublicUserResponse', () => {
       emailVerified: true,
       emailVerifiedAt: AT,
       phone: '+84912345678',
-      phoneVerified: true,
-      phoneVerifiedAt: AT,
       hasPassword: true,
       googleLinked: false,
       createdAt: AT,
@@ -54,14 +50,11 @@ describe('toPublicUserResponse', () => {
     });
   });
 
-  it('leaves out empty fields and says a typed phone is not verified', () => {
-    const result = toPublicUserResponse({ ...guest, phone: '+84912345678' });
+  it('leaves out empty fields', () => {
+    const result = toPublicUserResponse(guest);
 
-    expect(result).toMatchObject({
-      emailVerified: false,
-      phoneVerified: false,
-    });
-    for (const key of ['email', 'emailVerifiedAt', 'phoneVerifiedAt']) {
+    expect(result.emailVerified).toBe(false);
+    for (const key of ['email', 'emailVerifiedAt', 'phone']) {
       expect(result).not.toHaveProperty(key);
     }
   });
@@ -100,14 +93,14 @@ describe('toGuestVerificationResponse', () => {
     expect(
       toGuestVerificationResponse({
         outcome: 'GUEST_VERIFIED',
-        phone: '+84912345678',
+        email: 'lan@example.test',
         userId: guest.id,
         guestAccessToken: 'ga_token',
         guestAccessExpiresInSeconds: 86400,
       }),
     ).toEqual({
       outcome: 'GUEST_VERIFIED',
-      phone: '+84912345678',
+      email: 'lan@example.test',
       userId: guest.id,
       guestAccessToken: 'ga_token',
       guestAccessExpiresInSeconds: 86400,
@@ -118,51 +111,11 @@ describe('toGuestVerificationResponse', () => {
     expect(
       toGuestVerificationResponse({
         outcome: 'ACCOUNT_EXISTS',
-        phone: '+84912345678',
+        email: 'lan@example.test',
         userId: user.id,
         guestAccessToken: 'ga_token',
         guestAccessExpiresInSeconds: 1,
-        guestSessionToken: 'gs_new',
-        guestSessionExpiresAt: AT,
       }),
-    ).toEqual({
-      outcome: 'ACCOUNT_EXISTS',
-      phone: '+84912345678',
-      guestSessionToken: 'gs_new',
-      guestSessionExpiresAt: AT,
-    });
-  });
-});
-
-describe('toVerifyMyPhoneResponse', () => {
-  it('CONSENT_REQUIRED shows the counts, zero included, and no user', () => {
-    expect(
-      toVerifyMyPhoneResponse({
-        status: 'CONSENT_REQUIRED',
-        phone: '+84912345678',
-        mergedGuestData: false,
-        guestData: { orderCount: 2, designCount: 0, claimCount: 1 },
-      }),
-    ).toEqual({
-      status: 'CONSENT_REQUIRED',
-      phone: '+84912345678',
-      guestData: { orderCount: 2, designCount: 0, claimCount: 1 },
-    });
-  });
-
-  it('VERIFIED returns the user', () => {
-    expect(
-      toVerifyMyPhoneResponse({
-        status: 'VERIFIED',
-        phone: '+84912345678',
-        mergedGuestData: true,
-        user,
-      }),
-    ).toEqual({
-      status: 'VERIFIED',
-      phone: '+84912345678',
-      mergedGuestData: true,
-      user: toPublicUserResponse(user),
-    });
+    ).toEqual({ outcome: 'ACCOUNT_EXISTS', email: 'lan@example.test' });
   });
 });

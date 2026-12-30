@@ -276,7 +276,7 @@ export interface OrderInvoice {
   orderedAt: string;
   buyerName: string;
   recipientName: string;
-  recipientPhone: string;
+  recipientPhone?: string;
   fulfillmentMethod: FulfillmentMethod;
   deliveryAddress?: string;
   rings?: InvoiceRing[];

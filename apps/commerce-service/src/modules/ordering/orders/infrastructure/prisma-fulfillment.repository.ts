@@ -76,7 +76,7 @@ export class PrismaFulfillmentRepository implements FulfillmentRepository {
           delivery_address: address ?? Prisma.DbNull,
           delivery_fee_vnd: newFeeVnd,
           recipient_name: recipient.name,
-          recipient_phone: recipient.phone,
+          recipient_phone: recipient.phone ?? null,
           updated_at: now,
         },
       });
@@ -90,7 +90,7 @@ export class PrismaFulfillmentRepository implements FulfillmentRepository {
           delivery_address: [order.delivery_address, address],
           delivery_fee_vnd: [Number(order.delivery_fee_vnd), Number(newFeeVnd)],
           recipient_name: [order.recipient_name, recipient.name],
-          recipient_phone: [order.recipient_phone, recipient.phone],
+          recipient_phone: [order.recipient_phone, recipient.phone ?? null],
           ...(endedDays > 0 && { delivery_hold: ['HOLD', 'CANCELLED'] }),
         },
       });

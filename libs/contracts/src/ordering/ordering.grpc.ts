@@ -149,10 +149,8 @@ export const ORDER_LIMITS = {
 export const RECIPIENT_PHONE_PATTERN = /^(?:\+84|0)\d{9,10}$/;
 
 export const ORDER_REASONS = {
-  /** 403: staff, or a guest without a verified phone. */
+  /** 403: staff, or a guest without a verified email. */
   CUSTOMER_ONLY: 'ORDER_CUSTOMER_ONLY',
-  /** 400: a guest has no account to read notices in, so an order needs their email (ORD-18). */
-  GUEST_EMAIL_REQUIRED: 'ORDER_GUEST_EMAIL_REQUIRED',
   /** 404: also for an order of somebody else. */
   NOT_FOUND: 'ORDER_NOT_FOUND',
   RING_NOT_FOUND: 'ORDER_RING_NOT_FOUND',
@@ -267,7 +265,7 @@ export interface OrderPreviewRequest {
 
 export interface OrderPlaceRequest extends OrderPreviewRequest {
   recipientName: string;
-  recipientPhone: string;
+  recipientPhone?: string;
   expectedTotalVnd?: string;
   engravingToken?: string;
   engravingConfirmed?: boolean;
@@ -439,7 +437,7 @@ export interface OrderDetail {
   status: OrderStatus;
   fulfillmentMethod: FulfillmentMethod;
   recipientName: string;
-  recipientPhone: string;
+  recipientPhone?: string;
   deliveryAddress?: OrderAddress;
   amounts: OrderAmounts;
   rings?: OrderRing[];
@@ -534,7 +532,7 @@ export interface OrderFulfillmentRequest extends OrderRequest {
   fulfillmentMethod: FulfillmentMethod;
   deliveryAddress?: OrderAddress;
   recipientName: string;
-  recipientPhone: string;
+  recipientPhone?: string;
 }
 
 export interface OrderTimeline {

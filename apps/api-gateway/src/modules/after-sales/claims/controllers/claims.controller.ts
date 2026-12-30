@@ -101,7 +101,7 @@ export class ClaimsController {
 
   @Get()
   @Header('Cache-Control', 'private, no-store')
-  @ApiAllowGuest({ verified: true, claims: true })
+  @ApiAllowGuest({ verified: true })
   @ApiListOwnClaimsDocs()
   async list(
     @CurrentUser() user: AuthenticatedPrincipal | undefined,
@@ -121,7 +121,7 @@ export class ClaimsController {
 
   @Get(':claimId')
   @Header('Cache-Control', 'private, no-store')
-  @ApiAllowGuest({ verified: true, claims: true })
+  @ApiAllowGuest({ verified: true })
   @ApiGetOwnClaimDocs()
   async get(
     @CurrentUser() user: AuthenticatedPrincipal | undefined,
@@ -134,7 +134,7 @@ export class ClaimsController {
 
   @Post(':claimId/evidence')
   @HttpCode(HttpStatus.OK)
-  @ApiAllowGuest({ verified: true, claims: true })
+  @ApiAllowGuest({ verified: true })
   @ApiSendClaimInfoDocs()
   async sendInfo(
     @CurrentUser() user: AuthenticatedPrincipal | undefined,
@@ -154,7 +154,7 @@ export class ClaimsController {
 
   @Post(':claimId/consent')
   @HttpCode(HttpStatus.OK)
-  @ApiAllowGuest({ verified: true, claims: true })
+  @ApiAllowGuest({ verified: true })
   @ApiAnswerOwnProposalDocs()
   async answer(
     @CurrentUser() user: AuthenticatedPrincipal | undefined,
@@ -176,7 +176,7 @@ export class ClaimsController {
 
   @Post(':claimId/cancel')
   @HttpCode(HttpStatus.OK)
-  @ApiAllowGuest({ verified: true, claims: true })
+  @ApiAllowGuest({ verified: true })
   @ApiCancelClaimDocs()
   async cancel(
     @CurrentUser() user: AuthenticatedPrincipal | undefined,
@@ -195,7 +195,7 @@ export class ClaimsController {
 
   @Post(':claimId/payments')
   @Header('Cache-Control', 'private, no-store')
-  @ApiAllowGuest({ verified: true, claims: true })
+  @ApiAllowGuest({ verified: true })
   @ApiPayClaimFeeDocs()
   async payFee(
     @CurrentUser() user: AuthenticatedPrincipal | undefined,
@@ -219,7 +219,7 @@ export class ClaimsController {
 
   @Get(':claimId/pickup-code')
   @Header('Cache-Control', 'private, no-store')
-  @ApiAllowGuest({ verified: true, claims: true })
+  @ApiAllowGuest({ verified: true })
   @ApiGetPickupCodeDocs()
   async pickupCode(
     @CurrentUser() user: AuthenticatedPrincipal | undefined,
@@ -235,7 +235,7 @@ export class ClaimsController {
   @Post(':claimId/pickup-code')
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'private, no-store')
-  @ApiAllowGuest({ verified: true, claims: true })
+  @ApiAllowGuest({ verified: true })
   @ApiRenewPickupCodeDocs()
   async renewPickupCode(
     @CurrentUser() user: AuthenticatedPrincipal | undefined,

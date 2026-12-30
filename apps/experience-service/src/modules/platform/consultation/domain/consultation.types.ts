@@ -159,7 +159,7 @@ export interface RouteDecision {
 /** What a customer may open: see `linkFor` of the routing policy. */
 export type Audience = 'ACCOUNT' | 'VERIFIED_GUEST' | 'ANONYMOUS';
 
-/** `userId` is `users.id`, also of a guest who proved a phone or email. */
+/** `userId` is `users.id`, also of a guest who proved an email. */
 export type ConversationOwner =
   | { kind: 'USER'; userId: string }
   | { kind: 'GUEST_SESSION'; guestSessionId: string };

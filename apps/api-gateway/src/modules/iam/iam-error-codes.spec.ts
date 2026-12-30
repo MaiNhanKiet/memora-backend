@@ -25,10 +25,6 @@ const HTTP_STATUS_OF: Record<keyof typeof IAM_ERROR, number> = {
   GUEST_PROFILE_CHANGED: 409,
   GUEST_PROFILE_LOCKED: 403,
   EMAIL_CODE_INVALID: 400,
-  PHONE_PROOF_INVALID: 401,
-  PHONE_VERIFICATION_UNAVAILABLE: 503,
-  PHONE_IN_USE: 409,
-  CUSTOMER_ACCOUNT_REQUIRED: 409,
   GUEST_CANNOT_HAVE_ROLE: 409,
   CANNOT_MANAGE_OWN_ACCOUNT: 403,
   STAFF_ACCOUNT_REQUIRED: 409,
@@ -39,10 +35,7 @@ describe('IAM error codes at the HTTP edge', () => {
   const iamFails = jest.fn();
 
   beforeAll(async () => {
-    const service = {
-      verifyMyPhone: iamFails,
-      confirmGuestIdentityVerification: iamFails,
-    };
+    const service = { updateMyProfile: iamFails, verifyGuestEmail: iamFails };
     const module = await Test.createTestingModule({
       controllers: [GuestIdentityController, MeController],
       providers: [
@@ -82,19 +75,22 @@ describe('IAM error codes at the HTTP edge', () => {
     );
   }
 
-  const ROUTES = ['/me/phone/verify', '/guest/phone/verify'];
-  const send = (route: string) =>
-    request(app.getHttpServer())
-      .post(route)
-      .send({ firebaseIdToken: 'firebase-id-token' });
+  const ROUTES = [
+    () =>
+      request(app.getHttpServer())
+        .post('/guest/email/verify')
+        .send({ challengeId: 'challenge', code: '123456' }),
+    () =>
+      request(app.getHttpServer()).patch('/me').send({ phone: '0912345678' }),
+  ];
 
   it.each(Object.entries(HTTP_STATUS_OF))(
     '%s reaches the client as the message of a %i',
     async (code, httpStatus) => {
       failWith(mapHttpStatusToGrpc(httpStatus), code);
 
-      for (const route of ROUTES) {
-        const response = await send(route);
+      for (const send of ROUTES) {
+        const response = await send();
 
         expect(response.body).toMatchObject({
           statusCode: httpStatus,
@@ -105,11 +101,11 @@ describe('IAM error codes at the HTTP edge', () => {
     },
   );
 
-  it('does not report phone verification as off when IAM itself is down', async () => {
+  it('does not show why IAM is down', async () => {
     failWith(GrpcStatus.UNAVAILABLE, 'connect ECONNREFUSED 127.0.0.1:50051');
 
-    for (const route of ROUTES) {
-      const response = await send(route);
+    for (const send of ROUTES) {
+      const response = await send();
 
       expect(response.status).toBe(503);
       expect(response.body).toMatchObject({ message: 'Internal server error' });

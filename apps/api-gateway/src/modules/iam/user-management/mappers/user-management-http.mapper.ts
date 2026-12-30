@@ -26,7 +26,7 @@ export function toAdminUserResponse(
   user: PublicUserMessage,
 ): AdminUserResponseDto {
   // An empty string on the wire means "none".
-  const { emailVerifiedAt, phoneVerifiedAt, lastLoginAt } = user;
+  const { emailVerifiedAt, lastLoginAt } = user;
   return {
     id: user.id,
     fullName: user.fullName,
@@ -35,7 +35,6 @@ export function toAdminUserResponse(
     ...(user.email ? { email: user.email } : {}),
     ...(emailVerifiedAt ? { emailVerifiedAt } : {}),
     ...(user.phone ? { phoneMasked: maskPhone(user.phone) } : {}),
-    ...(phoneVerifiedAt ? { phoneVerifiedAt } : {}),
     hasPassword: user.hasPassword,
     googleLinked: user.googleLinked,
     roleCodes: user.roleCodes ?? [],

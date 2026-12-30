@@ -103,7 +103,7 @@ modules/iam/
 ├── auth/                    # register/login/refresh/OAuth/JWT/cookie/CSRF
 ├── authorization/           # HttpPrincipalResolver + IAM gRPC permission adapter
 ├── clients/                 # IamGrpcClient + IamClientsModule
-├── guest-identity/          # phiên khách, xác minh SĐT của khách (Firebase)
+├── guest-identity/          # phiên khách, xác minh email của khách
 ├── me/                      # GET/PATCH /me, /me/permissions, /me/phone/verify
 ├── user-management/         # /admin/users
 ├── role-management/         # /admin/roles

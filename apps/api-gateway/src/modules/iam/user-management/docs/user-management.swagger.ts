@@ -123,7 +123,7 @@ export function ApiUpdateUserDocs() {
     ApiOperation({
       summary: 'Change the name or email of a staff account',
       description:
-        'Requires permission `user.manage`. Send fullName, email or both. Staff accounts only; customers use PATCH /me. A new email counts as verified, ends every session of the user and cancels a password reset link sent to the old one. A phone is changed only by its owner (POST /me/phone/verify).',
+        'Requires permission `user.manage`. Send fullName, email or both. Staff accounts only; customers use PATCH /me. A new email counts as verified, ends every session of the user and cancels a password reset link sent to the old one. A phone is changed only by its owner (PATCH /me).',
     }),
     ApiBody({ type: UpdateUserRequestDto }),
     ApiSuccessResponse({ type: AdminUserResponseDto }),

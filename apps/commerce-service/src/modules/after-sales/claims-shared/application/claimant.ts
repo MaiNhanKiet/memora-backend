@@ -8,7 +8,7 @@ export interface Claimant {
   readonly isGuest: boolean;
 }
 
-/** An account or a guest with a verified phone or email. Staff ask for nothing here. */
+/** An account or a guest with a verified email. Staff ask for nothing here. */
 export function requireClaimant(actor: VerifiedActor): Claimant {
   const parsed = parseVerifiedActor(actor);
   if (parsed.kind === 'GUEST_SESSION' || !parsed.customerIdentityId) {

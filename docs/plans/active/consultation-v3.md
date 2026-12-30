@@ -34,13 +34,13 @@ These 12 routes were left out of step 2 and never got a step: they still use the
 | C4 | `GET /ai/conversations/:conversationId/messages` | Also `ringTemplateIds`; `references` are documents |
 | C5 | `POST /ai/conversations/claim-guest` | Sets `user_id` on the messages of the guest session |
 
-- Somebody else's conversation, and one that does not exist, is 404 (PLA-08). A guest who proved a phone or email owns by `users.id`, as in the cart. An anonymous guest owns by the session.
+- Somebody else's conversation, and one that does not exist, is 404 (PLA-08). A guest who proved an email owns by `users.id`, as in the cart. An anonymous guest owns by the session.
 - After the merge of a guest profile the conversations follow (`guest-merge.repository.ts` already moves `chat_messages`).
 - A failed turn keeps the masked question with its error code and is not sent to the model again.
 - Fingerprints, codes, card and phone numbers stay masked before anything is stored or sent, as today.
 - The chat never creates an order, a price or a blank (PLA-07). Its texts and buttons follow the V3 flows.
 - Limit of messages per owner and the time limit of one turn stay.
-- A guest who proved a phone may use all five routes, as in the cart; the web sends `X-Guest-Access`.
+- A guest who proved an email may use all five routes, as in the cart; the web sends `X-Guest-Access`.
 
 How it turned out:
 
@@ -61,7 +61,7 @@ Questions for the store, added 2026-12-30 (`feat/ordering-v3-five-gaps`), MF01:
 
 | API | Route | Notes |
 |---|---|---|
-| C6 | `POST /ai/conversations/:conversationId/store-questions` | `{ question }`. An account or a guest who proved a phone. The assistant does not answer it |
+| C6 | `POST /ai/conversations/:conversationId/store-questions` | `{ question }`. An account or a guest who proved an email. The assistant does not answer it |
 | T1 | `GET /admin/store-questions` | `status` WAITING (oldest first) or ANSWERED, pages; with the name and contact of the customer from IAM |
 | T2 | `GET /admin/store-questions/:questionId` | Also at most 20 messages from before the question |
 | T3 | `POST /admin/store-questions/:questionId/answer` | `{ answer }`, once. The customer reads it in the chat |

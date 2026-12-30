@@ -83,7 +83,7 @@ export function toPlaceFields(
   return {
     ...toPreviewFields(body),
     recipientName: body.recipientName,
-    recipientPhone: body.recipientPhone,
+    recipientPhone: body.recipientPhone ?? undefined,
     expectedTotalVnd: String(body.expectedTotalVnd),
     engravingToken: body.engravingToken ?? undefined,
     engravingConfirmed: body.engravingConfirmed ?? false,
@@ -130,7 +130,7 @@ export function toOrderFieldsDto(order: OrderDetail): OrderFieldsDto {
     status: order.status,
     fulfillmentMethod: order.fulfillmentMethod,
     recipientName: order.recipientName,
-    recipientPhone: order.recipientPhone,
+    recipientPhone: order.recipientPhone ?? null,
     deliveryAddress: to ? toOrderAddressDto(to) : null,
     amounts: toAmountsDto(order.amounts),
     customerActions: order.customerActions ?? [],

@@ -54,9 +54,7 @@ export class IamNotificationRecipients implements NotificationRecipients {
       const { user } = await this.call((iam, metadata) =>
         iam.getUserById({ userId }, metadata),
       );
-      const isUsable =
-        user.status === 'ACTIVE' &&
-        (user.emailVerifiedAt || user.accountType === 'GUEST');
+      const isUsable = user.status === 'ACTIVE' && user.emailVerifiedAt;
       return isUsable && user.email ? user.email : undefined;
     } catch (error: unknown) {
       // The account is gone. Anything else means that IAM did not answer.

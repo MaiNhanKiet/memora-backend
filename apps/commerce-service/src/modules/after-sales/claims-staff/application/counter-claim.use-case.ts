@@ -92,7 +92,6 @@ export class CounterClaimUseCase {
         code,
         fullName,
         phone,
-        buyerUserId: owner.userId,
       });
       const isOwner = requesterId === owner.userId;
       if (!isOwner && !relation) {

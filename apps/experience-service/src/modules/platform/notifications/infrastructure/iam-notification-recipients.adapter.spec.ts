@@ -31,8 +31,8 @@ describe('IamNotificationRecipients', () => {
     }
   });
 
-  it('gives the address a guest left with an order, verified or not', async () => {
-    const guest = { ...user, accountType: 'GUEST', emailVerifiedAt: undefined };
+  it('gives the verified address of a guest', async () => {
+    const guest = { ...user, accountType: 'GUEST' };
     iam.getUserById.mockReturnValueOnce(of({ user: guest }));
     await expect(recipients.emailOf('u')).resolves.toBe(user.email);
   });

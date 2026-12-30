@@ -18,7 +18,7 @@ export class ServicesController {
 
   @Get()
   @Header('Cache-Control', 'private, no-store')
-  @ApiAllowGuest({ verified: true, claims: true })
+  @ApiAllowGuest({ verified: true })
   @ApiListServicesDocs()
   async list(
     @CurrentUser() user: AuthenticatedPrincipal | undefined,

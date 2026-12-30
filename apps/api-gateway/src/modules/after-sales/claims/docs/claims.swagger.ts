@@ -49,7 +49,7 @@ function ApiClaimantRoute(summary: string, description: string) {
   return applyDecorators(
     ApiOperation({
       summary,
-      description: `The person who made the claim: signed in, or a guest with a verified phone or email. ${description}`,
+      description: `The person who made the claim: signed in, or a guest with a verified email. ${description}`,
     }),
     ApiForbiddenResponse({
       description: '`CLAIM_CUSTOMER_ONLY`: a staff account',

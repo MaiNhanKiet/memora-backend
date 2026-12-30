@@ -18,7 +18,7 @@ const guestAccess = () =>
   ApiHeader({
     name: 'X-Guest-Access',
     required: false,
-    description: 'Token of a guest with a verified phone number',
+    description: 'Token of a guest with a verified email',
   });
 
 function ApiCartRoute(summary: string, description: string, status = 200) {

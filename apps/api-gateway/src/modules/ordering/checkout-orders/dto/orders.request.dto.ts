@@ -9,7 +9,6 @@ import {
   ArrayMinSize,
   IsArray,
   IsBoolean,
-  IsEmail,
   IsIn,
   IsInt,
   IsLatitude,
@@ -119,18 +118,22 @@ class RecipientBodyDto {
   @MaxLength(ORDER_LIMITS.NAME_LENGTH)
   recipientName!: string;
 
-  @ApiProperty({
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
     example: '0901234567',
-    description: 'Vietnamese. Spaces, dots and dashes are dropped.',
+    description:
+      'Optional; the shipper calls it. Vietnamese. Spaces, dots and dashes are dropped.',
   })
   @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.replace(/[\s.-]/g, '') : value,
+    typeof value === 'string' ? value.replace(/[\s.-]/g, '') || null : value,
   )
+  @IsOptional()
   @IsString()
   @Matches(RECIPIENT_PHONE_PATTERN, {
     message: '$property must be a Vietnamese phone number',
   })
-  recipientPhone!: string;
+  recipientPhone?: string | null;
 }
 
 export class PlaceOrderBodyDto extends IntersectionType(
@@ -146,18 +149,6 @@ export class PlaceOrderBodyDto extends IntersectionType(
   @Min(0)
   @Max(Number.MAX_SAFE_INTEGER)
   expectedTotalVnd!: number;
-
-  @ApiPropertyOptional({
-    type: String,
-    nullable: true,
-    example: 'lan.anh@example.com',
-    description:
-      'Required from a guest: the messages about the order go there. Ignored for an account.',
-  })
-  @IsOptional()
-  @IsEmail()
-  @MaxLength(255)
-  guestEmail?: string | null;
 
   @ApiPropertyOptional({
     type: String,

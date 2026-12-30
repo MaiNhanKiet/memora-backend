@@ -9,8 +9,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
-  GUEST_ACCESS_SCOPE,
-  GUEST_EMAIL_OUTCOME,
+  GUEST_VERIFICATION_OUTCOME,
   IAM_ERROR,
   type EmailCodeChallenge,
   type VerifyGuestEmailResponse,
@@ -44,23 +43,25 @@ import { GuestAccessService } from './guest-access.service';
 
 /** Part of the hash: a code works only for what it was sent for, and only for who asked for it. */
 type Purpose =
-  readonly ['CLAIM_ACCESS'] | readonly ['CLAIM_REQUESTER', staffUserId: string];
+  readonly ['GUEST_ACCESS'] | readonly ['CLAIM_REQUESTER', staffUserId: string];
 
-const CLAIM_ACCESS: Purpose = ['CLAIM_ACCESS'];
+const GUEST_ACCESS: Purpose = ['GUEST_ACCESS'];
 
-const CLAIM_ACCESS_MAIL = {
-  title: 'Xem yêu cầu bảo hành, bảo dưỡng',
-  body: 'Dùng mã dưới đây để xem các yêu cầu bảo hành, bảo dưỡng của bạn. Không đưa mã này cho người khác.',
+const GUEST_ACCESS_MAIL = {
+  title: 'Xác nhận email của bạn',
+  body: 'Dùng mã dưới đây để đặt nhẫn hoặc xem đơn hàng, yêu cầu bảo hành của bạn. Không đưa mã này cho người khác.',
 };
 const REQUESTER_MAIL = {
   title: 'Xác nhận email tại cửa hàng',
   body: 'Bạn đang gửi yêu cầu bảo hành, bảo dưỡng tại cửa hàng. Đọc mã dưới đây cho nhân viên để xác nhận email của bạn.',
 };
 
+const DEFAULT_GUEST_NAME = 'Khách hàng';
+
 /** The owner of an address can change between the read and the write; read it again this often. */
 const MAX_ATTEMPTS = 3;
 
-/** People without an account who prove an email address, for after-sales claims only. */
+/** People without an account: a proven email address is all that says who they are. */
 @Injectable()
 export class GuestEmailService {
   private readonly logger = new Logger(GuestEmailService.name);
@@ -85,28 +86,39 @@ export class GuestEmailService {
 
   /** The same answer for every address: who has it is told only to the person who proves it. */
   sendAccessCode(email: string): Promise<EmailCodeChallenge> {
-    return this.send(CLAIM_ACCESS, email, CLAIM_ACCESS_MAIL);
+    return this.send(GUEST_ACCESS, email, GUEST_ACCESS_MAIL);
   }
 
-  async verifyAccessCode(
-    challengeId: string,
-    code: string,
-  ): Promise<VerifyGuestEmailResponse> {
-    const email = await this.use(CLAIM_ACCESS, challengeId, code);
-    const user = await this.users.findByVerifiedEmail(email);
-    if (user === null) {
-      return { outcome: GUEST_EMAIL_OUTCOME.NO_CLAIMS };
+  /**
+   * Finds or creates the guest of the proven address. When it belongs to an account, the answer only
+   * says so: no user id and no access.
+   */
+  async verifyAccessCode(input: {
+    challengeId: string;
+    code: string;
+    fullName?: string;
+    guestSessionToken?: string;
+  }): Promise<VerifyGuestEmailResponse> {
+    // Before the code is used: a typing mistake or an old cart must not cost the person their code.
+    const fullName =
+      input.fullName === undefined
+        ? DEFAULT_GUEST_NAME
+        : normalizeFullName(input.fullName);
+    if (input.guestSessionToken !== undefined) {
+      await this.guestAccess.validateSession(input.guestSessionToken);
     }
+    const email = await this.use(GUEST_ACCESS, input.challengeId, input.code);
+    const user = await this.findOrCreate({ email, fullName });
     if (user.accountType !== ACCOUNT_TYPE.GUEST) {
-      return { outcome: GUEST_EMAIL_OUTCOME.ACCOUNT_EXISTS };
+      return { outcome: GUEST_VERIFICATION_OUTCOME.ACCOUNT_EXISTS, email };
     }
-    assertActive(user);
     return {
-      outcome: GUEST_EMAIL_OUTCOME.GUEST_VERIFIED,
+      outcome: GUEST_VERIFICATION_OUTCOME.GUEST_VERIFIED,
+      email,
+      userId: user.id,
       ...(await this.guestAccess.issueAccessToken(
         user.id,
-        undefined,
-        GUEST_ACCESS_SCOPE.CLAIMS,
+        input.guestSessionToken,
       )),
     };
   }
@@ -125,7 +137,6 @@ export class GuestEmailService {
     code: string;
     fullName: string;
     phone?: string;
-    buyerUserId: string;
   }): Promise<string> {
     // Before the code is used: a typing mistake must not cost the person their code.
     const fullName = normalizeFullName(input.fullName);
@@ -136,21 +147,31 @@ export class GuestEmailService {
       input.challengeId,
       input.code,
     );
+    const user = await this.findOrCreate({
+      email,
+      fullName,
+      ...(phone === undefined ? {} : { phone }),
+    });
+    if (phone !== undefined && user.phone === null) {
+      await this.users.fillGuestPhone(user.id, phone);
+    }
+    return user.id;
+  }
+
+  /** The active user who proved this address, as an account or a guest; a new guest when nobody did. */
+  private async findOrCreate(guest: {
+    email: string;
+    fullName: string;
+    phone?: string;
+  }): Promise<User> {
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
+      const owner = await this.users.findByVerifiedEmail(guest.email);
+      if (owner !== null) {
+        assertActive(owner);
+        return owner;
+      }
       try {
-        const user = await this.findRequester(email, input.buyerUserId);
-        if (user !== null) {
-          if (phone !== undefined) {
-            await this.users.fillGuestPhone(user.id, phone);
-          }
-          return user.id;
-        }
-        const created = await this.users.createGuestByVerifiedEmail({
-          email,
-          fullName,
-          ...(phone === undefined ? {} : { phone }),
-        });
-        return created.id;
+        return await this.users.createGuestByVerifiedEmail(guest);
       } catch (error) {
         // The same address was proven at the same moment: that row is the person.
         if (violatedUniqueConstraint(error) !== IAM_UNIQUE.VERIFIED_EMAIL) {
@@ -159,29 +180,6 @@ export class GuestEmailService {
       }
     }
     throw new ConflictException(IAM_ERROR.GUEST_PROFILE_CHANGED);
-  }
-
-  private async findRequester(
-    email: string,
-    buyerUserId: string,
-  ): Promise<User | null> {
-    const owner = await this.users.findByVerifiedEmail(email);
-    if (owner !== null) {
-      assertActive(owner);
-      return owner;
-    }
-    const buyer = await this.users.findById(buyerUserId);
-    if (
-      buyer?.accountType !== ACCOUNT_TYPE.GUEST ||
-      buyer.email?.toLowerCase() !== email ||
-      buyer.emailVerifiedAt !== null
-    ) {
-      return null;
-    }
-    assertActive(buyer);
-    return (await this.users.markGuestEmailVerified(buyer.id, buyer.email))
-      ? buyer
-      : null;
   }
 
   private async send(

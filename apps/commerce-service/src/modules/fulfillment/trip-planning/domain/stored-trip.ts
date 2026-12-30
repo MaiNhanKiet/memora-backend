@@ -31,7 +31,7 @@ export interface StoredStop {
   readonly orderId: string;
   readonly orderCode: string;
   readonly recipientName: string;
-  readonly recipientPhone: string;
+  readonly recipientPhone?: string;
   readonly address: string;
   readonly addressNote?: string;
   readonly point: RoadPoint;
@@ -58,7 +58,7 @@ export interface WaitingBooking {
   readonly orderId: string;
   readonly orderCode: string;
   readonly recipientName: string;
-  readonly recipientPhone: string;
+  readonly recipientPhone?: string;
   readonly address: string;
   readonly shift: DeliveryShift;
 }

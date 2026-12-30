@@ -4,9 +4,8 @@ import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import { ConfirmRegistrationRequestDto } from './auth/dto/request/confirm-registration.request.dto';
 import { RegisterRequestDto } from './auth/dto/request/register.request.dto';
-import { ConfirmGuestVerificationRequestDto } from './guest-identity/dto/request/confirm-guest-verification.request.dto';
+import { VerifyGuestEmailRequestDto } from './guest-identity/dto/request/guest-email.request.dto';
 import { UpdateMyProfileRequestDto } from './me/dto/request/update-my-profile.request.dto';
-import { VerifyMyPhoneRequestDto } from './me/dto/request/verify-my-phone.request.dto';
 import { ListUsersQueryDto } from './user-management/dto/request/list-users.query.dto';
 import { ProvisionUserRequestDto } from './user-management/dto/request/provision-user.request.dto';
 import { ResetUserPasswordRequestDto } from './user-management/dto/request/reset-user-password.request.dto';
@@ -22,20 +21,24 @@ function invalidFields(dto: Type<object>, body: object): string[] {
 }
 
 describe('IAM request DTOs', () => {
-  it('PATCH /me takes fullName only', () => {
+  it('PATCH /me takes the name, the phone or both; an empty phone removes it', () => {
+    for (const body of [
+      { fullName: 'Ada' },
+      { phone: '0912 345 678' },
+      { fullName: 'Ada', phone: null },
+    ]) {
+      expect(invalidFields(UpdateMyProfileRequestDto, body)).toEqual([]);
+    }
     expect(
-      invalidFields(UpdateMyProfileRequestDto, { fullName: 'Ada' }),
-    ).toEqual([]);
+      invalidFields(UpdateMyProfileRequestDto, { fullName: ' ', phone: '12' }),
+    ).toEqual(['fullName', 'phone']);
     expect(
-      invalidFields(UpdateMyProfileRequestDto, {
-        fullName: 'Ada',
-        phone: '0912345678',
-      }),
-    ).toEqual(['phone']);
-    expect(invalidFields(UpdateMyProfileRequestDto, {})).toEqual(['fullName']);
-    expect(invalidFields(UpdateMyProfileRequestDto, { fullName: ' ' })).toEqual(
-      ['fullName'],
-    );
+      invalidFields(UpdateMyProfileRequestDto, { fullName: null }),
+    ).toEqual(['fullName']);
+    const phoneOf = (body: object) =>
+      plainToInstance(UpdateMyProfileRequestDto, body).phone;
+    expect(phoneOf({ phone: ' ' })).toBeNull();
+    expect(phoneOf({ fullName: 'Ada' })).toBeUndefined();
   });
 
   it('register/confirm is keyed by registrationId, not by email', () => {
@@ -68,16 +71,12 @@ describe('IAM request DTOs', () => {
     },
   );
 
-  it('phone routes need the Firebase token and a real boolean consent', () => {
-    expect(invalidFields(ConfirmGuestVerificationRequestDto, {})).toEqual([
-      'firebaseIdToken',
-    ]);
+  it('guest/email/verify needs the challenge and 6 digits', () => {
+    const code = { challengeId: 'challenge', code: '123456' };
+    expect(invalidFields(VerifyGuestEmailRequestDto, code)).toEqual([]);
     expect(
-      invalidFields(VerifyMyPhoneRequestDto, {
-        firebaseIdToken: 'token',
-        mergeGuestData: 'true',
-      }),
-    ).toEqual(['mergeGuestData']);
+      invalidFields(VerifyGuestEmailRequestDto, { code: '12', fullName: ' ' }),
+    ).toEqual(['challengeId', 'code', 'fullName']);
   });
 
   it('GET /admin/users reads isStaff as a boolean', () => {

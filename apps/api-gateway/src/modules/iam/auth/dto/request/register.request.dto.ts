@@ -58,8 +58,7 @@ export class RegisterRequestDto {
   @ApiPropertyOptional({
     example: '0912345678',
     maxLength: 30,
-    description:
-      'Stored as unverified. Ignored when the X-Guest-Access header is sent.',
+    description: 'Optional contact data, never verified',
   })
   @Transform(({ value }: { value: unknown }) => {
     if (typeof value !== 'string') {

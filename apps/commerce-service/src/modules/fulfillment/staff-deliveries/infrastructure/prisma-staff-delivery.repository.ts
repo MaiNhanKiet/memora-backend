@@ -257,7 +257,7 @@ function toListed(
     orderCode: order.order_code,
     customerId: order.customer_id,
     recipientName: order.recipient_name,
-    recipientPhone: order.recipient_phone,
+    recipientPhone: order.recipient_phone ?? undefined,
     address: order.delivery_address
       ? readAddress(order.delivery_address).address
       : undefined,

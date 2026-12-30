@@ -105,7 +105,7 @@ export interface ListedDeliveryRequest {
   orderCode: string;
   customerName: string;
   recipientName: string;
-  recipientPhone: string;
+  recipientPhone?: string;
   /** Of the order as it is now. Absent: it is to be collected at the store. */
   orderAddress?: DeliveryRequestAddress;
   /** By road from the store to where the customer wants it. Absent when OSRM does not answer. */

@@ -13,7 +13,7 @@ import "ordering/v1/shortage.proto";
 // libs/contracts/src/after-sales/claim.grpc.ts, and so are the errors: CLAIM_REASONS, a stable code as
 // the message. A step that is sent twice gives the same answer.
 
-// For the person who asks: an account or a guest who proved their phone or email. A claim of somebody else
+// For the person who asks: an account or a guest who proved their email. A claim of somebody else
 // is NOT_FOUND.
 service ClaimService {
   // Rings of the completed orders of this account.

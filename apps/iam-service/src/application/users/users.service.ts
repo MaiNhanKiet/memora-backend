@@ -1,7 +1,11 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma/client';
 import { UserRepository } from '../../repositories/user.repository';
-import { normalizeFullName } from '../auth/identity-input';
+import { normalizeFullName, normalizePhone } from '../auth/identity-input';
 import { toPublicUser, type PublicUser } from './users.mapper';
 
 @Injectable()
@@ -13,14 +17,24 @@ export class UsersService {
     return user === null ? null : toPublicUser(user);
   }
 
-  /** The phone is not a profile field: it changes only through a phone proof. */
+  /** Only what is given changes; `phone: null` removes it. The phone is contact data, never proven. */
   async updateOwnProfile(
     userId: string,
-    input: { fullName: string },
+    input: { fullName?: string; phone?: string | null },
   ): Promise<PublicUser> {
-    const fullName = normalizeFullName(input.fullName);
+    if (input.fullName === undefined && input.phone === undefined) {
+      throw new BadRequestException('fullName or phone is required');
+    }
+    const data: Prisma.UserUncheckedUpdateInput = {};
+    if (input.fullName !== undefined) {
+      data.fullName = normalizeFullName(input.fullName);
+    }
+    if (input.phone !== undefined) {
+      data.phone = input.phone === null ? null : normalizePhone(input.phone);
+      data.phoneVerifiedAt = null;
+    }
     try {
-      return toPublicUser(await this.users.updateById(userId, { fullName }));
+      return toPublicUser(await this.users.updateById(userId, data));
     } catch (error) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&

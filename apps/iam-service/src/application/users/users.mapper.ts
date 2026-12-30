@@ -28,7 +28,6 @@ export function toPublicUserMessage(user: PublicUser): PublicUserMessage {
     googleLinked: user.googleLinked,
     ...(user.phone === null ? {} : { phone: user.phone }),
     ...optionalDate('emailVerifiedAt', user.emailVerifiedAt),
-    ...optionalDate('phoneVerifiedAt', user.phoneVerifiedAt),
     ...optionalDate('lastLoginAt', user.lastLoginAt),
     createdAt: user.createdAt.toISOString(),
     updatedAt: user.updatedAt.toISOString(),

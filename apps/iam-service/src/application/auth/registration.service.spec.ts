@@ -171,18 +171,20 @@ describe('RegistrationService.register', () => {
     expect(t.codes).toHaveLength(0);
   });
 
-  it('binds a valid guest token and ignores the typed phone', async () => {
+  it('binds a valid guest token and keeps the typed phone', async () => {
     const t = setup();
 
     await t.service.register({
       ...FORM,
-      phone: 'not a phone',
+      phone: '0912345678',
       guestAccessToken: 'ga_token',
     });
 
     const [record] = [...t.pending.records.values()];
-    expect(record.registration.guestUserId).toBe(GUEST_ID);
-    expect(record.registration).not.toHaveProperty('phone');
+    expect(record.registration).toMatchObject({
+      guestUserId: GUEST_ID,
+      phone: '+84912345678',
+    });
   });
 
   it('401 GUEST_ACCESS_INVALID for an invalid guest token, even an empty one', async () => {

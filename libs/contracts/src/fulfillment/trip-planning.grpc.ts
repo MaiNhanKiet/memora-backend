@@ -99,7 +99,7 @@ export interface UnassignedDelivery {
   orderId: string;
   orderCode: string;
   recipientName: string;
-  recipientPhone: string;
+  recipientPhone?: string;
   address: string;
   shift: DeliveryShift;
   cause: NoTripCause;
@@ -111,7 +111,7 @@ export interface TripStop {
   orderId: string;
   orderCode: string;
   recipientName: string;
-  recipientPhone: string;
+  recipientPhone?: string;
   address: string;
   addressNote?: string;
   lat: number;

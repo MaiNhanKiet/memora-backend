@@ -18,8 +18,8 @@ export class AdminOrderListItemDto extends OrderListItemDto {
   @ApiProperty({ example: 'Lan Anh' })
   recipientName!: string;
 
-  @ApiProperty({ example: '0901234567' })
-  recipientPhone!: string;
+  @ApiProperty({ type: String, nullable: true, example: '0901234567' })
+  recipientPhone!: string | null;
 
   @ApiProperty({
     description: 'Paid, and a blank or a stone of a ring is not held yet',

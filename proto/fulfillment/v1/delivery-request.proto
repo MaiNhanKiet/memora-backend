@@ -62,7 +62,7 @@ message ListedDeliveryRequest {
   string order_code = 3;
   string customer_name = 4;
   string recipient_name = 5;
-  string recipient_phone = 6;
+  optional string recipient_phone = 6;
   // Of the order as it is now. Absent: it is to be collected at the store.
   optional DeliveryRequestAddress order_address = 7;
   // By road from the store to where the customer wants it. Absent when it cannot be measured now.

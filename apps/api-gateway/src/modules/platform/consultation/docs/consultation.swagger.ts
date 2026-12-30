@@ -27,7 +27,7 @@ export function ApiCreateAiConversationDocs() {
     ApiOperation({
       summary: '[AI-001] Create a consultation conversation',
       description:
-        'For everybody: signed in, a guest who proved a phone, or an anonymous guest session. Gives an id only; the conversation is stored with its first message.',
+        'For everybody: signed in, a guest who proved an email, or an anonymous guest session. Gives an id only; the conversation is stored with its first message.',
     }),
     ApiSuccessResponse({
       type: CreateAiConversationResponseDto,
@@ -70,7 +70,7 @@ export function ApiAskStoreDocs() {
     ApiOperation({
       summary: '[AI-006] Send a question on to the store',
       description:
-        'For a signed-in customer or a guest who proved a phone or email; an anonymous guest signs in or proves a phone first, then moves the chat with `claim-guest`. The assistant does not answer: the question is in the conversation as WAITING until a Manager answers, and the answer comes into the same conversation with `answersMessageId`. Tell the customer that the store can then read this conversation. Personal data in the question is masked. It counts for the same limits as a message.',
+        'For a signed-in customer or a guest who proved an email; an anonymous guest signs in or proves an email first, then moves the chat with `claim-guest`. The assistant does not answer: the question is in the conversation as WAITING until a Manager answers, and the answer comes into the same conversation with `answersMessageId`. Tell the customer that the store can then read this conversation. Personal data in the question is masked. It counts for the same limits as a message.',
     }),
     CONVERSATION_ID,
     ApiSuccessResponse({
@@ -111,7 +111,7 @@ export function ApiClaimGuestAiConversationsDocs() {
     ApiOperation({
       summary: '[AI-005] Move my guest conversations to my account',
       description:
-        'Call once right after sign-in, or after a guest proved a phone, with that credential AND the X-Guest-Session token the browser chatted with. Every conversation of that session moves with its messages, also one that is being answered now. A second call returns claimedCount 0. Keep the guest token until the guest cart has moved too (`POST /cart/claim-guest`).',
+        'Call once right after sign-in, or after a guest proved an email, with that credential AND the X-Guest-Session token the browser chatted with. Every conversation of that session moves with its messages, also one that is being answered now. A second call returns claimedCount 0. Keep the guest token until the guest cart has moved too (`POST /cart/claim-guest`).',
     }),
     ApiSuccessResponse({
       type: ClaimGuestAiConversationsResponseDto,

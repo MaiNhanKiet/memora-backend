@@ -35,8 +35,8 @@ const TEMPLATES: Record<TemplateKey, Text> = {
     en: 'I hid the personal data in your message. Please do not send phone numbers, emails, card numbers or OTP/PIN codes in the chat. What would you like to know about MEMORA rings?',
   },
   order_status: {
-    vi: 'Mình không xem được trạng thái đơn hàng trong khung chat. Bạn xem tiến độ đơn ở mục đơn hàng, sau khi đăng nhập hoặc xác minh số điện thoại đã đặt hàng.',
-    en: 'I cannot show order status in the chat. You can follow your order in the orders page after you sign in or verify the phone number you ordered with.',
+    vi: 'Mình không xem được trạng thái đơn hàng trong khung chat. Bạn xem tiến độ đơn ở mục đơn hàng, sau khi đăng nhập hoặc xác minh email đã đặt hàng.',
+    en: 'I cannot show order status in the chat. You can follow your order in the orders page after you sign in or verify the email you ordered with.',
   },
   claim_status: {
     vi: 'Mình không xem được yêu cầu hậu mãi trong khung chat. Bạn theo dõi yêu cầu ở mục hậu mãi, sau khi đăng nhập hoặc xác minh email đã dùng.',
@@ -48,8 +48,8 @@ const TEMPLATES: Record<TemplateKey, Text> = {
     en: 'I cannot check the catalog and availability right now. Please browse the catalog or contact the store to confirm.',
   },
   human_handoff: {
-    vi: 'Bạn có thể gửi câu hỏi cho cửa hàng ngay trong khung chat này, sau khi đăng nhập hoặc xác minh số điện thoại. Cửa hàng trả lời xong, bạn đọc lại ở đây.',
-    en: 'You can send your question to the store right here in the chat, after you sign in or verify your phone number. You will find the answer here as soon as the store replies.',
+    vi: 'Bạn có thể gửi câu hỏi cho cửa hàng ngay trong khung chat này, sau khi đăng nhập hoặc xác minh email. Cửa hàng trả lời xong, bạn đọc lại ở đây.',
+    en: 'You can send your question to the store right here in the chat, after you sign in or verify your email. You will find the answer here as soon as the store replies.',
   },
 };
 

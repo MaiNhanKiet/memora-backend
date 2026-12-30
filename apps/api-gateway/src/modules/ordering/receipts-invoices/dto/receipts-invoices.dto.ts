@@ -115,8 +115,8 @@ export class OrderInvoiceDto {
   @ApiProperty({ example: 'Lan Anh' })
   recipientName!: string;
 
-  @ApiProperty({ example: '0901234567' })
-  recipientPhone!: string;
+  @ApiProperty({ type: String, nullable: true, example: '0901234567' })
+  recipientPhone!: string | null;
 
   @ApiProperty({ enum: FULFILLMENT_METHODS })
   fulfillmentMethod!: FulfillmentMethod;

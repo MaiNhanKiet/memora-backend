@@ -31,7 +31,7 @@ export function toAdminOrderListItemDto(
   return {
     ...toOrderListItemDto(order),
     recipientName: order.recipientName ?? '',
-    recipientPhone: order.recipientPhone ?? '',
+    recipientPhone: order.recipientPhone ?? null,
     waitingForStock: order.waitingForStock ?? false,
     waitingForFingerprint: order.waitingForFingerprint ?? false,
   };
