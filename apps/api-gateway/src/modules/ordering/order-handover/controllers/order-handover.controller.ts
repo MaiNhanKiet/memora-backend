@@ -26,10 +26,14 @@ import { assertPaymentRedirectUrlsAllowed } from '../../payments/payment-redirec
 import {
   ApiHandOverOrderDocs,
   ApiOpenBalanceDocs,
+  ApiRefuseOrderRingsDocs,
 } from '../docs/order-handover.swagger';
-import { HandOverOrderBodyDto } from '../dto/order-handover.body.dto';
+import {
+  HandOverOrderBodyDto,
+  RefuseOrderRingsBodyDto,
+} from '../dto/order-handover.body.dto';
 
-/** A customer in the store pays what is left and gets the rings. */
+/** A customer in the store pays what is left and gets the rings, or does not take them. */
 @ApiTags('commerce-admin-orders')
 @Controller('admin/orders/:orderId')
 @RequirePermissions(PERMISSIONS.STORE_HANDOVER)
@@ -80,6 +84,27 @@ export class OrderHandoverController {
         note: body.note ?? undefined,
       }),
       false,
+    );
+  }
+
+  @Post('handover/refuse')
+  @RequirePermissions(PERMISSIONS.ORDER_MANAGE)
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiRefuseOrderRingsDocs()
+  async refuse(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Body() { reason, ringItemIds }: RefuseOrderRingsBodyDto,
+  ): Promise<AdminOrderDto> {
+    return toAdminOrderDto(
+      await this.orders.refuseOrderRings({
+        actor: toVerifiedActor(user),
+        orderId,
+        reason,
+        ringItemIds,
+      }),
+      true,
     );
   }
 }

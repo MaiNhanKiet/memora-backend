@@ -31,6 +31,18 @@ export interface HandoverRepository {
     | { readonly refused: string; readonly remainingVnd?: bigint }
     | undefined
   >;
+  /**
+   * The customer did not take these rings: a Jeweler works on them again. The second time nothing changes.
+   * `refused`: a code of ORDER_REASONS; BALANCE_CHANGED: a QR of the balance is open and has to be closed first.
+   */
+  refuse(input: {
+    readonly orderId: string;
+    readonly reason: string;
+    /** Not needed when the order has one. */
+    readonly ringItemIds: readonly string[];
+    readonly actorUserId: string;
+    readonly now: Date;
+  }): Promise<{ readonly refused: string } | undefined>;
   /** By id, after `afterId`. */
   listWaiting(input: {
     readonly inStoreBy: Date;

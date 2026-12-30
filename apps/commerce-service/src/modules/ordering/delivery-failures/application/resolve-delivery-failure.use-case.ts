@@ -4,7 +4,6 @@ import {
   Injectable,
   type HttpException,
 } from '@nestjs/common';
-import { isUUID } from 'class-validator';
 import {
   parseVerifiedActor,
   ReasonedException,
@@ -24,6 +23,7 @@ import { PlatformSettings } from '../../../shared/experience-grpc/platform-setti
 import { ShortageNotices } from '../../../shared/stock-levels/shortage-notices';
 import { refusal } from '../../shared/application/order-errors';
 import { OrderViews } from '../../shared/application/order-views';
+import { readRingItemIds } from '../../shared/application/ring-item-ids';
 import {
   DELIVERY_FAILURE_REPOSITORY,
   type DeliveryFailureRepository,
@@ -103,9 +103,7 @@ function toException(code: string): HttpException {
 function readDecision(request: DeliveryFailureResolveRequest) {
   const { action, faultParty } = request;
   const note = request.note?.trim() ?? '';
-  const ringItemIds = [
-    ...new Set((request.ringItemIds ?? []).map((id) => id.toLowerCase())),
-  ];
+  const ringItemIds = readRingItemIds(request.ringItemIds);
   if (
     !DELIVERY_FAILURE_ACTIONS.includes(action) ||
     !FAULT_PARTIES.includes(faultParty)
@@ -115,11 +113,7 @@ function readDecision(request: DeliveryFailureResolveRequest) {
   if (note === '' || note.length > ORDER_LIMITS.REASON_LENGTH) {
     throw new BadRequestException('The note is empty or too long');
   }
-  if (
-    ringItemIds.length > ORDER_LIMITS.RINGS ||
-    !ringItemIds.every((id) => isUUID(id)) ||
-    (action === 'REDELIVER' && ringItemIds.length > 0)
-  ) {
+  if (action === 'REDELIVER' && ringItemIds.length > 0) {
     throw new BadRequestException('The rings are not valid');
   }
   return { action, faultParty, note, ringItemIds };

@@ -2,15 +2,22 @@ import { Injectable } from '@nestjs/common';
 import { ORDER_REASONS } from '@app/contracts';
 import { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import { recordAudit } from '../../../shared/audit-trail/record-audit';
 import { withdrawRequest } from '../../../shared/deliveries/delivery-requests';
 import { endDeliveries } from '../../../shared/deliveries/settle-hold';
 import { completeOrder } from '../../../shared/orders/complete-order';
 import { remainingOf } from '../../../shared/orders/remaining';
+import { RINGS_REFUSED } from '../../../shared/ring-production/rework-notes';
 import {
   deliveryProgress,
   isTaken,
 } from '../../shared/domain/delivery-progress';
 import { lockOrder } from '../../shared/infrastructure/lock-order';
+import {
+  lastDecision,
+  ringsToRework,
+  sendBackToWork,
+} from '../../shared/infrastructure/rework-rings';
 import { deliveriesOf } from '../../shared/infrastructure/stored-deliveries';
 import { noticedOrder } from '../../shared/infrastructure/take-money';
 import {
@@ -68,6 +75,61 @@ export class PrismaHandoverRepository implements HandoverRepository {
     });
   }
 
+  refuse({
+    orderId,
+    reason,
+    ringItemIds,
+    actorUserId,
+    now,
+  }: Parameters<HandoverRepository['refuse']>[0]): ReturnType<
+    HandoverRepository['refuse']
+  > {
+    return this.prisma.$transaction(async (tx) => {
+      const { order, payments } = await lockOrder(tx, orderId);
+      const rings = await ringsToRework(tx, { orderId, ringItemIds });
+      if (typeof rings === 'string') return { refused: rings };
+      const words = {
+        resolved_as: 'REWORK',
+        note: reason,
+        ring_item_ids: rings,
+      };
+      if (order.status !== 'READY_FOR_FULFILLMENT') {
+        // The answer of the first time was lost, or two people pressed.
+        const isDone =
+          order.status === 'PROCESSING' &&
+          isSame(await lastDecision(tx, orderId, RINGS_REFUSED), words);
+        return isDone ? undefined : { refused: ORDER_REASONS.NOT_READY };
+      }
+      const deliveries = await deliveriesOf(tx, orderId);
+      if (isTaken(deliveries)) {
+        return { refused: ORDER_REASONS.HANDOVER_IS_DELIVERY };
+      }
+      if (deliveryProgress(deliveries).failedParcel === 'AWAY') {
+        return { refused: ORDER_REASONS.PARCEL_NOT_BACK };
+      }
+      const isAskedFor = payments.some(
+        ({ payment_type, status }) =>
+          payment_type === 'BALANCE' && status === 'PENDING',
+      );
+      if (isAskedFor) return { refused: ORDER_REASONS.BALANCE_CHANGED };
+      await endDeliveries(tx, { orderId, statuses: ['PROPOSED', 'HOLD'], now });
+      await withdrawRequest(tx, { orderId, now, actorUserId });
+      await sendBackToWork(tx, rings, { now });
+      await tx.orders.update({
+        where: { id: orderId },
+        data: { status: 'PROCESSING', updated_at: now },
+      });
+      await recordAudit(tx, {
+        actorUserId,
+        action: RINGS_REFUSED,
+        entityType: 'orders',
+        entityId: orderId,
+        changes: { status: [order.status, 'PROCESSING'], ...words },
+      });
+      return undefined;
+    });
+  }
+
   listWaiting({
     inStoreBy,
     maxFailures,
@@ -97,4 +159,15 @@ export class PrismaHandoverRepository implements HandoverRepository {
       ORDER BY o.id
       LIMIT ${limit}`;
   }
+}
+
+function isSame(
+  said: unknown,
+  words: { readonly note: string; readonly ring_item_ids: readonly string[] },
+): boolean {
+  const last = said as typeof words | undefined;
+  return (
+    last?.note === words.note &&
+    last.ring_item_ids.join() === words.ring_item_ids.join()
+  );
 }
