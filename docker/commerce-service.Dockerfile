@@ -14,7 +14,6 @@ COPY proto ./proto
 # The V3 prisma.config.ts requires COMMERCE_DATABASE_URL; generate does not connect.
 ENV COMMERCE_DATABASE_URL=postgresql://prisma_generate:unused@127.0.0.1:5432/prisma_generate
 RUN npm run prisma:commerce:generate \
-  && npm run prisma:commerce:legacy:generate \
   && npx nest build commerce-service
 
 FROM ${NODE_IMAGE} AS production

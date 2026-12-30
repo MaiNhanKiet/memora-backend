@@ -324,7 +324,7 @@ Labels mean different things. **Accepted** is still section 9. **Implemented** m
 | Area | State |
 |---|---|
 | IAM business behavior | **Implemented.** Auth, guest identity, RBAC, and admin gRPC/HTTP exist. Prisma migrations exist. The V3 schema has 5 models (`prisma/migrations-v3`); `prisma/migrations` is the history of the old `memora` database. |
-| Commerce | **Implemented** on the old `memora` tables. Nine domain modules. `prisma/legacy/schema.prisma` (71 models) and the two old migration histories next to it are never migrated again. The V3 schema takes the free names `prisma/schema.prisma` and `generated/prisma`. |
+| Commerce | **Implemented** on the V3 tables (`memora_v3`, `prisma/schema.prisma`). Nine domain modules. The code of the old `memora` tables was deleted on 2026-12-30. `prisma/legacy/schema.prisma` (71 models) and the two old migration histories next to it are never migrated again. |
 | Experience | **Implemented.** Two domain modules (`memory`, `platform`) and **11** Prisma models. Platform is this domain, not a separate service. Both domains have business RPCs. |
 | Health | **Implemented** on Gateway and all three business services. |
 | Business gRPC for Commerce and Experience | **Implemented.** One proto per domain under `proto/`. |

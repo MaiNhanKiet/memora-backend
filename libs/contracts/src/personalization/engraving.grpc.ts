@@ -10,6 +10,7 @@ import type {
   SoundwaveWavecodeStyle,
 } from './soundwave-upload.grpc';
 
+export const PERSONALIZATION_PACKAGE = 'memora.personalization.v1';
 export const ENGRAVING_SERVICE_NAME = 'EngravingService';
 
 export const ENGRAVING_SOURCE_LIMITS = {

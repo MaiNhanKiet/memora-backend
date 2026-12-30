@@ -4,7 +4,7 @@
 // foreign keys point to them: read `iam`, insert into `platform.notifications` and `platform.audit_events`
 // in the same transaction, never write anything else of `iam`, `platform` or `memory`.
 // CHECK, exclusion and expression constraints are in the SQL only.
-// Code of the old database `memora` uses prisma/legacy and src/legacy until its own V3 step.
+// The schema and migrations of the old database `memora` are in prisma/legacy; no code of this service uses them.
 
 generator client {
   provider        = "prisma-client"
