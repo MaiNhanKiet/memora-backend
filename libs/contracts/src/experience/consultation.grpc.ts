@@ -29,6 +29,9 @@ export const CONSULTATION_ERROR_CODES = [
 ] as const;
 export type ConsultationErrorCode = (typeof CONSULTATION_ERROR_CODES)[number];
 
+/** In the details of CONSULTATION_RATE_LIMITED; its message is a whole number of seconds. */
+export const RETRY_AFTER_SECONDS = 'RETRY_AFTER_SECONDS';
+
 export interface CreateAiConversationRequest {
   actor: VerifiedActor;
   title?: string;
@@ -119,6 +122,10 @@ export interface AiMessageItem {
   /** ASSISTANT only: the rings that were suggested. */
   ringTemplateIds?: string[];
   createdAt: string;
+  /** ASSISTANT only. None for an answer from before they were kept. */
+  actions?: AiAction[];
+  /** USER only: the turn failed, so no answer follows. */
+  isFailed?: boolean;
 }
 
 export interface ListAiMessagesResponse {

@@ -51,7 +51,8 @@ export function ApiAddKnowledgeDocumentDocs() {
         'Not valid. `KNOWLEDGE_DOCUMENT_INVALID` with `details`: `TITLE_REQUIRED`, `TITLE_TOO_LONG`, `NOT_CONFIRMED`, `FILE_NOT_FOUND` (also a file of somebody else), `FILE_TYPE_WRONG` (also Word), `FILE_NOT_UPLOADED`, `FILE_EMPTY`, `FILE_UNREADABLE`',
     }),
     ApiConflictResponse({
-      description: '`KNOWLEDGE_FILE_USED`: one file belongs to one document',
+      description:
+        '`KNOWLEDGE_FILE_USED`: one file belongs to one document. `KNOWLEDGE_CONTENT_EXISTS`: a document that is PROCESSING or ACTIVE has the same content; `details` names it',
     }),
     ApiServiceUnavailableResponse({
       description: '`ASSET_STORAGE_UNAVAILABLE`, `KNOWLEDGE_QUEUE_UNAVAILABLE`',

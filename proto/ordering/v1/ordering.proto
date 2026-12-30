@@ -264,6 +264,16 @@ message OrderRing {
   optional string expected_completion_date = 19;
   // From the day the customer has the ring.
   optional string warranty_expires_at = 20;
+  // Staff only. The last time it had to be made again.
+  optional OrderRingRework rework = 21;
+}
+
+message OrderRingRework {
+  // LOST: the parcel is gone. REFUSED: the customer did not take the ring.
+  string reason = 1;
+  // What the Manager wrote.
+  string note = 2;
+  string decided_at = 3;
 }
 
 message OrderDetail {

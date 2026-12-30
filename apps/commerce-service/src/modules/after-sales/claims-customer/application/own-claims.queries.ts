@@ -24,6 +24,7 @@ import {
 } from '../../claims-shared/application/claim-store.port';
 import {
   toClaimedRing,
+  ownerDecides,
   toListItem,
 } from '../../claims-shared/application/claim-view';
 import { ClaimViews } from '../../claims-shared/application/claim-views';
@@ -92,16 +93,17 @@ export class OwnClaimsQueries {
         getPaginationOffset(page, limit),
       );
       return {
-        data: items.map((claim) => ({
-          ...toListItem(claim),
-          actions: actionsOf(
-            {
-              isRequester: claim.requester.userId === userId,
-              isOwner: claim.ownerId === userId,
-            },
-            claim,
-          ),
-        })),
+        data: items.map((claim) => {
+          const viewer = {
+            isRequester: claim.requester.userId === userId,
+            isOwner: claim.ownerId === userId,
+          };
+          return {
+            ...toListItem(claim),
+            actions: actionsOf(viewer, claim),
+            ownerDecides: ownerDecides(claim, viewer),
+          };
+        }),
         pagination: {
           page,
           limit,

@@ -4,8 +4,10 @@ import type {
   KnowledgeDocumentDto,
 } from '../dto/knowledge-documents.dto';
 
+/** `names`: full names by user id. */
 export function toKnowledgeDocumentDto(
   document: KnowledgeDocument,
+  names: ReadonlyMap<string, string>,
 ): KnowledgeDocumentDto {
   const { file } = document;
   return {
@@ -20,6 +22,7 @@ export function toKnowledgeDocumentDto(
       sizeBytes: Number(file.sizeBytes),
     },
     uploadedByUserId: document.uploadedByUserId,
+    uploadedByName: names.get(document.uploadedByUserId) ?? null,
     createdAt: document.createdAt,
     updatedAt: document.updatedAt,
   };
@@ -27,8 +30,9 @@ export function toKnowledgeDocumentDto(
 
 export function toKnowledgeDocumentDetailDto(
   document: KnowledgeDocument,
+  names: ReadonlyMap<string, string>,
 ): KnowledgeDocumentDetailDto {
-  const { file, ...answer } = toKnowledgeDocumentDto(document);
+  const { file, ...answer } = toKnowledgeDocumentDto(document, names);
   const { url, expiresAt } = document.file;
   return {
     ...answer,

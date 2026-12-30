@@ -68,7 +68,7 @@ One open claim for a ring is guarded by `claims_one_open_uq`: the second one get
 | E2 | `POST /guest/email/verify` | public | `{ challengeId, code }`. Gives a guest access that opens claims only |
 | C1 | `GET /claims/rings` | Account | Rings of my completed orders: serial, name, picture, warranty, open claim |
 | C2 | `POST /claims` | Account | `{ ringItemId, requestedType, description, evidenceAssetIds? }` |
-| C3 | `GET /claims` | Claimant | `open`, `page`, `limit`, newest first |
+| C3 | `GET /claims` | Claimant | `open`, `page`, `limit`, newest first. `ownerDecides`: the buyer has to answer, not the reader |
 | C4 | `GET /claims/:claimId` | Claimant | State, what to do, proposal with services and prices, pictures, timeline |
 | C5 | `POST /claims/:claimId/evidence` | Claimant | `{ text?, evidenceAssetIds? }`, only NEEDS_INFO |
 | C6 | `POST /claims/:claimId/consent` | Claimant | `{ accepted, expectedAmountVnd, reason? }`, only WAITING_CONFIRMATION |

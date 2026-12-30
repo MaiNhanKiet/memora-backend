@@ -1,4 +1,8 @@
-import type { AiLanguage } from '@app/contracts';
+import {
+  AI_ACTION_CODES,
+  type AiActionCode,
+  type AiLanguage,
+} from '@app/contracts';
 import type {
   AnalysisResult,
   NeedProfile,
@@ -34,6 +38,7 @@ export function answerMetadata(input: {
   answered: boolean;
   language: AiLanguage;
   clarifyingQuestion: string;
+  actionCodes: AiActionCode[];
   ringTemplateIds: string[];
   sourceDocumentIds: string[];
   suggestedFilters: { materials: string[]; gemstones: string[] } | null;
@@ -49,6 +54,7 @@ export function answerMetadata(input: {
     ...(input.clarifyingQuestion !== '' && {
       clarifying_question: input.clarifyingQuestion,
     }),
+    action_codes: input.actionCodes,
     ring_template_ids: input.ringTemplateIds,
     source_document_ids: input.sourceDocumentIds,
     ...(input.suggestedFilters && {
@@ -84,7 +90,9 @@ function describeDecision(
 
 export interface StoredMessageFacts {
   readonly failed: boolean;
+  readonly language: AiLanguage;
   readonly clarifyingQuestion: string | null;
+  readonly actionCodes: AiActionCode[];
   readonly ringTemplateIds: string[];
   readonly sourceDocumentIds: string[];
 }
@@ -93,14 +101,22 @@ export interface StoredMessageFacts {
 export function readMessageMetadata(metadata: unknown): StoredMessageFacts {
   const {
     error_code: errorCode,
+    language,
     clarifying_question: question,
+    action_codes: actions,
     ring_template_ids: rings,
     source_document_ids: documents,
   } = asRecord(metadata);
   return {
     failed: typeof errorCode === 'string',
+    language: language === 'en' ? 'en' : 'vi',
     clarifyingQuestion:
       typeof question === 'string' && question !== '' ? question : null,
+    actionCodes: Array.isArray(actions)
+      ? actions.filter((code: unknown): code is AiActionCode =>
+          AI_ACTION_CODES.some((known) => known === code),
+        )
+      : [],
     ringTemplateIds: ids(rings),
     sourceDocumentIds: ids(documents),
   };

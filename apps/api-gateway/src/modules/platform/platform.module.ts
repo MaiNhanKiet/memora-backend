@@ -6,6 +6,7 @@ import {
 } from './clients/knowledge-grpc.client';
 import { ConsultationModule } from './consultation/consultation.module';
 import { KnowledgeAdminController } from './knowledge-admin/controllers/knowledge-admin.controller';
+import { UploaderNames } from './knowledge-admin/uploader-names';
 import { AssetsModule } from './assets/assets.module';
 import { AuditModule } from './audit/audit.module';
 import { SettingsModule } from './settings/settings.module';
@@ -41,6 +42,7 @@ import { IamClientsModule } from '../iam/clients/iam-clients.module';
   ],
   providers: [
     KnowledgeGrpcClient,
+    UploaderNames,
     NotificationGrpcClient,
     NotificationRealtimeSubscriber,
     NotificationStreamService,

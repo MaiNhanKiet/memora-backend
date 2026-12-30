@@ -244,6 +244,19 @@ export class AiMessageItemDto {
 
   @ApiProperty({ format: 'date-time' })
   createdAt!: string;
+
+  @ApiProperty({
+    type: [AiActionDto],
+    description:
+      'ASSISTANT only: the buttons of the answer. SIGN_IN is left out for an account',
+  })
+  actions!: AiActionDto[];
+
+  @ApiProperty({
+    description:
+      'USER only: the turn failed and no answer follows. Offer to send it again',
+  })
+  isFailed!: boolean;
 }
 
 export class ListAiMessagesResponseDto {

@@ -1,5 +1,10 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { ORDER_COMPONENT_TYPES, type OrderComponentType } from '@app/contracts';
+import {
+  ORDER_COMPONENT_TYPES,
+  REWORK_REASONS,
+  type OrderComponentType,
+  type ReworkReason,
+} from '@app/contracts';
 import {
   OrderDeliveryDto,
   OrderFieldsDto,
@@ -84,12 +89,38 @@ class OrderComponentDto {
   allocations!: OrderAllocationDto[];
 }
 
+class OrderRingReworkDto {
+  @ApiProperty({
+    enum: REWORK_REASONS,
+    description:
+      'LOST: its parcel is gone. REFUSED: the customer did not take it.',
+  })
+  reason!: ReworkReason;
+
+  @ApiProperty({
+    example: 'Khách thấy mặt đá bị xước',
+    description: 'What the Manager wrote',
+  })
+  note!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  decidedAt!: string;
+}
+
 export class AdminOrderRingDto extends OrderRingDto {
   @ApiProperty({ type: [OrderComponentDto] })
   components!: OrderComponentDto[];
 
   @ApiProperty()
   waitingForStock!: boolean;
+
+  @ApiProperty({
+    type: OrderRingReworkDto,
+    nullable: true,
+    description:
+      'The last time it had to be made again. It stays when the ring is ready once more.',
+  })
+  rework!: OrderRingReworkDto | null;
 }
 
 class OrderCustomerDto {

@@ -27,13 +27,11 @@ export class WindowedConsultationRateLimiter extends ConsultationRateLimiter {
     super();
   }
 
-  async tryConsume(
-    ownerKey: string,
-    nowMs: number = Date.now(),
-  ): Promise<boolean> {
+  async consume(ownerKey: string, nowMs: number = Date.now()): Promise<number> {
     const limits = CONSULTATION_RATE_LIMITS;
-    const shortBucket = Math.floor(nowMs / 1000 / limits.shortWindowSeconds);
-    const dayBucket = Math.floor(nowMs / 1000 / limits.dayWindowSeconds);
+    const now = nowMs / 1000;
+    const shortBucket = Math.floor(now / limits.shortWindowSeconds);
+    const dayBucket = Math.floor(now / limits.dayWindowSeconds);
     const shortCount = await this.store.increment(
       `${KEY_PREFIX}:10m:${ownerKey}:${shortBucket}`,
       limits.shortWindowSeconds,
@@ -42,6 +40,11 @@ export class WindowedConsultationRateLimiter extends ConsultationRateLimiter {
       `${KEY_PREFIX}:day:${ownerKey}:${dayBucket}`,
       limits.dayWindowSeconds,
     );
-    return shortCount <= limits.shortWindowMax && dayCount <= limits.dayMax;
+    if (dayCount > limits.dayMax) {
+      return Math.ceil((dayBucket + 1) * limits.dayWindowSeconds - now);
+    }
+    return shortCount > limits.shortWindowMax
+      ? Math.ceil((shortBucket + 1) * limits.shortWindowSeconds - now)
+      : 0;
   }
 }

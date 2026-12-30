@@ -7,7 +7,12 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ClientGrpc } from '@nestjs/microservices';
-import { ERROR_CODES, isRecord, type ErrorCode } from '@app/common';
+import {
+  ERROR_CODES,
+  isRecord,
+  readErrorReasons,
+  type ErrorCode,
+} from '@app/common';
 import {
   CONSULTATION_ERROR_CODES,
   CONSULTATION_SERVICE_NAME,
@@ -120,8 +125,14 @@ export class ConsultationGrpcClient
       return super.mapError(error);
     }
     const mapped = CONSULTATION_HTTP[code];
+    const details = isRecord(error) ? readErrorReasons(error.metadata) : [];
     return new HttpException(
-      { statusCode: mapped.status, code: mapped.code, message: code },
+      {
+        statusCode: mapped.status,
+        code: mapped.code,
+        message: code,
+        ...(details.length > 0 && { details }),
+      },
       mapped.status,
     );
   }

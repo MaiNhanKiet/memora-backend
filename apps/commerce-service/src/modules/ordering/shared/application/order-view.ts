@@ -6,12 +6,14 @@ import type {
   OrderEngraving,
   OrderPayment,
   OrderRing,
+  OrderRingRework,
   OrderShortage,
 } from '@app/contracts';
 import { arrivalWindow } from '../../../shared/deliveries/arrival-window';
 import { cutoffOf } from '../../../shared/deliveries/delivery-days';
 import { settledTimes } from '../../../shared/deliveries/lost-parcels';
 import type { AssetLinks } from '../../../shared/experience-grpc/asset-links';
+import type { ReworkNote } from '../../../shared/ring-production/rework-notes';
 import { customerActions, type OrderTodo } from '../domain/customer-actions';
 import { deliveryProgress, isStoreOnly } from '../domain/delivery-progress';
 import { orderAmounts } from '../domain/order-amounts';
@@ -44,6 +46,8 @@ export interface OrderDetailViewer extends OrderViewer {
   readonly cutoffTime?: string;
   /** Until when the customer can ask for this afternoon, when that is possible. */
   readonly sameDayUntil?: Date;
+  /** The last decision first. None for the customer. */
+  readonly reworkNotes: readonly ReworkNote[];
 }
 
 export function toOrderDetail(
@@ -65,7 +69,10 @@ export function toOrderDetail(
     recipientPhone: order.recipientPhone,
     deliveryAddress: order.address && { ...order.address },
     amounts: amountsOf(order),
-    rings: order.rings.map((ring) => toOrderRing(order, ring, viewer)),
+    rings: order.rings.map((ring) => ({
+      ...toOrderRing(order, ring, viewer),
+      rework: reworkOf(ring, viewer.reworkNotes),
+    })),
     payments: order.payments.map((payment) =>
       toOrderPayment(payment, viewer.isStaff),
     ),
@@ -155,6 +162,20 @@ export function toOrderRing(
       })),
     }),
   };
+}
+
+function reworkOf(
+  { id }: StoredRing,
+  notes: readonly ReworkNote[],
+): OrderRingRework | undefined {
+  const last = notes.find(({ ringItemIds }) => ringItemIds.includes(id));
+  return (
+    last && {
+      reason: last.isLost ? 'LOST' : 'REFUSED',
+      note: last.note,
+      decidedAt: last.decidedAt.toISOString(),
+    }
+  );
 }
 
 export function toOrderPayment(

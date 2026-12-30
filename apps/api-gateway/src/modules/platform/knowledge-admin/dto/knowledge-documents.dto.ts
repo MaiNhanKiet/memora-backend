@@ -147,6 +147,14 @@ export class KnowledgeDocumentDto {
   @ApiProperty({ format: 'uuid' })
   uploadedByUserId!: string;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'Trần Văn B',
+    description: 'Null: the account service does not answer',
+  })
+  uploadedByName!: string | null;
+
   @ApiProperty({ format: 'date-time' })
   createdAt!: string;
 

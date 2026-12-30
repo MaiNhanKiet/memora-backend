@@ -46,6 +46,8 @@ export interface KnowledgeDocumentRepository {
     limit: number,
   ): Promise<{ items: StoredDocument[]; total: number }>;
   isFileUsed(assetId: string): Promise<boolean>;
+  /** PROCESSING or ACTIVE, with a file of exactly this size. */
+  inUseOfSize(sizeBytes: number): Promise<StoredDocument[]>;
   /** Why each of these failed the last time. One query. */
   failureReasons(
     documentIds: readonly string[],

@@ -240,6 +240,6 @@ export abstract class LightragGateway {
 
 /** Per-owner message quota (D-AI-05). Throws when the store is unreachable. */
 export abstract class ConsultationRateLimiter {
-  /** Counts one message; returns false when the owner is over a limit. */
-  abstract tryConsume(ownerKey: string): Promise<boolean>;
+  /** Counts one message. Over a limit: the seconds until the owner can write again, otherwise 0. */
+  abstract consume(ownerKey: string): Promise<number>;
 }

@@ -57,6 +57,8 @@ export function toListAiMessagesHttp(
       references: item.references ?? [],
       ringTemplateIds: item.ringTemplateIds ?? [],
       createdAt: item.createdAt,
+      actions: item.actions ?? [],
+      isFailed: item.isFailed ?? false,
     })),
     nextCursor: emptyToNull(response.nextCursor),
   };

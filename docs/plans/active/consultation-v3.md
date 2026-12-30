@@ -51,6 +51,12 @@ How it turned out:
 - An answer without any citation is hidden too, but only while some document is leaving the index or is read again: it could come from that one.
 - The history keeps an old answer, and the titles of its documents, after they were switched off.
 
+Added later the same day (`feat/platform-v3-closing-details`):
+
+- C4 also gives `actions`, the buttons under the answer, and `isFailed` on a question that got no answer. The codes are kept in `metadata.action_codes`, the texts are today's. Somebody with an account does not get SIGN_IN from their time as a guest. An answer from before has no buttons.
+- Prices are not kept: the page reads today's from the catalog with `ringTemplateIds`.
+- 429 `CONSULTATION_RATE_LIMITED` says how long to wait: `details: [{ code: "RETRY_AFTER_SECONDS", message: "420" }]`, until the ten minutes or the day (UTC) are over.
+
 ## 3. Part 9a: rings the chat suggests
 
 A read-only RPC in `catalog.v1`, answered from the V3 catalog, prices and stock. Only what a customer can buy now is suggested. The "price from" is the one of the catalog page, for the asked material and stone, with the engraving fee when an engraving is asked for. A Preset ring without stock is "hết hàng", not "đặt làm": V3 does not order it. A ring the customer names is found by code or name: found, several, not sold, not found.
@@ -85,7 +91,8 @@ How it turned out:
 - Tried four times (after 30 seconds, 2 minutes, 8 minutes), then FAILED with a reason. A refusal of the file is final at once. FAILED keeps the id until the index is clean.
 - A removal that fails is repeated by the sweep (every minute), not by its job: a waiting job would keep a new activation out.
 - During K6 the chat does not use the document until it is ACTIVE again.
-- Two documents with the same content: LightRAG refuses the second, it ends FAILED.
+- K1 with the bytes of a document that is PROCESSING or ACTIVE is 409 `KNOWLEDGE_CONTENT_EXISTS`; the detail names that document. One that is INACTIVE or FAILED is not in the way. Two different files with the same text still pass: LightRAG refuses the second and it ends FAILED.
+- K1 to K6 give `uploadedByName`. It comes from IAM and is null while IAM is away.
 - The file of a document is never deleted when another service gives up its files (PLA-02).
 
 ## 5. Part 9b: a ring the customer refuses at the counter
@@ -97,6 +104,7 @@ How it turned out:
 - An open QR of the balance is closed first. When PayOS does not answer nothing changes (503). Money that came at the same moment is recorded and counts.
 - The customer hears that the ring is ready after the next passed check, as the first time.
 - Who wants the money back instead: the Manager cancels the order as before.
+- `GET /admin/orders/:orderId` says for each ring why it was last made again: `rework: { reason: LOST or REFUSED, note, decidedAt }`. The customer does not get it.
 
 | Answer | When |
 |---|---|

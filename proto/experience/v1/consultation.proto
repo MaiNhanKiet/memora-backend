@@ -116,6 +116,10 @@ message AiMessageItem {
   string clarifying_question = 6;
   // ASSISTANT only: the rings that were suggested.
   repeated string ring_template_ids = 7;
+  // ASSISTANT only. None for an answer from before they were kept.
+  repeated AiAction actions = 8;
+  // USER only: the turn failed, so no answer follows.
+  bool is_failed = 9;
 }
 
 message ListAiMessagesResponse {
