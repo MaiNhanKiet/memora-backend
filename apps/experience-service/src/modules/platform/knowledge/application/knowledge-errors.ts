@@ -27,6 +27,14 @@ export function knowledgeRefusal(
   return new ReasonedException(status, code, [{ code, message }]);
 }
 
+/** The message names the document, so the Manager finds it. */
+export function contentExists(title: string): ReasonedException {
+  const code = KNOWLEDGE_REASONS.CONTENT_EXISTS;
+  return new ReasonedException(HttpStatus.CONFLICT, code, [
+    { code, message: `Nội dung tệp này đã có trong tài liệu “${title}”.` },
+  ]);
+}
+
 export function invalidDocument(problems: ErrorReason[]): ReasonedException {
   return new ReasonedException(
     HttpStatus.BAD_REQUEST,

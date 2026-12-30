@@ -55,6 +55,8 @@ export const KNOWLEDGE_REASONS = {
   INVALID: 'KNOWLEDGE_DOCUMENT_INVALID',
   /** 409: one file belongs to one document. */
   FILE_USED: 'KNOWLEDGE_FILE_USED',
+  /** 409: a PROCESSING or ACTIVE document has this content; the index takes it once. */
+  CONTENT_EXISTS: 'KNOWLEDGE_CONTENT_EXISTS',
   /** 409: not from this status. */
   WRONG_STATUS: 'KNOWLEDGE_WRONG_STATUS',
   /** 503: QUEUE_REDIS_* is not set, so nothing would ever be indexed. */

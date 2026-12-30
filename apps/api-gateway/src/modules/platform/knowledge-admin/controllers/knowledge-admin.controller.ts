@@ -12,7 +12,7 @@ import {
 import { ApiTags } from '@nestjs/swagger';
 import { RequirePermissions, type AuthenticatedPrincipal } from '@app/auth';
 import type { SuccessResponse } from '@app/common';
-import { PERMISSIONS } from '@app/contracts';
+import { PERMISSIONS, type KnowledgeDocument } from '@app/contracts';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
 import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
@@ -36,13 +36,17 @@ import {
   toKnowledgeDocumentDetailDto,
   toKnowledgeDocumentDto,
 } from '../mappers/knowledge-documents-http.mapper';
+import { UploaderNames } from '../uploader-names';
 
 /** The documents the advice chat answers from. */
 @ApiTags('knowledge-admin')
 @Controller('admin/knowledge/documents')
 @RequirePermissions(PERMISSIONS.KNOWLEDGE_MANAGE)
 export class KnowledgeAdminController {
-  constructor(private readonly knowledge: KnowledgeGrpcClient) {}
+  constructor(
+    private readonly knowledge: KnowledgeGrpcClient,
+    private readonly uploaders: UploaderNames,
+  ) {}
 
   @Post()
   @ApiAddKnowledgeDocumentDocs()
@@ -50,7 +54,7 @@ export class KnowledgeAdminController {
     @CurrentUser() user: AuthenticatedPrincipal,
     @Body() body: AddKnowledgeDocumentBodyDto,
   ): Promise<KnowledgeDocumentDto> {
-    return toKnowledgeDocumentDto(
+    return this.answer(
       await this.knowledge.add({
         actor: toVerifiedActor(user),
         title: body.title,
@@ -72,8 +76,9 @@ export class KnowledgeAdminController {
       page,
       limit,
     });
+    const names = await this.uploaders.of(...items);
     return toPaginatedSuccessResponse({
-      data: items.map(toKnowledgeDocumentDto),
+      data: items.map((item) => toKnowledgeDocumentDto(item, names)),
       pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
     });
   }
@@ -85,8 +90,13 @@ export class KnowledgeAdminController {
     @CurrentUser() user: AuthenticatedPrincipal,
     @Param() { documentId }: KnowledgeDocumentParamDto,
   ): Promise<KnowledgeDocumentDetailDto> {
+    const document = await this.knowledge.get({
+      actor: toVerifiedActor(user),
+      documentId,
+    });
     return toKnowledgeDocumentDetailDto(
-      await this.knowledge.get({ actor: toVerifiedActor(user), documentId }),
+      document,
+      await this.uploaders.of(document),
     );
   }
 
@@ -97,7 +107,7 @@ export class KnowledgeAdminController {
     @CurrentUser() user: AuthenticatedPrincipal,
     @Param() { documentId }: KnowledgeDocumentParamDto,
   ): Promise<KnowledgeDocumentDto> {
-    return toKnowledgeDocumentDto(
+    return this.answer(
       await this.knowledge.activate({
         actor: toVerifiedActor(user),
         documentId,
@@ -112,7 +122,7 @@ export class KnowledgeAdminController {
     @CurrentUser() user: AuthenticatedPrincipal,
     @Param() { documentId }: KnowledgeDocumentParamDto,
   ): Promise<KnowledgeDocumentDto> {
-    return toKnowledgeDocumentDto(
+    return this.answer(
       await this.knowledge.deactivate({
         actor: toVerifiedActor(user),
         documentId,
@@ -127,11 +137,17 @@ export class KnowledgeAdminController {
     @CurrentUser() user: AuthenticatedPrincipal,
     @Param() { documentId }: KnowledgeDocumentParamDto,
   ): Promise<KnowledgeDocumentDto> {
-    return toKnowledgeDocumentDto(
+    return this.answer(
       await this.knowledge.reindex({
         actor: toVerifiedActor(user),
         documentId,
       }),
     );
+  }
+
+  private async answer(
+    document: KnowledgeDocument,
+  ): Promise<KnowledgeDocumentDto> {
+    return toKnowledgeDocumentDto(document, await this.uploaders.of(document));
   }
 }

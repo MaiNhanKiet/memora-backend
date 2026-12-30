@@ -69,6 +69,17 @@ export class PrismaKnowledgeDocumentRepository implements KnowledgeDocumentRepos
     return isUsed(this.prisma, assetId);
   }
 
+  async inUseOfSize(sizeBytes: number): Promise<StoredDocument[]> {
+    const rows = await this.prisma.knowledge_documents.findMany({
+      where: {
+        status: { in: ['PROCESSING', 'ACTIVE'] },
+        assets: { size_bytes: sizeBytes },
+      },
+      include: WITH_FILE,
+    });
+    return rows.map(toDocument);
+  }
+
   async failureReasons(
     documentIds: readonly string[],
   ): Promise<Map<string, KnowledgeFailureReason>> {

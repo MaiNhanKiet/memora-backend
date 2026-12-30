@@ -33,6 +33,7 @@ import {
   type StoredDocument,
 } from './knowledge-document.repository';
 import {
+  contentExists,
   invalidDocument,
   knowledgeOutage,
   knowledgeRefusal,
@@ -208,6 +209,19 @@ export class KnowledgeDocumentsUseCases {
         'FILE_UNREADABLE',
         'Không đọc được tệp này. Tệp MD và TXT phải lưu bằng UTF-8.',
       );
+    }
+    await this.checkIsNew(stored.bytes);
+  }
+
+  /** The index refuses a second copy, but only later and without a reason. */
+  private async checkIsNew(bytes: Uint8Array): Promise<void> {
+    for (const { title, file } of await this.documents.inUseOfSize(
+      bytes.length,
+    )) {
+      const other = await this.read(file.storageKey, file.sizeBytes);
+      if (other && Buffer.compare(other.bytes, bytes) === 0) {
+        throw contentExists(title);
+      }
     }
   }
 
