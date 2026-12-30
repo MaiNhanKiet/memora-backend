@@ -504,8 +504,8 @@ export const NOTIFICATION_CATALOG: Readonly<
           ];
         case 'REFUND_PROPOSED':
           return [
-            `Cửa hàng đề xuất nhận lại nhẫn và hoàn cho bạn ${v.refundAmount}.`,
-            'Mở yêu cầu để đồng ý hoặc từ chối.',
+            `Cửa hàng đề xuất hoàn cho bạn ${v.refundAmount}.`,
+            'Mở yêu cầu để xem phương án, rồi đồng ý hoặc từ chối.',
           ];
         case 'OWNER_DECIDES':
           return [
