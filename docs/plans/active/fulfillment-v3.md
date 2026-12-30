@@ -58,6 +58,7 @@ Order, then its payments (`lockOrder`), then `lockDeliveryPlan` (one advisory lo
 | O8 | `PUT /orders/:orderId/fulfillment-method` | Buyer | As today, now also ends an open balance QR and a hold |
 | S1 | `GET /admin/orders` | `order.read` | `waiting` also takes `PICKUP` and `DELIVERY_DATE` |
 | S7 | `POST /admin/orders/:orderId/handover` | `store.handover` | `{ recipientName, recipientChecked: true, ringsChecked: true, note? }` |
+| S9 | `POST /admin/orders/:orderId/handover/refuse` | `order.manage` | `{ reason, ringItemIds? }`: the customer looks at the rings in the store and does not take them. The rings wait for a Jeweler again, order PROCESSING, free of charge (added 2026-12-30, `consultation-v3.md` part 9b) |
 
 `OrderDetail` gets `deliveries` (newest first, without CANCELLED), and `customerActions` gets `CHOOSE_DELIVERY_DATE`, `PAY_BALANCE`, `COLLECT_AT_STORE`.
 

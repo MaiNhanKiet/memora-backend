@@ -543,6 +543,13 @@ export interface OrderHandoverRequest extends OrderRequest {
   note?: string;
 }
 
+export interface OrderRingsRefuseRequest extends OrderRequest {
+  /** What is wrong; the Jeweler reads it. */
+  reason: string;
+  /** When the order has more than one ring. */
+  ringItemIds?: string[];
+}
+
 export interface DeliveryFailureResolveRequest extends OrderRequest {
   action: DeliveryFailureAction;
   /** The final one: it takes the place of what was written before. */
@@ -618,5 +625,6 @@ export interface OrderStaffServiceClient {
   listOrderEvents: Call<OrderStaffRequest, OrderEventListResponse>;
   dropOrderEngraving: Call<OrderEngravingDropRequest, OrderDetail>;
   handOverOrder: Call<OrderHandoverRequest, OrderDetail>;
+  refuseOrderRings: Call<OrderRingsRefuseRequest, OrderDetail>;
   resolveDeliveryFailure: Call<DeliveryFailureResolveRequest, OrderDetail>;
 }

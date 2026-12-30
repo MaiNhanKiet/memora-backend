@@ -14,6 +14,11 @@ import { DELIVERY_FAILURE_DECIDED } from '../../../shared/ring-production/rework
 import { serveWaitingRings } from '../../../shared/stock-levels/hold-stock';
 import { writeOffRings } from '../../../shared/stock-levels/write-off-rings';
 import { lockOrder } from '../../shared/infrastructure/lock-order';
+import {
+  lastDecision,
+  ringsToRework,
+  sendBackToWork,
+} from '../../shared/infrastructure/rework-rings';
 import type {
   DeliveryFailureDecision,
   DeliveryFailureRepository,
@@ -35,7 +40,10 @@ export class PrismaDeliveryFailureRepository implements DeliveryFailureRepositor
     return this.prisma.$transaction(async (tx) => {
       const { order } = await lockOrder(tx, decision.orderId);
       const failed = await lastFailed(tx, order.id);
-      const rings = await ringsToRework(tx, decision, failed.isLost);
+      const rings =
+        decision.action === 'REWORK'
+          ? await ringsToRework(tx, { ...decision, takesAll: failed.isLost })
+          : [];
       if (typeof rings === 'string') return { refused: rings };
       if (order.status !== 'DELIVERY_FAILED') {
         return (await isDecided(tx, decision, rings))
@@ -60,47 +68,15 @@ async function lastFailed(tx: Transaction, orderId: string): Promise<Failed> {
   return { delivery, isLost: lost.size > 0 };
 }
 
-/** In the order of their numbers, or why it cannot be. Of a lost parcel every ring, whatever was asked. */
-async function ringsToRework(
-  tx: Transaction,
-  { orderId, action, ringItemIds }: DeliveryFailureDecision,
-  isLost: boolean,
-): Promise<string[] | string> {
-  if (action !== 'REWORK') return [];
-  const rings = await tx.ring_items.findMany({
-    where: { order_id: orderId },
-    select: { id: true },
-    orderBy: { item_no: 'asc' },
-  });
-  const known = rings.map(({ id }) => id);
-  if (ringItemIds.length === 0) {
-    return known.length === 1 || isLost
-      ? known
-      : ORDER_REASONS.REWORK_RINGS_REQUIRED;
-  }
-  const asked = known.filter((id) => ringItemIds.includes(id));
-  if (asked.length !== ringItemIds.length) return ORDER_REASONS.RING_NOT_FOUND;
-  return isLost ? known : asked;
-}
-
 /** The answer of the first time was lost, or two people decided the same. */
 async function isDecided(
   tx: Transaction,
   { orderId, action, faultParty, note }: DeliveryFailureDecision,
   rings: readonly string[],
 ): Promise<boolean> {
-  const last = await tx.audit_events.findFirst({
-    where: {
-      entity_type: 'orders',
-      entity_id: orderId,
-      action: DELIVERY_FAILURE_DECIDED,
-    },
-    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
-    select: { changes: true },
-  });
-  const said = last?.changes as ReturnType<typeof wordsOf> | null | undefined;
+  const said = (await lastDecision(tx, orderId, DELIVERY_FAILURE_DECIDED)) as
+    ReturnType<typeof wordsOf> | undefined;
   return (
-    said !== null &&
     said !== undefined &&
     said.resolved_as === action &&
     said.fault === faultParty &&
@@ -125,21 +101,7 @@ async function decide(
   const lostRings = isLost
     ? await writeOffRings(tx, { order_id: order.id }, { reason: note, now })
     : undefined;
-  if (rings.length > 0) {
-    // They keep their parts and their serial number: Production gives them out once more. Those that are
-    // made again get another number at the quality check.
-    const { count } = await tx.ring_items.updateMany({
-      where: { id: { in: [...rings] }, status: 'QC_PASSED' },
-      data: {
-        status: 'PREPARING',
-        ...(isLost && { serial_no: null }),
-        updated_at: now,
-      },
-    });
-    if (count !== rings.length) {
-      throw new Error('A ring of a delivered order was not finished');
-    }
-  }
+  await sendBackToWork(tx, rings, { isNew: isLost, now });
   const status = action === 'REWORK' ? 'PROCESSING' : 'READY_FOR_FULFILLMENT';
   await tx.orders.update({
     where: { id: order.id },

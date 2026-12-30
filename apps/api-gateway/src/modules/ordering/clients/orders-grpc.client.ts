@@ -33,6 +33,7 @@ import {
   type OrderRequest,
   type OrderRing,
   type OrderRingRequest,
+  type OrderRingsRefuseRequest,
   type OrderServiceClient,
   type OrderStaffListRequest,
   type OrderStaffRequest,
@@ -220,6 +221,12 @@ export class OrdersGrpcClient extends DomainGrpcClient implements OnModuleInit {
   handOverOrder(request: OrderHandoverRequest): Promise<OrderDetail> {
     return this.unary((metadata) =>
       this.staff.handOverOrder(request, metadata),
+    );
+  }
+
+  refuseOrderRings(request: OrderRingsRefuseRequest): Promise<OrderDetail> {
+    return this.unary((metadata) =>
+      this.staff.refuseOrderRings(request, metadata),
     );
   }
 
