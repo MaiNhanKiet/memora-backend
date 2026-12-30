@@ -8,12 +8,14 @@ import {
   type ClaimState,
 } from '@app/contracts';
 import { Refusal } from '../../../shared/refusal';
+import { isCovered } from './repair-offers';
 import {
   CLAIM_ACTION,
   isEscalated,
   isOver,
   isOwnClaim,
   isWrittenOff,
+  lastOf,
   type StoredClaim,
   type StoredLine,
 } from './stored-claim';
@@ -233,6 +235,20 @@ export function proposalRefusal(
   return isAgreed && resolution === 'REFUND' && !isOwnClaim(claim)
     ? CLAIM_REASONS.OWNER_DECIDES
     : undefined;
+}
+
+/**
+ * Making a ring again is free, so a warranty has to cover it. A ring that broke while the store
+ * repaired it is always made again.
+ */
+export function canExchange(
+  claim: StoredClaim,
+  offers: Parameters<typeof isCovered>[0],
+): boolean {
+  return (
+    isCovered(offers, claim.createdAt) ||
+    lastOf(claim, CLAIM_ACTION.WORK_STOPPED) !== undefined
+  );
 }
 
 export function staffActions(claim: StoredClaim): ClaimStaffAction[] {

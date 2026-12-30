@@ -178,6 +178,8 @@ export const CLAIM_REASONS = {
   RING_WRITTEN_OFF: 'CLAIM_RING_WRITTEN_OFF',
   /** 409: the days to give the ring back are over, or its warranty for one that cannot be repaired. */
   RETURN_NOT_POSSIBLE: 'RETURN_NOT_POSSIBLE',
+  /** 409: no warranty covers making the ring again. */
+  EXCHANGE_NOT_POSSIBLE: 'CLAIM_EXCHANGE_NOT_POSSIBLE',
   /** 409 with details, one for each service: CLAIM_SERVICE_REFUSALS. */
   SERVICE_NOT_POSSIBLE: 'CLAIM_SERVICE_NOT_POSSIBLE',
   /** 409 with details: the metal or the stones without a price. */

@@ -183,6 +183,7 @@ The code is `message` of the answer; `details` has what is wrong, in Vietnamese.
 | 409 | `CLAIM_STATE_CHANGED` | every step | The claim is at another step |
 | 409 | `CLAIM_RING_NOT_IN_STORE` | A10 | RETURN_AS_IS or `customerAgreed` without the ring |
 | 409 | `CLAIM_RING_WRITTEN_OFF` | A10 | The old ring is gone for an exchange: REPAIR and RETURN_AS_IS are not possible any more |
+| 409 | `CLAIM_EXCHANGE_NOT_POSSIBLE` | A10 | EXCHANGE: no warranty covers it and no repair of this claim was stopped |
 | 409 | `RETURN_NOT_POSSIBLE` | A10 | REFUND: sent too late to return it, without `notRepairable` or after the warranty |
 | 409 | `ORDER_REFUND_TOO_MUCH` | A10, C6, A11, A12 | A10: `details` has `REFUND_LIMIT_VND` with the most in `message` |
 | 409 | `ORDER_REFUND_OPEN` | A10, C6, A11, A12 | The order has another refund that is not finished. Nothing changes |
@@ -265,6 +266,7 @@ Only a Manager proposes these two (AFT-14). Both use A10 with a new `resolution`
 
 ### 5.1. The same ring again (EXCHANGE)
 
+- Only when, on the day the claim was sent, the ring was under warranty or a service done on it was under its own; or when a repair of this claim was stopped, so the store has to make good (decided 2026-12-30). Else 409 `CLAIM_EXCHANGE_NOT_POSSIBLE`, and `proposals` of the claim for the staff does not offer it.
 - A10 `{ resolution: EXCHANGE, note, days }`: free for the customer. `days` are working days the Manager types. It is the ring as it was locked, with its confirmed engravings; another ring is a refund and a new order.
 - Agreed with the ring in the store: the old ring is written off at once, as a lost parcel is (`fulfillment-v3.md`, 7e): issued parts and an issued workshop blank SCRAPPED, once. The old ring stays at the store and never goes back into the stock (AFT-09).
 - The new parts are held with the code that holds them after a deposit, on the same `ring_item_components`. The order is COMPLETED, so the waiting list of the stock and the list of workshop blanks to order must also take rings of agreed exchanges. A claim that waits says what for (`startBlockedBy`: `PART_MISSING`, `WORKSHOP_BLANK_NOT_READY`, `NO_JEWELER`). The Manager is told once (decision 6). The customer has no "swap" or "cancel" as in step 5.
@@ -316,7 +318,7 @@ The memory of a ring belongs to `experience`. `cardId` in the paths is `memories
 Gone: activate, `POST …/pin`, PIN reset and its code, grants and invitations, `memory/access`, `contents/unlock`, `media/initiate` of cards and templates (the common `POST /assets/uploads`), `DELETE` of a template (A372, A373, A375 to A384, A391, A393, A395, A399).
 
 - A row in DRAFT for each ring with `memory_enabled` and a fingerprint or sound wave engraving, once the deposit is paid (MEM-01). ACTIVE when the order is COMPLETED (MEM-03). Commerce tells Experience after its commit; a sweep repeats what was lost, so an order never waits for a memory. Orders that were paid or finished before this part get theirs from the same sweep.
-- DISABLED when the order is cancelled, or the ring is paid back (8c). It then opens for nobody but its owner, who can still read it. Making a ring again changes nothing: content, link and PIN stay.
+- DISABLED when the order is cancelled, or the ring is paid back (8c). It then opens for nobody but its owner, who can still read it and delete what is in it, all or some (M4 with only what stays, unchanged; decided 2026-12-30). Nothing can be added or changed. Making a ring again changes nothing: content, link and PIN stay.
 - Only the signed-in buyer edits and shares (MEM-02). Staff and shippers have no route that shows content (MEM-09).
 - PIN: the format of today (`pin-policy.ts`), stored hashed like a password, only for ACTIVE. `memory_pin_max_attempts` (5) wrong ones lock the link for a while, counted in Redis. The PIN and the content are never logged (MEM-05).
 - Files: at most 6 pictures of 5 MB and 1 sound of 60 seconds for a memory (decision 7), private, uploaded by the owner. A link lives for minutes and is only given with the content. A file that is replaced is deleted.
