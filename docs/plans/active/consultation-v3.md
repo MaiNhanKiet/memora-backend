@@ -90,7 +90,23 @@ How it turned out:
 
 ## 5. Part 9b: a ring the customer refuses at the counter
 
-Written after 9a.
+`POST /admin/orders/:orderId/handover/refuse`, `order.manage`, `{ reason, ringItemIds? }`, answers the order. Row S9 of `fulfillment-v3.md`. No migration.
+
+- Only a READY_FOR_FULFILLMENT order without a booked delivery. A day on hold is given back.
+- The chosen rings wait for a Jeweler again (REWORK), the order is PROCESSING. The Jeweler reads the reason; nobody is charged; the serial number and the issued stock stay. With several rings the Manager has to say which.
+- An open QR of the balance is closed first. When PayOS does not answer nothing changes (503). Money that came at the same moment is recorded and counts.
+- The customer hears that the ring is ready after the next passed check, as the first time.
+- Who wants the money back instead: the Manager cancels the order as before.
+
+| Answer | When |
+|---|---|
+| 409 `ORDER_NOT_READY` | Not ready, handed over, or already refused |
+| 409 `HANDOVER_IS_DELIVERY` | A delivery is booked |
+| 409 `ORDER_PARCEL_NOT_BACK` | The parcel is not in the store |
+| 409 `ORDER_BALANCE_CHANGED` | The balance changed meanwhile; repeat |
+| 412 `ORDER_REWORK_RINGS_REQUIRED` | Several rings and none named |
+| 404 `ORDER_RING_NOT_FOUND` | A ring of another order |
+| 503 `PAYMENT_UNAVAILABLE` | PayOS does not answer |
 
 ## 6. Open
 
@@ -102,11 +118,15 @@ Written after 9a.
 
 ## 7. Checks
 
-Part 9a, 2026-12-30, on the branch. LightRAG was `apps/experience-service/test/lightrag-stand-in.ts`, never the real one.
+2026-12-30, with 9a and 9b together, on this machine.
 
-- [x] Chat on the V3 schema: `apps/experience-service/test/consultation.spec.ts`
-- [x] Documents, every change from every status: `apps/experience-service/test/knowledge.spec.ts`
-- [x] Two instances on a real PostgreSQL and Redis, with the real queue: `apps/experience-service/test/advice-chat-at-once.spec.ts`
-- [x] Rings: `apps/commerce-service/test/ring-advice.spec.ts`
-- [x] HTTP shapes, permissions, guests: `apps/api-gateway/src/modules/platform/advice-chat.spec.ts`, `apps/api-gateway/src/guest-routes.spec.ts`
-- [ ] A real turn with the real LightRAG and a real file, on a stack
+| Check | Result |
+|---|---|
+| `tsc`, `eslint` of the changed files, `proto:check`, boundaries, guardrails | PASS |
+| `jest` | 3370 PASS, 1 FAIL: `pickup-holiday.spec.ts` of the old code, a fixed date in the test |
+| The specs of 9a, 9b and their neighbours on a real PostgreSQL and Redis | PASS |
+| `nest build` of the four applications | PASS |
+| Live, two Gateways, stand-ins of LightRAG and PayOS: 9a | 93 PASS |
+| Live: 9b | 40 PASS |
+| Live again: production, deliveries, failed deliveries | 313 PASS |
+| The real LightRAG, a real model, PayOS, the server | NOT RUN |
