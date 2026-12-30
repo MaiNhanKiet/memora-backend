@@ -19,7 +19,7 @@ Decisions of the user on top of the V3 documents:
 1. A refund is one transfer to one account of the buyer that paid (as step 5). MF04 pays back per payment.
 2. The pickup code is shown only on the page of the claim. Never in an email, a notice, a log or an answer to staff. The documents send it by email.
 3. The system gives a repair to the Jeweler with the least work. The Manager can change the Jeweler.
-4. Prices and days of the services are temporary. The Manager edits them on the page.
+4. Prices and days of the services are the real ones since 2026-12-30. The Manager edits them on the page.
 5. Memory templates belong to `catalog.manage`. No new permission.
 6. An exchange without stock waits and the Manager is told, as after a deposit.
 7. A memory holds at most 6 pictures of 5 MB and one sound of 60 seconds.
@@ -324,7 +324,7 @@ Gone: activate, `POST …/pin`, PIN reset and its code, grants and invitations, 
 - PIN: the format of today (`pin-policy.ts`), stored hashed like a password, only for ACTIVE. `memory_pin_max_attempts` (5) wrong ones lock the link for a while, counted in Redis. The PIN and the content are never logged (MEM-05).
 - Files: at most 6 pictures of 5 MB and 1 sound of 60 seconds for a memory (decision 7), private, uploaded by the owner. A link lives for minutes and is only given with the content. A file that is replaced is deleted.
 - Editing never touches the engraving (MEM-06). A template that is switched off stays with the memories that use it (MEM-07).
-- The demo templates have no slots yet. Real ones are typed on the page of the Manager, or come from the old data with the user's word.
+- The real templates are the 15 of the Digital Memory Kit of the team. `code` is the id of the kit in capitals (`sweet-ribbon` is `SWEET_RIBBON`), the slots are its fields and photos (`recipientName` is `recipient_name`). Six are ready; the others stay switched off until their edges are checked (13 needs its source file). The layers, masks and fonts stay in the clients. V3 has no place for the version of the kit, for showing the signature or for its picture: not decided.
 
 ### 8d as built
 
