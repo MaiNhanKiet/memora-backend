@@ -10,6 +10,7 @@ import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { recordAudit } from '../../../shared/audit-trail/record-audit';
 import { dayOf, toDateColumn } from '../../../shared/deliveries/delivery-days';
 import { isStoreOnly } from '../../../shared/deliveries/customer-failures';
+import { CANCELLED_BY_STORE } from '../../../shared/deliveries/store-cancellations';
 import {
   DELIVERY_PLAN_TRANSACTION,
   lockDeliveryPlan,
@@ -101,7 +102,7 @@ export class PrismaStaffDeliveryRepository implements StaffDeliveryRepository {
       await withdrawRequest(tx, { orderId, now, actorUserId });
       await recordAudit(tx, {
         actorUserId,
-        action: 'DELIVERY_CANCELLED_BY_STORE',
+        action: CANCELLED_BY_STORE,
         entityType: 'deliveries',
         entityId: deliveryId,
         changes: { status: ['BOOKED', 'CANCELLED'], reason },

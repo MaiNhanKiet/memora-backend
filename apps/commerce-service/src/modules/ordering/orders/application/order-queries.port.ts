@@ -48,6 +48,7 @@ export interface ListedOrder {
   /** The next two only say something once the rings are ready. */
   readonly paidVnd: bigint;
   readonly delivery: DeliveryProgress;
+  readonly isFetchable: boolean;
   /** The delivery that is booked or on its way. `date`: `YYYY-MM-DD` */
   readonly booked?: { readonly date: string; readonly shift: DeliveryShift };
 }

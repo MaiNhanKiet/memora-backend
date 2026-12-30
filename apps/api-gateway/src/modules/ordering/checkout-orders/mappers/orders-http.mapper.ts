@@ -139,6 +139,10 @@ export function toOrderFieldsDto(order: OrderDetail): OrderFieldsDto {
       ? toDeliveryRequestDto(order.deliveryRequest)
       : null,
     sameDayUntil: order.sameDayUntil ?? null,
+    dayCancelledByStore: order.dayCancelledByStore ?? null,
+    feeBackAtPickupVnd: order.feeBackAtPickupVnd
+      ? toSafeInt64(order.feeBackAtPickupVnd)
+      : null,
     cancelReason: order.cancelReason ?? null,
     createdAt: order.createdAt,
     completedAt: order.completedAt ?? null,

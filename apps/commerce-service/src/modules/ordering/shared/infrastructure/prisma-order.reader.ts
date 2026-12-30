@@ -14,6 +14,7 @@ import {
   toDeliveryRequest,
   WITH_DELIVERY,
 } from '../../../shared/deliveries/delivery-request-view';
+import { daysCancelledByStore } from '../../../shared/deliveries/store-cancellations';
 import { readStoredLines } from '../../../shared/ring-designs/price-lines-json';
 import { promisedDay } from '../../../shared/ring-production/promised-day';
 import {
@@ -106,6 +107,7 @@ export class PrismaOrderReader implements OrderReader {
       shortages,
       works,
       deliveries,
+      cancelledDays,
       deliveryRequest,
       receivedBy,
       claims,
@@ -144,6 +146,7 @@ export class PrismaOrderReader implements OrderReader {
         select: { ring_item_id: true, due_date: true },
       }),
       deliveriesOf(this.prisma, orderId),
+      daysCancelledByStore(this.prisma, [orderId]),
       this.prisma.delivery_requests.findFirst({
         where: { order_id: orderId, status: { not: 'CANCELLED' } },
         include: WITH_DELIVERY,
@@ -206,6 +209,7 @@ export class PrismaOrderReader implements OrderReader {
           ? []
           : await withSubstitutes(this.prisma, shortages),
       deliveries,
+      dayCancelledByStore: cancelledDays.get(orderId),
       deliveryRequest: deliveryRequest
         ? toDeliveryRequest(deliveryRequest, row.delivery_fee_vnd)
         : undefined,

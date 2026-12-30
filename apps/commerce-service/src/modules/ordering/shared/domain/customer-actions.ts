@@ -18,6 +18,8 @@ export interface OrderTodo {
   readonly delivery: DeliveryProgress;
   /** See `isStoreOnly`. */
   readonly isStoreOnly: boolean;
+  /** See `isFetchable`. */
+  readonly isFetchable: boolean;
 }
 
 export function customerActions(order: OrderTodo, now: Date): CustomerAction[] {
@@ -44,7 +46,7 @@ function processingActions(order: OrderTodo): CustomerAction[] {
 }
 
 function readyActions(
-  { fulfillmentMethod, isPaid, delivery, isStoreOnly }: OrderTodo,
+  { fulfillmentMethod, isPaid, delivery, isStoreOnly, isFetchable }: OrderTodo,
   now: Date,
 ): CustomerAction[] {
   const { isUnderWay, hasProposal, failedParcel, holdExpiresAt } = delivery;
@@ -56,6 +58,8 @@ function readyActions(
   if (isInStore && !isCollected) actions.push('CHOOSE_DELIVERY_DATE');
   if (hasProposal) actions.push('ANSWER_DELIVERY_PROPOSAL');
   if (!isPaid && canPay) actions.push('PAY_BALANCE');
-  if (isInStore && isCollected && isPaid) actions.push('COLLECT_AT_STORE');
+  if (isInStore && isPaid && (isCollected || isFetchable)) {
+    actions.push('COLLECT_AT_STORE');
+  }
   return actions;
 }

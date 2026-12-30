@@ -82,7 +82,7 @@ One open claim for a ring is guarded by `claims_one_open_uq`: the second one get
 | A7 | `GET /admin/claims/:claimId/timeline` | `claim.intake` | From the audit log |
 | A8 | `POST /admin/claims/:claimId/triage` | `claim.intake` | `{ action: ASK_INFO \| ASK_RING \| REJECT, note }` |
 | A9 | `POST /admin/claims/:claimId/intake` | `claim.intake` | `{ serialChecked: true, receivedCondition, evidenceAssetIds? }`: the store has the ring |
-| A10 | `POST /admin/claims/:claimId/proposal` | `claim.intake` | `{ resolution: REPAIR \| RETURN_AS_IS, note, services?, customerAgreed? }`. With `claim.manage` also EXCHANGE with `days`, and REFUND with `amountVnd`, `sourcePaymentId?`, `notRepairable?` (8c). `customerAgreed: true`: the customer stands at the counter and says yes at once |
+| A10 | `POST /admin/claims/:claimId/proposal` | `claim.intake` | `{ resolution: REPAIR \| RETURN_AS_IS, note, services?, customerAgreed? }`. With `claim.manage` also EXCHANGE with `days` and `storeFault?`, and REFUND with `amountVnd`, `sourcePaymentId?`, `notRepairable?` (8c). `customerAgreed: true`: the customer stands at the counter and says yes at once |
 | A11 | `POST /admin/claims/:claimId/consent` | `claim.intake` | What the customer said in the store: `{ accepted, expectedAmountVnd, note }` |
 | A12 | `POST /admin/claims/:claimId/confirm-plan` | `claim.intake` | The ring was looked at and the plan agreed before stays right |
 | A13 | `POST /admin/claims/:claimId/escalate` | `claim.intake` | `{ reason }`: from now on only a Manager decides |
@@ -183,7 +183,7 @@ The code is `message` of the answer; `details` has what is wrong, in Vietnamese.
 | 409 | `CLAIM_STATE_CHANGED` | every step | The claim is at another step |
 | 409 | `CLAIM_RING_NOT_IN_STORE` | A10 | RETURN_AS_IS or `customerAgreed` without the ring |
 | 409 | `CLAIM_RING_WRITTEN_OFF` | A10 | The old ring is gone for an exchange: REPAIR and RETURN_AS_IS are not possible any more |
-| 409 | `CLAIM_EXCHANGE_NOT_POSSIBLE` | A10 | EXCHANGE: no warranty covers it and no repair of this claim was stopped |
+| 409 | `CLAIM_EXCHANGE_NOT_POSSIBLE` | A10 | EXCHANGE: no warranty covers it, no repair of this claim was stopped, and `storeFault` is not set |
 | 409 | `RETURN_NOT_POSSIBLE` | A10 | REFUND: sent too late to return it, without `notRepairable` or after the warranty |
 | 409 | `ORDER_REFUND_TOO_MUCH` | A10, C6, A11, A12 | A10: `details` has `REFUND_LIMIT_VND` with the most in `message` |
 | 409 | `ORDER_REFUND_OPEN` | A10, C6, A11, A12 | The order has another refund that is not finished. Nothing changes |
@@ -266,7 +266,8 @@ Only a Manager proposes these two (AFT-14). Both use A10 with a new `resolution`
 
 ### 5.1. The same ring again (EXCHANGE)
 
-- Only when, on the day the claim was sent, the ring was under warranty or a service done on it was under its own; or when a repair of this claim was stopped, so the store has to make good (decided 2026-12-30). Else 409 `CLAIM_EXCHANGE_NOT_POSSIBLE`, and `proposals` of the claim for the staff does not offer it.
+- Only when, on the day the claim was sent, the ring was under warranty or a service done on it was under its own; or when a repair of this claim was stopped, so the store has to make good (decided 2026-12-30). Else 409 `CLAIM_EXCHANGE_NOT_POSSIBLE`.
+- The store lost or broke the ring, decided 2026-12-30: a Manager sets `storeFault: true`, and the ring is made again for free, also without a warranty. Only with the ring taken in (409 `CLAIM_RING_NOT_IN_STORE`), and `note`, which the customer reads, says what happened. `exchangeNeedsStoreFault` tells the page that this is the only way to an EXCHANGE. Money back for such a ring without a warranty is not decided.
 - A10 `{ resolution: EXCHANGE, note, days }`: free for the customer. `days` are working days the Manager types. It is the ring as it was locked, with its confirmed engravings; another ring is a refund and a new order.
 - Agreed with the ring in the store: the old ring is written off at once, as a lost parcel is (`fulfillment-v3.md`, 7e): issued parts and an issued workshop blank SCRAPPED, once. The old ring stays at the store and never goes back into the stock (AFT-09).
 - The new parts are held with the code that holds them after a deposit, on the same `ring_item_components`. The order is COMPLETED, so the waiting list of the stock and the list of workshop blanks to order must also take rings of agreed exchanges. A claim that waits says what for (`startBlockedBy`: `PART_MISSING`, `WORKSHOP_BLANK_NOT_READY`, `NO_JEWELER`). The Manager is told once (decision 6). The customer has no "swap" or "cancel" as in step 5.

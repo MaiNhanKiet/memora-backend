@@ -118,6 +118,18 @@ export function ApiCancelQuoteRequestDocs() {
   );
 }
 
+export function ApiRestoreQuoteVersionDocs() {
+  return applyDecorators(
+    customerRoute(
+      'Go on from an earlier version',
+      'The design becomes this version again, except its name, and is a draft to work on; what was changed since is lost, the versions that were sent stay. Open `designId` afterwards. A ring in the cart leaves the cart, and its price can be accepted again while it is in time.',
+    ),
+    ApiSuccessResponse({ type: QuoteVersionDto }),
+    requestNotFound(),
+    ApiConflictResponse({ description: '`DESIGN_ORDERED`' }),
+  );
+}
+
 export function ApiAcceptQuoteDocs() {
   return applyDecorators(
     customerRoute(

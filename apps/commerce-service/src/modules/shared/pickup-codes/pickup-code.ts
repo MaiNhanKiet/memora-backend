@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
-import { READABLE_CHARACTERS } from '../../../shared/readable-code';
+import { READABLE_CHARACTERS } from '../readable-code';
 
-/** 14 of 31 characters are 69 bits: nobody finds a claim by trying. */
+/** 14 of 31 characters are 69 bits: nobody finds one by trying. */
 const LENGTH = 14;
 const GROUPS = /^(.{4})(.{5})(.{5})$/;
 const SEPARATORS = /[\s-]/g;

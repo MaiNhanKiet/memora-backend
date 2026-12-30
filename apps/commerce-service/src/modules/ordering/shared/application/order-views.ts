@@ -16,7 +16,12 @@ import type { StoredOrder } from '../domain/stored-order';
 import { failureLimit } from './failure-limit';
 import { refusal } from './order-errors';
 import { ORDER_READER, type OrderReader } from './order-reader.port';
-import { isPaidInFull, toOrderDetail, type OrderViewer } from './order-view';
+import {
+  isCollectable,
+  isPaidInFull,
+  toOrderDetail,
+  type OrderViewer,
+} from './order-view';
 
 /** Finds an order and shows it, the same way after every action. */
 @Injectable()
@@ -36,10 +41,17 @@ export class OrderViews {
     return order;
   }
 
+  /** Whether its rings wait for whoever has its pickup code. */
+  async isCollectable(order: StoredOrder, now: Date): Promise<boolean> {
+    return isCollectable(order, await this.maxFailures(order), now);
+  }
+
+  private maxFailures({ deliveries }: StoredOrder): Promise<number> {
+    return failureLimit(this.settings, [deliveryProgress(deliveries)]);
+  }
+
   async detail(order: StoredOrder, isStaff = false): Promise<OrderDetail> {
-    const maxFailures = await failureLimit(this.settings, [
-      deliveryProgress(order.deliveries),
-    ]);
+    const maxFailures = await this.maxFailures(order);
     const cutoffTime = await this.cutoffTime(order);
     const sameDayUntil = await this.sameDayUntil(order, new Date());
     const reworkNotes = isStaff ? await this.orders.reworkNotes(order.id) : [];

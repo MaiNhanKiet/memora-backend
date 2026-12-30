@@ -48,8 +48,8 @@ const TEMPLATES: Record<TemplateKey, Text> = {
     en: 'I cannot check the catalog and availability right now. Please browse the catalog or contact the store to confirm.',
   },
   human_handoff: {
-    vi: 'Bạn có thể liên hệ trực tiếp cửa hàng MEMORA để được nhân viên hỗ trợ.',
-    en: 'You can contact the MEMORA store directly to speak with our staff.',
+    vi: 'Bạn có thể gửi câu hỏi cho cửa hàng ngay trong khung chat này, sau khi đăng nhập hoặc xác minh số điện thoại. Cửa hàng trả lời xong, bạn đọc lại ở đây.',
+    en: 'You can send your question to the store right here in the chat, after you sign in or verify your phone number. You will find the answer here as soon as the store replies.',
   },
 };
 

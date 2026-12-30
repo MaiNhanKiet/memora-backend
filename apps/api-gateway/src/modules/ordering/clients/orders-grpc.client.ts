@@ -21,6 +21,8 @@ import {
   type OrderFulfillmentRequest,
   type DeliveryFailureResolveRequest,
   type OrderHandoverRequest,
+  type OrderPickupCode,
+  type OrderPickupCodeCheckRequest,
   type OrderListItem,
   type OrderListRequest,
   type OrderPayment,
@@ -152,6 +154,18 @@ export class OrdersGrpcClient extends DomainGrpcClient implements OnModuleInit {
     );
   }
 
+  getOrderPickupCode(request: OrderRequest): Promise<OrderPickupCode> {
+    return this.unary((metadata) =>
+      this.orders.getOrderPickupCode(request, metadata),
+    );
+  }
+
+  renewOrderPickupCode(request: OrderRequest): Promise<OrderPickupCode> {
+    return this.unary((metadata) =>
+      this.orders.renewOrderPickupCode(request, metadata),
+    );
+  }
+
   openDeposit(request: DepositOpenRequest): Promise<DepositPayment> {
     return this.unary(
       (metadata) => this.payments.openDeposit(request, metadata),
@@ -221,6 +235,14 @@ export class OrdersGrpcClient extends DomainGrpcClient implements OnModuleInit {
   handOverOrder(request: OrderHandoverRequest): Promise<OrderDetail> {
     return this.unary((metadata) =>
       this.staff.handOverOrder(request, metadata),
+    );
+  }
+
+  checkOrderPickupCode(
+    request: OrderPickupCodeCheckRequest,
+  ): Promise<OrderDetail> {
+    return this.unary((metadata) =>
+      this.staff.checkOrderPickupCode(request, metadata),
     );
   }
 

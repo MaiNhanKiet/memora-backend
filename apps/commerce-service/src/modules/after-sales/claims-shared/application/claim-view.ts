@@ -238,6 +238,7 @@ function toProposal(
     // A refund has an amount and no lines.
     amountVnd: String(lines.length > 0 ? amountOf(lines) : claim.amountVnd),
     durationDays: daysOf({ days: claim.days, lines }),
+    storeFault: claim.isStoreFault,
     expectedDate,
     acceptedAt: claim.acceptedAt?.toISOString(),
   };

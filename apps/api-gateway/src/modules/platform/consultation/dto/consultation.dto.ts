@@ -16,7 +16,10 @@ import {
   AI_LANGUAGES,
   PRICED_ENGRAVING_TYPES,
   RING_AVAILABILITIES,
+  STORE_QUESTION_MAX_LENGTH,
+  STORE_QUESTION_STATUSES,
   type RingAvailability,
+  type StoreQuestionStatus,
 } from '@app/contracts';
 
 function trim({ value }: { value: unknown }): unknown {
@@ -57,6 +60,19 @@ export class SendAiMessageBodyDto {
   @IsOptional()
   @IsUUID()
   templateId?: string;
+}
+
+export class AskStoreBodyDto {
+  @ApiProperty({
+    minLength: 1,
+    maxLength: STORE_QUESTION_MAX_LENGTH,
+    example: 'Mình muốn khắc hai mặt nhẫn thì cửa hàng có làm được không?',
+  })
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(STORE_QUESTION_MAX_LENGTH)
+  question!: string;
 }
 
 export class CursorPageQueryDto {
@@ -257,6 +273,23 @@ export class AiMessageItemDto {
       'USER only: the turn failed and no answer follows. Offer to send it again',
   })
   isFailed!: boolean;
+
+  @ApiProperty({
+    enum: STORE_QUESTION_STATUSES,
+    nullable: true,
+    description:
+      'USER only: a question for the store. The assistant does not answer it',
+  })
+  storeQuestionStatus!: StoreQuestionStatus | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description:
+      'ASSISTANT only: the store wrote this, as the answer to that question. Show it as a message of the store',
+  })
+  answersMessageId!: string | null;
 }
 
 export class ListAiMessagesResponseDto {

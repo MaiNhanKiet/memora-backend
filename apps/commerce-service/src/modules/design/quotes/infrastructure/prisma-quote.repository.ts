@@ -17,7 +17,10 @@ import type { RingDesign } from '../../shared/domain/ring-design';
 import { toStoredConfig } from '../../../shared/ring-designs/design-config-json';
 import { toRingDesign } from '../../shared/infrastructure/design-row';
 import { lockDesign } from '../../../shared/ring-designs/lock-design';
-import { expireQuotes } from '../../shared/infrastructure/quote-rows';
+import {
+  expireQuotes,
+  releaseAcceptedQuote,
+} from '../../shared/infrastructure/quote-rows';
 import type {
   Assessment,
   NewQuote,
@@ -172,9 +175,21 @@ export class PrismaQuoteRepository implements QuoteRepository {
     });
   }
 
+  restore(customerId: string, requestId: string): Promise<QuoteChange> {
+    return this.change(requestId, customerId, async (locked) => {
+      const { tx, now, design } = locked;
+      if (design.status === 'ORDERED') return DESIGN_REASONS.ORDERED;
+      if (design.status === 'IN_CART') {
+        await releaseAcceptedQuote(tx, design.id, now);
+      }
+      await becomeVersion(locked, 'DRAFT');
+      return undefined;
+    });
+  }
+
   accept(customerId: string, quoteId: string): Promise<QuoteChange> {
     return this.answer(customerId, quoteId, async (locked, quote) => {
-      const { tx, now, design, request } = locked;
+      const { tx, now, design } = locked;
       if (design.status === 'ORDERED') return DESIGN_REASONS.ORDERED;
       if (quote.status === 'ACCEPTED') return undefined;
       if (quote.status === 'EXPIRED') return QUOTE_REASONS.EXPIRED;
@@ -198,17 +213,7 @@ export class PrismaQuoteRepository implements QuoteRepository {
         where: { id: quoteId },
         data: { status: 'ACCEPTED', responded_at: now },
       });
-      const { ring } = request;
-      await tx.ring_designs.update({
-        where: { id: design.id },
-        data: {
-          ring_variant_id: ring.ringVariantId ?? null,
-          glb_asset_id: ring.glbAssetId ?? null,
-          design_config: toStoredConfig(ring, design.design_config),
-          status: 'IN_CART',
-          updated_at: now,
-        },
-      });
+      await becomeVersion(locked, 'IN_CART');
       return undefined;
     });
   }
@@ -405,6 +410,23 @@ export class PrismaQuoteRepository implements QuoteRepository {
       return refusal ?? requestOf(tx, requestId);
     });
   }
+}
+
+/** The design is this version again. Only its name stays. */
+async function becomeVersion(
+  { tx, now, design, request: { ring } }: LockedRequest,
+  status: 'DRAFT' | 'IN_CART',
+): Promise<void> {
+  await tx.ring_designs.update({
+    where: { id: design.id },
+    data: {
+      ring_variant_id: ring.ringVariantId ?? null,
+      glb_asset_id: ring.glbAssetId ?? null,
+      design_config: toStoredConfig(ring, design.design_config),
+      status,
+      updated_at: now,
+    },
+  });
 }
 
 async function requestOf(

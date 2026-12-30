@@ -5,6 +5,7 @@ import type { Metadata } from '@grpc/grpc-js';
 import type { VerifiedActor } from '../common/actor';
 
 export const CONSULTATION_SERVICE_NAME = 'ConsultationService';
+export const STORE_QUESTION_SERVICE_NAME = 'StoreQuestionService';
 
 export const AI_ACTION_CODES = [
   'BROWSE_CATALOG',
@@ -31,6 +32,20 @@ export type ConsultationErrorCode = (typeof CONSULTATION_ERROR_CODES)[number];
 
 /** In the details of CONSULTATION_RATE_LIMITED; its message is a whole number of seconds. */
 export const RETRY_AFTER_SECONDS = 'RETRY_AFTER_SECONDS';
+
+/** A question that a customer sent on to the store. */
+export const STORE_QUESTION_STATUSES = ['WAITING', 'ANSWERED'] as const;
+export type StoreQuestionStatus = (typeof STORE_QUESTION_STATUSES)[number];
+
+export const STORE_QUESTION_REASONS = {
+  /** 404. */
+  NOT_FOUND: 'STORE_QUESTION_NOT_FOUND',
+  /** 409: a question has one answer. */
+  ANSWERED: 'STORE_QUESTION_ANSWERED',
+} as const;
+
+/** Of a question and of the answer of a Manager. */
+export const STORE_QUESTION_MAX_LENGTH = 2000;
 
 export interface CreateAiConversationRequest {
   actor: VerifiedActor;
@@ -126,6 +141,10 @@ export interface AiMessageItem {
   actions?: AiAction[];
   /** USER only: the turn failed, so no answer follows. */
   isFailed?: boolean;
+  /** USER only: a question for the store. The assistant does not answer it. */
+  storeQuestionStatus?: StoreQuestionStatus;
+  /** ASSISTANT only: a Manager wrote this, for the message with this id. */
+  answersMessageId?: string;
 }
 
 export interface ListAiMessagesResponse {
@@ -161,6 +180,72 @@ export interface ClaimGuestAiConversationsResponse {
   claimedCount: number;
 }
 
+/** AI-006. Not for an anonymous guest session. */
+export interface AskStoreRequest {
+  actor: VerifiedActor;
+  conversationId: string;
+  question: string;
+}
+
+export interface StoreQuestionContext {
+  role: 'USER' | 'ASSISTANT';
+  content: string;
+  createdAt: string;
+}
+
+export interface StoreQuestion {
+  id: string;
+  conversationId: string;
+  /** `users.id` of an account or of a guest who proved a phone or email. */
+  customerUserId: string;
+  question: string;
+  status: StoreQuestionStatus;
+  askedAt: string;
+  /** Only when ANSWERED. */
+  answer?: string;
+  answeredByUserId?: string;
+  answeredAt?: string;
+  /** Of one question only: at most 20 messages before it, oldest first. */
+  earlierMessages?: StoreQuestionContext[];
+}
+
+export interface ListStoreQuestionsRequest {
+  /** WAITING: who waits longest first. ANSWERED: newest answer first. */
+  status: StoreQuestionStatus;
+  page: number;
+  limit: number;
+}
+
+export interface ListStoreQuestionsResponse {
+  items?: StoreQuestion[];
+  total?: number;
+}
+
+export interface GetStoreQuestionRequest {
+  questionId: string;
+}
+
+export interface AnswerStoreQuestionRequest {
+  actor: VerifiedActor;
+  questionId: string;
+  answer: string;
+}
+
+export interface StoreQuestionServiceClient {
+  listStoreQuestions(
+    request: ListStoreQuestionsRequest,
+    metadata?: Metadata,
+  ): Observable<ListStoreQuestionsResponse>;
+  getStoreQuestion(
+    request: GetStoreQuestionRequest,
+    metadata?: Metadata,
+  ): Observable<StoreQuestion>;
+  answerStoreQuestion(
+    request: AnswerStoreQuestionRequest,
+    metadata?: Metadata,
+  ): Observable<StoreQuestion>;
+}
+
 export interface ConsultationServiceClient {
   createAiConversation(
     request: CreateAiConversationRequest,
@@ -182,4 +267,8 @@ export interface ConsultationServiceClient {
     request: ClaimGuestAiConversationsRequest,
     metadata?: Metadata,
   ): Observable<ClaimGuestAiConversationsResponse>;
+  askStore(
+    request: AskStoreRequest,
+    metadata?: Metadata,
+  ): Observable<AiMessageItem>;
 }

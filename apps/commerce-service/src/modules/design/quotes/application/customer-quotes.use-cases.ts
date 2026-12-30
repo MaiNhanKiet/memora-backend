@@ -128,6 +128,19 @@ export class CustomerQuotesUseCases {
     );
   }
 
+  /** To go on from an earlier version. What was changed since is lost; every version that was sent stays. */
+  async restore({
+    actor,
+    requestId,
+  }: QuoteRequestActionRequest): Promise<QuoteVersion> {
+    const { customerId } = requireSignedInCustomer(actor);
+    if (!isUUID(requestId)) throw refusal(QUOTE_REASONS.REQUEST_NOT_FOUND);
+    return this.show(
+      customerId,
+      await this.quotes.restore(customerId, requestId),
+    );
+  }
+
   async accept({ actor, quoteId }: QuoteAnswerRequest): Promise<QuoteVersion> {
     const { customerId } = requireSignedInCustomer(actor);
     if (!isUUID(quoteId)) throw refusal(QUOTE_REASONS.NOT_FOUND);

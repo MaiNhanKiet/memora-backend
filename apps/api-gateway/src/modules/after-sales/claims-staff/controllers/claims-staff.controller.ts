@@ -238,6 +238,7 @@ export class ClaimsStaffController {
         services: body.services?.map(toProposedService),
         customerAgreed: body.customerAgreed,
         days: body.days ?? undefined,
+        storeFault: body.storeFault,
         amountVnd: body.amountVnd ? String(body.amountVnd) : undefined,
         sourcePaymentId: body.sourcePaymentId ?? undefined,
         notRepairable: body.notRepairable,

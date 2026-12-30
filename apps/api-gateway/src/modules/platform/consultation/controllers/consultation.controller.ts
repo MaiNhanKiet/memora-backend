@@ -23,6 +23,7 @@ import { toActorFromUserOrGuest } from '../../../../common/grpc/verified-actor';
 import { IamGrpcClient } from '../../../iam/clients/iam-grpc.client';
 import { ConsultationGrpcClient } from '../../clients/consultation-grpc.client';
 import {
+  ApiAskStoreDocs,
   ApiClaimGuestAiConversationsDocs,
   ApiCreateAiConversationDocs,
   ApiListAiConversationsDocs,
@@ -30,12 +31,15 @@ import {
   ApiSendAiMessageDocs,
 } from '../docs/consultation.swagger';
 import {
+  AskStoreBodyDto,
   CreateAiConversationBodyDto,
   CursorPageQueryDto,
   SendAiMessageBodyDto,
+  type AiMessageItemDto,
   type ClaimGuestAiConversationsResponseDto,
 } from '../dto/consultation.dto';
 import {
+  toAiMessageItemDto,
   toListAiConversationsHttp,
   toListAiMessagesHttp,
   toSendAiMessageHttp,
@@ -140,6 +144,27 @@ export class ConsultationController {
       ...(body.templateId === undefined ? {} : { templateId: body.templateId }),
     });
     return toSendAiMessageHttp(response);
+  }
+
+  // [AI-006] POST /api/v1/ai/conversations/:conversationId/store-questions
+  /** Not for a guest session alone: the Manager has to know who asks. */
+  @Post(':conversationId/store-questions')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiAllowGuest({ verified: true })
+  @ApiAskStoreDocs()
+  async askStore(
+    @CurrentUser() user: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
+    @Param('conversationId', ParseUUIDPipe) conversationId: string,
+    @Body() { question }: AskStoreBodyDto,
+  ): Promise<AiMessageItemDto> {
+    return toAiMessageItemDto(
+      await this.consultationClient.askStore({
+        actor: toActorFromUserOrGuest(user, guest),
+        conversationId,
+        question,
+      }),
+    );
   }
 
   // [AI-003] GET /api/v1/ai/conversations/:conversationId/messages

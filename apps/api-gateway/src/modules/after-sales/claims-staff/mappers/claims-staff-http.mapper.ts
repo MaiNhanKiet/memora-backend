@@ -81,6 +81,7 @@ export function toStaffClaimDto(detail: ClaimStaffDetail): StaffClaimDto {
     staffActions: detail.staffActions ?? [],
     needsPickupCode: detail.needsPickupCode ?? false,
     proposals: detail.proposals ?? [],
+    exchangeNeedsStoreFault: detail.exchangeNeedsStoreFault ?? false,
     refundOffer: refundOffer
       ? {
           maxAmountVnd: toSafeInt64(refundOffer.maxAmountVnd),

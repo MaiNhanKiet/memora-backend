@@ -382,7 +382,7 @@ export const NOTIFICATION_CATALOG: Readonly<
       v.cancelledDate
         ? [
             `Rất tiếc, cửa hàng không giao được đơn ${v.orderCode} vào ngày ${v.cancelledDate} như đã hẹn.`,
-            'Mở đơn hàng để chọn ngày khác, bạn không phải trả thêm khoản nào.',
+            'Mở đơn hàng để chọn ngày khác hoặc đến nhận tại cửa hàng, bạn không phải trả thêm khoản nào.',
           ]
         : [
             `Đơn ${v.orderCode} chưa giao được và nhẫn đang ở cửa hàng.`,
@@ -678,6 +678,12 @@ export const NOTIFICATION_CATALOG: Readonly<
     title: (v) => `Yêu cầu ${v.claimNo} đã hoàn tất`,
     body: () => ['Cảm ơn bạn. Mở yêu cầu để xem lại kết quả xử lý.'],
   },
+  STORE_QUESTION_ANSWERED: {
+    required: ['actionPath'],
+    email: false,
+    title: () => 'Cửa hàng đã trả lời câu hỏi của bạn',
+    body: () => ['Mở khung chat để đọc câu trả lời.'],
+  },
   // --- Staff ---
   QUOTE_REVIEW_NEEDED: {
     required: ['designName', 'versionNo', 'actionPath'],
@@ -919,6 +925,14 @@ export const NOTIFICATION_CATALOG: Readonly<
     facts: (v) => facts('Số tiền hoàn', v.amount, 'Đơn hàng', v.orderCode),
   },
   // `news`: what the customer did. The old flow does not send it.
+  STORE_QUESTION_RECEIVED: {
+    required: ['actionPath'],
+    email: false,
+    title: () => 'Có câu hỏi mới từ khách',
+    body: () => [
+      'Khách gửi câu hỏi cho cửa hàng trong khung chat và đang chờ trả lời.',
+    ],
+  },
   CLAIM_SUBMITTED: {
     required: ['claimNo', 'actionPath'],
     choices: { news: ['NEW', 'ANSWERED', 'AGREED', 'REFUSED'] },

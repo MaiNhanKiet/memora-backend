@@ -52,10 +52,10 @@ import {
   triage,
 } from '../../claims-shared/domain/claim-decisions';
 import {
-  canExchange,
   handoverOf,
   hasPickupCode,
   proposalRefusal,
+  requireExchange,
   requireStep,
 } from '../../claims-shared/domain/claim-steps';
 import { requireMoneyBack } from '../../claims-shared/domain/money-back';
@@ -162,7 +162,10 @@ export class ClaimDecisionsUseCases {
         CLAIM_RESOLUTIONS,
       );
       const note = requireText('note', request.note);
-      const { services, days, refund } = readPlan(resolution, request);
+      const { services, days, isStoreFault, refund } = readPlan(
+        resolution,
+        request,
+      );
       const isAgreed = request.customerAgreed === true;
       const [serviceWarrantyDays, directReturnDays, holidays] =
         await Promise.all([
@@ -180,6 +183,7 @@ export class ClaimDecisionsUseCases {
           isAgreed,
           // Only when there are any: the same repair as before is the same request.
           ...(days === undefined ? [] : [days]),
+          ...(isStoreFault ? ['STORE_FAULT'] : []),
           ...(refund
             ? [
                 String(refund.amountVnd),
@@ -202,11 +206,12 @@ export class ClaimDecisionsUseCases {
               directReturnDays,
             );
           }
-          if (
-            resolution === 'EXCHANGE' &&
-            !canExchange(found, await offers(serviceWarrantyDays))
-          ) {
-            throw new Refusal(CLAIM_REASONS.EXCHANGE_NOT_POSSIBLE);
+          if (resolution === 'EXCHANGE') {
+            requireExchange(
+              found,
+              await offers(serviceWarrantyDays),
+              isStoreFault === true,
+            );
           }
           const lines =
             resolution === 'REPAIR'
@@ -218,7 +223,7 @@ export class ClaimDecisionsUseCases {
               : [];
           return propose(
             found,
-            { resolution, note, lines, days, refund },
+            { resolution, note, lines, days, isStoreFault, refund },
             isAgreed,
             at,
           );

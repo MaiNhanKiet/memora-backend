@@ -150,6 +150,12 @@ export class ClaimProposalDto {
   durationDays!: number;
 
   @ApiProperty({
+    description:
+      'EXCHANGE: the store lost the ring or broke it, so it is made again for free without a warranty too',
+  })
+  storeFault!: boolean;
+
+  @ApiProperty({
     type: String,
     format: 'date',
     nullable: true,

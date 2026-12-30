@@ -291,6 +291,10 @@ export interface QuoteServiceClient {
     request: QuoteRequestActionRequest,
     metadata?: Metadata,
   ): Observable<QuoteVersion>;
+  restoreQuoteVersion(
+    request: QuoteRequestActionRequest,
+    metadata?: Metadata,
+  ): Observable<QuoteVersion>;
   acceptQuote(
     request: QuoteAnswerRequest,
     metadata?: Metadata,

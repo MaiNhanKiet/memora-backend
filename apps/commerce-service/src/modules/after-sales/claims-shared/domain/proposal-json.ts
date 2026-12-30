@@ -9,7 +9,7 @@ import {
 
 /**
  * A proposal in `changes` of its `CLAIM_PROPOSED` entry. It is the only place that says which stones and how
- * much metal a repair takes, how long a new ring takes, and which account money goes back to.
+ * much metal a repair takes, how long a new ring takes and why it is free, and which account money goes back to.
  */
 interface ServiceJson {
   readonly service_id: string;
@@ -32,12 +32,13 @@ interface RefundJson {
 }
 
 export function toProposalJson(proposal: NewProposal): Prisma.InputJsonObject {
-  const { resolution, note, lines, days, refund } = proposal;
+  const { resolution, note, lines, days, isStoreFault, refund } = proposal;
   return {
     resolution,
     note,
     amount_vnd: Number(amountOfProposal(proposal)),
     ...(days !== undefined && { days }),
+    ...(isStoreFault && { store_fault: true }),
     ...(refund?.sourcePaymentId && {
       source_payment_id: refund.sourcePaymentId,
     }),
@@ -69,6 +70,7 @@ export function readProposalJson(
     resolution: changes.resolution as ClaimResolution,
     note: changes.note as string,
     days: changes.days as number | undefined,
+    isStoreFault: changes.store_fault === true || undefined,
     refund: changes.resolution === 'REFUND' ? readRefund(changes) : undefined,
     lines: services.map((line): NewLine => ({
       serviceId: line.service_id,

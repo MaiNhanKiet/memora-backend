@@ -30,6 +30,8 @@ export interface MoneyBack {
 export interface PlanDetails {
   /** Of an EXCHANGE: working days to make the ring again. */
   readonly days?: number;
+  /** Of an EXCHANGE: the store lost the ring or broke it. */
+  readonly isStoreFault?: boolean;
   /** Of a REFUND. */
   readonly refund?: MoneyBack;
 }

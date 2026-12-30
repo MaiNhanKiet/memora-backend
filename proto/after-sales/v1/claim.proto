@@ -122,6 +122,8 @@ message ClaimProposal {
   // Both for staff only, and only for a REFUND.
   optional string source_payment_id = 8;
   bool not_repairable = 9;
+  // Only of an EXCHANGE: the store lost the ring or broke it, so it is free without a warranty too.
+  bool store_fault = 10;
 }
 
 message ClaimTimelineEntry {
@@ -299,6 +301,8 @@ message ClaimStaffDetail {
   optional ClaimRefund refund = 24;
   // HAND_BACK works only with the code of the customer. Only while HAND_BACK is possible.
   bool needs_pickup_code = 25;
+  // EXCHANGE only with `store_fault`: no warranty covers the ring.
+  bool exchange_needs_store_fault = 26;
 }
 
 message ClaimRefundOffer {
@@ -509,6 +513,8 @@ message ClaimProposeRequest {
   optional string source_payment_id = 9;
   // The ring cannot be repaired.
   bool not_repairable = 10;
+  // Only for EXCHANGE: the store lost the ring or broke it. `note` says what happened.
+  bool store_fault = 11;
 }
 
 message ClaimEscalateRequest {

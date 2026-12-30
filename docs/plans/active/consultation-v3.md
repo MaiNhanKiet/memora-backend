@@ -57,6 +57,20 @@ Added later the same day (`feat/platform-v3-closing-details`):
 - Prices are not kept: the page reads today's from the catalog with `ringTemplateIds`.
 - 429 `CONSULTATION_RATE_LIMITED` says how long to wait: `details: [{ code: "RETRY_AFTER_SECONDS", message: "420" }]`, until the ten minutes or the day (UTC) are over.
 
+Questions for the store, added 2026-12-30 (`feat/ordering-v3-five-gaps`), MF01:
+
+| API | Route | Notes |
+|---|---|---|
+| C6 | `POST /ai/conversations/:conversationId/store-questions` | `{ question }`. An account or a guest who proved a phone. The assistant does not answer it |
+| T1 | `GET /admin/store-questions` | `status` WAITING (oldest first) or ANSWERED, pages; with the name and contact of the customer from IAM |
+| T2 | `GET /admin/store-questions/:questionId` | Also at most 20 messages from before the question |
+| T3 | `POST /admin/store-questions/:questionId/answer` | `{ answer }`, once. The customer reads it in the chat |
+
+- T1 to T3 need `knowledge.manage`. No table or column: the question and the answer are messages, the state is `metadata.to_store` of the question, and the answer has `metadata.answers_message_id` and `answered_by_user_id`. C4 gives `storeQuestionStatus` and `answersMessageId`, never who answered.
+- Both count as messages for the limit and the masking, and neither is sent to the model.
+- `STORE_QUESTION_RECEIVED` to the Managers and `STORE_QUESTION_ANSWERED` to the customer, in the app only.
+- 404 `STORE_QUESTION_NOT_FOUND`, 409 `STORE_QUESTION_ANSWERED`.
+
 ## 3. Part 9a: rings the chat suggests
 
 A read-only RPC in `catalog.v1`, answered from the V3 catalog, prices and stock. Only what a customer can buy now is suggested. The "price from" is the one of the catalog page, for the asked material and stone, with the engraving fee when an engraving is asked for. A Preset ring without stock is "hết hàng", not "đặt làm": V3 does not order it. A ring the customer names is found by code or name: found, several, not sold, not found.
@@ -119,7 +133,6 @@ How it turned out:
 ## 6. Open
 
 - How long messages of anonymous guests are kept (V3 document, section 9): not decided, nothing is deleted.
-- MF01 sends hard questions on to the Manager. Neither the old system nor the V3 design has a place for it: not built.
 - The Python service reads one bucket (`S3_BUCKET`). On the server it must be the bucket of `EXPERIENCE_OBJECT_STORAGE_*`.
 - The index of V3 starts empty. With documents of the old system in it, every answer that cites one is hidden.
 - The old and the new system must not share one queue Redis: the name of the knowledge queue is the same.
@@ -138,3 +151,15 @@ How it turned out:
 | Live: 9b | 40 PASS |
 | Live again: production, deliveries, failed deliveries | 313 PASS |
 | The real LightRAG, a real model, PayOS, the server | NOT RUN |
+
+The five gaps of 2026-12-30 (Q6 of the quotes, a day the store cancels, `storeFault`, the pickup code of an order, C6 and T1 to T3):
+
+| Check | Result |
+|---|---|
+| `tsc`, `eslint` of the changed files, `proto:check`, boundaries, guardrails | PASS |
+| `jest`, whole suite before its old expectations were changed | 2806 PASS, 36 FAIL: the changed answers, and one spec of deleted code that cannot load |
+| `jest` of the changed and new specs after that | PASS |
+| `nest build` of the four applications | PASS |
+| Live, two Gateways and two Commerce, stand-ins of PayOS and LightRAG | 57 of 57 PASS |
+| Live again: production, counter, failed and lost deliveries | 350 PASS; 3 lines expect only `CHOOSE_DELIVERY_DATE` after a parcel came back, where `COLLECT_AT_STORE` is now offered too |
+| Specs on a real PostgreSQL and Redis, the server, real services | NOT RUN |

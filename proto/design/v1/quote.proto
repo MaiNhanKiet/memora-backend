@@ -22,6 +22,8 @@ service QuoteService {
   // Newest version first.
   rpc ListQuoteVersions (DesignRequest) returns (QuoteVersionListResponse);
   rpc CancelQuoteRequest (QuoteRequestActionRequest) returns (QuoteVersion);
+  // The design becomes this version again, to be worked on. In the cart it leaves the cart.
+  rpc RestoreQuoteVersion (QuoteRequestActionRequest) returns (QuoteVersion);
   // The design becomes this version again and goes into the cart.
   rpc AcceptQuote (QuoteAnswerRequest) returns (QuoteVersion);
   rpc RejectQuote (QuoteAnswerRequest) returns (QuoteVersion);

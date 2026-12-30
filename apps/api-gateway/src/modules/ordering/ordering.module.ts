@@ -16,6 +16,7 @@ import {
   shortagesGrpcClientOptions,
 } from './clients/shortages-grpc.client';
 import { OrderHandoverController } from './order-handover/controllers/order-handover.controller';
+import { OrderPickupCodesController } from './order-handover/controllers/order-pickup-codes.controller';
 import { AdminOrdersController } from './order-management/controllers/admin-orders.controller';
 import { AdminPaymentsController } from './payments/controllers/admin-payments.controller';
 import { AdminRefundsController } from './payments/controllers/admin-refunds.controller';
@@ -41,6 +42,7 @@ import { OrderShortagesController } from './shortages/controllers/order-shortage
   controllers: [
     CheckoutOrdersController,
     AdminOrdersController,
+    OrderPickupCodesController,
     OrderHandoverController,
     OrderShortagesController,
     AdminShortagesController,

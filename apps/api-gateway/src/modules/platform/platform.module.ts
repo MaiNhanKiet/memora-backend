@@ -7,6 +7,8 @@ import {
 import { ConsultationModule } from './consultation/consultation.module';
 import { KnowledgeAdminController } from './knowledge-admin/controllers/knowledge-admin.controller';
 import { UploaderNames } from './knowledge-admin/uploader-names';
+import { StoreQuestionsController } from './store-questions/controllers/store-questions.controller';
+import { StoreQuestionPeople } from './store-questions/people';
 import { AssetsModule } from './assets/assets.module';
 import { AuditModule } from './audit/audit.module';
 import { SettingsModule } from './settings/settings.module';
@@ -35,6 +37,7 @@ import { IamClientsModule } from '../iam/clients/iam-clients.module';
   ],
   controllers: [
     KnowledgeAdminController,
+    StoreQuestionsController,
     // Before NotificationsController: `stream` must not match `:notificationId`.
     NotificationStreamController,
     NotificationsController,
@@ -43,6 +46,7 @@ import { IamClientsModule } from '../iam/clients/iam-clients.module';
   providers: [
     KnowledgeGrpcClient,
     UploaderNames,
+    StoreQuestionPeople,
     NotificationGrpcClient,
     NotificationRealtimeSubscriber,
     NotificationStreamService,

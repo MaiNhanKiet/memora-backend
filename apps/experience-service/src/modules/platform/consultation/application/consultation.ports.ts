@@ -1,4 +1,8 @@
-import type { AiLanguage, RingNameStatus } from '@app/contracts';
+import type {
+  AiLanguage,
+  RingNameStatus,
+  StoreQuestionStatus,
+} from '@app/contracts';
 import type {
   AnalysisResult,
   ConversationOwner,
@@ -44,6 +48,12 @@ export interface SaveTurnInput {
   answer?: StoredMessage;
 }
 
+export interface SavedTurn {
+  questionId: string;
+  askedAt: Date;
+  assistantMessageId?: string;
+}
+
 /** `platform.chat_messages`: a conversation is the messages with one `conversation_id`. */
 export abstract class ConsultationRepository {
   /** Null: no message. `userId` null: a guest session owns it, and only Redis knows which. */
@@ -58,9 +68,7 @@ export abstract class ConsultationRepository {
     limit: number,
   ): Promise<MessageRecord[]>;
   /** The owner that the messages have already wins. Null: this user does not exist any more. */
-  abstract saveTurn(
-    input: SaveTurnInput,
-  ): Promise<{ assistantMessageId?: string } | null>;
+  abstract saveTurn(input: SaveTurnInput): Promise<SavedTurn | null>;
   /** Oldest first. */
   abstract listMessages(
     conversationId: string,
@@ -78,6 +86,38 @@ export abstract class ConsultationRepository {
     conversationIds: string[],
     userId: string,
   ): Promise<number>;
+}
+
+export interface StoreQuestionRecord {
+  id: string;
+  conversationId: string;
+  customerUserId: string;
+  question: string;
+  status: StoreQuestionStatus;
+  askedAt: Date;
+  answer: { text: string; byUserId: string; at: Date } | null;
+}
+
+/** The questions for the store among the messages. */
+export abstract class StoreQuestions {
+  /** WAITING: who waits longest first. ANSWERED: newest answer first. */
+  abstract list(
+    status: StoreQuestionStatus,
+    page: number,
+    limit: number,
+  ): Promise<{ items: StoreQuestionRecord[]; total: number }>;
+  abstract find(questionId: string): Promise<StoreQuestionRecord | null>;
+  /** What was said before the question: the last `limit` messages, oldest first. */
+  abstract earlierMessages(
+    questionId: string,
+    limit: number,
+  ): Promise<Pick<MessageRecord, 'role' | 'content' | 'createdAt'>[]>;
+  /** False: it has an answer, or there is no such question. */
+  abstract answer(
+    questionId: string,
+    text: string,
+    staffUserId: string,
+  ): Promise<boolean>;
 }
 
 export interface NewConversation {

@@ -7,6 +7,7 @@ import {
   type MessageRecord,
   type PageCursor,
   type SaveTurnInput,
+  type SavedTurn,
   type StoredMessage,
 } from '../application/consultation.ports';
 import { titleFrom } from '../domain/conversation-title';
@@ -71,9 +72,7 @@ export class PrismaConsultationRepository extends ConsultationRepository {
     }));
   }
 
-  async saveTurn(
-    input: SaveTurnInput,
-  ): Promise<{ assistantMessageId?: string } | null> {
+  async saveTurn(input: SaveTurnInput): Promise<SavedTurn | null> {
     try {
       return await this.trySaveTurn(input);
     } catch (error: unknown) {
@@ -172,11 +171,9 @@ export class PrismaConsultationRepository extends ConsultationRepository {
     userId,
     question,
     answer,
-  }: SaveTurnInput): Promise<{ assistantMessageId?: string }> {
+  }: SaveTurnInput): Promise<SavedTurn> {
     return this.prisma.$transaction(async (tx) => {
-      // Two turns of one conversation at once keep each question next to its answer.
-      await tx.$executeRaw`
-        SELECT pg_advisory_xact_lock(hashtextextended(${`chat:${conversationId}`}, 0))`;
+      await lockConversation(tx, conversationId);
       const [stored] = await tx.$queryRaw<
         [{ last: Date | null; ownerId: string | null; hasUnowned: boolean }]
       >`
@@ -209,12 +206,22 @@ export class PrismaConsultationRepository extends ConsultationRepository {
           },
           select: { id: true },
         });
-      await add('USER', question, askedAt);
-      if (answer === undefined) return {};
+      const { id: questionId } = await add('USER', question, askedAt);
+      const saved = { questionId, askedAt: new Date(askedAt) };
+      if (answer === undefined) return saved;
       const { id } = await add('ASSISTANT', answer, askedAt + 1);
-      return { assistantMessageId: id };
+      return { ...saved, assistantMessageId: id };
     }, SAVE_TURN_TRANSACTION);
   }
+}
+
+/** Two turns of one conversation at once keep each question next to its answer. */
+export async function lockConversation(
+  tx: Prisma.TransactionClient,
+  conversationId: string,
+): Promise<void> {
+  await tx.$executeRaw`
+    SELECT pg_advisory_xact_lock(hashtextextended(${`chat:${conversationId}`}, 0))`;
 }
 
 function toJson(metadata: MessageMetadata): Prisma.InputJsonObject {

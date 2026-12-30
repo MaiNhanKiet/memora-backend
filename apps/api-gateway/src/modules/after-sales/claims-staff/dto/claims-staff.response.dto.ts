@@ -394,6 +394,12 @@ export class StaffClaimDto extends OmitType(ClaimDto, ['proposal']) {
   proposals!: ClaimResolution[];
 
   @ApiProperty({
+    description:
+      'No warranty covers the ring: EXCHANGE only with `storeFault`, when the store lost it or broke it',
+  })
+  exchangeNeedsStoreFault!: boolean;
+
+  @ApiProperty({
     type: ClaimRefundOfferDto,
     nullable: true,
     description: 'For a REFUND, as long as one can be proposed',

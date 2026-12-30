@@ -48,6 +48,7 @@ Removed: `GET /design/drafts/:id`, `POST /design/drafts/:id/duplicate`, `POST /d
 | Q3 | `POST /quote-requests/:requestId/cancel` | `quote.request` |
 | Q4 | `POST /quotes/:quoteId/accept` | `quote.request` |
 | Q5 | `POST /quotes/:quoteId/reject` | `quote.request` |
+| Q6 | `POST /quote-requests/:requestId/restore` | `quote.request` |
 | M1 | `GET /admin/quote-requests` | `quote.assess` or `quote.approve` |
 | M2 | `GET /admin/quote-requests/:requestId` | `quote.assess` or `quote.approve` |
 | M3 | `POST /admin/quote-requests/:requestId/assess` | `quote.assess` |
@@ -148,6 +149,7 @@ Design document 3.2, 3.3, 5.1, 5.2 and DES-04 to DES-19. Decisions on top of it:
 - Q4 in one transaction with the design locked: the quote is SENT and in time, the design is not ORDERED; the design gets the config, name excepted, blank and model of that version, `ai_versions` kept, and IN_CART; other open quotes of the design become CANCELLED with a reason. Accepted twice: 200.
 - Leaving the cart (DELETE, or an edit of the design): the ACCEPTED quote is SENT again with `responded_at` NULL, or EXPIRED, and the design is DRAFT. A Custom line of the cart takes its price from the quote; issues: `QUOTE_EXPIRED`, stock of stones and approved blank.
 - Q5 `{ reason? }`, only SENT.
+- Q6, added 2026-12-30: the design becomes this version again, name excepted and `ai_versions` kept, as a DRAFT to be worked on. Every version stays in the history. What was changed since and never sent is lost. A design in the cart leaves the cart and its quote is SENT again. 409 `DESIGN_ORDERED`. A version a Jeweler refused still cannot be sent unchanged (Q1).
 - M6 `{ reason }`: APPROVED without any quote and no other PENDING request; `technical_spec` is kept; audit `QUOTE_REQUEST_RETURNED` with the old numbers. Also audited: `QUOTE_REQUEST_ASSESSED`, `QUOTE_SENT`.
 - Notices after the commit, one event key each, a failure is only logged: `QUOTE_REVIEW_NEEDED` to JEWELER (Q1, M6), `QUOTE_PRICING_NEEDED` to MANAGER (M3 approved), `QUOTE_RESULT` to the customer (M3 not approved, M5).
 - Staff see the model of a customer through a short link from Experience (`with_private_links` on `ResolveAssets`, never for FINGERPRINT), only MODEL_3D.

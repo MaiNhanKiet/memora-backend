@@ -4,6 +4,7 @@ import { status as GrpcStatus } from '@grpc/grpc-js';
 import { ReasonedException } from '@app/common';
 import {
   RETRY_AFTER_SECONDS,
+  STORE_QUESTION_REASONS,
   type ConsultationErrorCode,
 } from '@app/contracts';
 
@@ -33,4 +34,22 @@ export function consultationTimeout(): RpcException {
     code: GrpcStatus.DEADLINE_EXCEEDED,
     message: code,
   });
+}
+
+export function storeQuestionNotFound(): ReasonedException {
+  const code = STORE_QUESTION_REASONS.NOT_FOUND;
+  return new ReasonedException(HttpStatus.NOT_FOUND, code, [
+    { code, message: 'Không tìm thấy câu hỏi này.' },
+  ]);
+}
+
+export function storeQuestionAnswered(): ReasonedException {
+  const code = STORE_QUESTION_REASONS.ANSWERED;
+  return new ReasonedException(HttpStatus.CONFLICT, code, [
+    {
+      code,
+      message:
+        'Câu hỏi này đã được trả lời. Vui lòng tải lại trang để đọc câu trả lời.',
+    },
+  ]);
 }

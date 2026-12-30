@@ -1,9 +1,11 @@
 import type {
+  AiMessageItem,
   ListAiConversationsResponse,
   ListAiMessagesResponse,
   SendAiMessageResponse,
 } from '@app/contracts';
 import type {
+  AiMessageItemDto,
   ListAiConversationsResponseDto,
   ListAiMessagesResponseDto,
   SendAiMessageResponseDto,
@@ -49,18 +51,24 @@ export function toListAiMessagesHttp(
   response: ListAiMessagesResponse,
 ): ListAiMessagesResponseDto {
   return {
-    items: (response.items ?? []).map((item) => ({
-      id: item.id,
-      role: item.role,
-      content: item.content,
-      clarifyingQuestion: emptyToNull(item.clarifyingQuestion),
-      references: item.references ?? [],
-      ringTemplateIds: item.ringTemplateIds ?? [],
-      createdAt: item.createdAt,
-      actions: item.actions ?? [],
-      isFailed: item.isFailed ?? false,
-    })),
+    items: (response.items ?? []).map(toAiMessageItemDto),
     nextCursor: emptyToNull(response.nextCursor),
+  };
+}
+
+export function toAiMessageItemDto(item: AiMessageItem): AiMessageItemDto {
+  return {
+    id: item.id,
+    role: item.role,
+    content: item.content,
+    clarifyingQuestion: emptyToNull(item.clarifyingQuestion),
+    references: item.references ?? [],
+    ringTemplateIds: item.ringTemplateIds ?? [],
+    createdAt: item.createdAt,
+    actions: item.actions ?? [],
+    isFailed: item.isFailed ?? false,
+    storeQuestionStatus: item.storeQuestionStatus ?? null,
+    answersMessageId: item.answersMessageId ?? null,
   };
 }
 

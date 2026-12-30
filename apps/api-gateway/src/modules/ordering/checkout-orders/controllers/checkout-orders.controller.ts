@@ -30,11 +30,13 @@ import {
   ApiCancelOrderDocs,
   ApiChangeFulfillmentDocs,
   ApiGetOrderDocs,
+  ApiGetOrderPickupCodeDocs,
   ApiGetOrderRingDocs,
   ApiGetOrderTimelineDocs,
   ApiListOrdersDocs,
   ApiPlaceOrderDocs,
   ApiPreviewOrderDocs,
+  ApiRenewOrderPickupCodeDocs,
 } from '../docs/checkout-orders.swagger';
 import {
   CancelOrderBodyDto,
@@ -46,6 +48,7 @@ import {
 import type {
   OrderDto,
   OrderListItemDto,
+  OrderPickupCodeDto,
   OrderPreviewDto,
   OrderRingDto,
   OrderTimelineEntryDto,
@@ -139,6 +142,39 @@ export class CheckoutOrdersController {
   ): Promise<OrderDto> {
     const actor = toActorFromUserOrGuest(user, guest);
     return toOrderDto(await this.orders.getOrder({ actor, orderId }));
+  }
+
+  @Get(':orderId/pickup-code')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiGetOrderPickupCodeDocs()
+  async pickupCode(
+    @CurrentUser() user: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+  ): Promise<OrderPickupCodeDto> {
+    const actor = toActorFromUserOrGuest(user, guest);
+    const { code, expiresAt } = await this.orders.getOrderPickupCode({
+      actor,
+      orderId,
+    });
+    return { code, expiresAt };
+  }
+
+  @Post(':orderId/pickup-code')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiRenewOrderPickupCodeDocs()
+  async renewPickupCode(
+    @CurrentUser() user: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+  ): Promise<OrderPickupCodeDto> {
+    const actor = toActorFromUserOrGuest(user, guest);
+    const { code, expiresAt } = await this.orders.renewOrderPickupCode({
+      actor,
+      orderId,
+    });
+    return { code, expiresAt };
   }
 
   @Get(':orderId/timeline')

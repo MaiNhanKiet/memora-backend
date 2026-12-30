@@ -13,6 +13,7 @@ export async function completeOrder(
     warrantyMonths,
     actorUserId,
     recipientName,
+    checkedBy,
     note,
     now,
   }: {
@@ -23,6 +24,8 @@ export async function completeOrder(
     readonly actorUserId: string;
     /** Who received them. */
     readonly recipientName: string;
+    /** How the staff of the store knew them. A shipper always has the code. */
+    readonly checkedBy?: 'PICKUP_CODE' | 'STAFF';
     readonly note?: string;
     readonly now: Date;
   },
@@ -45,6 +48,7 @@ export async function completeOrder(
       status: [order.status, 'COMPLETED'],
       received_by: [null, recipientName],
       warranty_expires_at: [null, warrantyUntil.toISOString()],
+      ...(checkedBy && { checked_by: [null, checkedBy] }),
       ...(note && { note: [null, note] }),
     },
   });

@@ -281,6 +281,8 @@ export interface ClaimProposal {
   amountVnd: string;
   /** Working days of all services, or to make the ring again. */
   durationDays?: number;
+  /** Only of an EXCHANGE: the store lost the ring or broke it, so it is free without a warranty too. */
+  storeFault?: boolean;
   /** `YYYY-MM-DD`. Only with the ring in the store; no promise. */
   expectedDate?: string;
   acceptedAt?: string;
@@ -458,6 +460,8 @@ export interface ClaimStaffDetail {
   workOrder?: ClaimWorkOrder;
   /** What can be proposed now. Only a Manager proposes EXCHANGE and REFUND. */
   proposals?: ClaimResolution[];
+  /** EXCHANGE only with `storeFault`: no warranty covers the ring. */
+  exchangeNeedsStoreFault?: boolean;
   /** Only while something can be proposed. */
   refundOffer?: ClaimRefundOffer;
   /** The money that goes back for this claim. */
@@ -649,6 +653,8 @@ export interface ClaimProposeRequest extends ClaimRequest {
   customerAgreed?: boolean;
   /** Only for EXCHANGE, and needed there: working days to make the ring again. */
   days?: number;
+  /** Only for EXCHANGE: the store lost the ring or broke it. `note` says what happened. */
+  storeFault?: boolean;
   /** Only for REFUND, and needed there. */
   amountVnd?: string;
   /** Only for REFUND: the payment whose account gets the money. Absent: the newest that can. */
