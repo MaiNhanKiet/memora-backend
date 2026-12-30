@@ -3,6 +3,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsNotEmpty,
   IsString,
   IsUUID,
@@ -80,6 +81,12 @@ export class ChooseMemoryTemplateBodyDto extends MemoryChangeBodyDto {
   @ApiProperty({ format: 'uuid', description: 'From `GET /memory/templates`' })
   @IsUUID()
   templateId!: string;
+}
+
+export class MemorySignatureBodyDto {
+  @ApiProperty()
+  @IsBoolean()
+  visible!: boolean;
 }
 
 export class MemoryPinBodyDto {

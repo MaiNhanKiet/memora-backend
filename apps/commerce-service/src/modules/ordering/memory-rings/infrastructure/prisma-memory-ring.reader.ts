@@ -1,10 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { isUUID } from 'class-validator';
-import type {
-  MemoryRing,
-  ScannedEngraving,
-  ScannedPlacement,
-  ScannedRing,
+import {
+  RING_SIGNATURE_TYPES,
+  type MemoryRing,
+  type RingSignature,
+  type RingSignatureType,
+  type ScannedEngraving,
+  type ScannedPlacement,
+  type ScannedRing,
 } from '@app/contracts';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { readSnapshot } from '../../../shared/orders/design-snapshot';
@@ -138,6 +141,24 @@ export class PrismaMemoryRingReader implements MemoryRingReader {
         ? engravingOf(wave.zone_code, wave.artwork_asset_id, config)
         : undefined,
     };
+  }
+
+  async signature(ringItemId: string): Promise<RingSignature> {
+    const row = await this.prisma.ring_engravings.findFirst({
+      where: {
+        ring_item_id: ringItemId,
+        engraving_type: { in: [...RING_SIGNATURE_TYPES] },
+        artwork_asset_id: { not: null },
+      },
+      select: { engraving_type: true, artwork_asset_id: true },
+      orderBy: { zone_code: 'asc' },
+    });
+    return row?.artwork_asset_id
+      ? {
+          engravingType: row.engraving_type as RingSignatureType,
+          artworkAssetId: row.artwork_asset_id,
+        }
+      : {};
   }
 
   async usedFiles(assetIds: readonly string[]): Promise<string[]> {

@@ -1,4 +1,4 @@
-import type { MemoryRing, ScannedRing } from '@app/contracts';
+import type { MemoryRing, RingSignature, ScannedRing } from '@app/contracts';
 
 export const MEMORY_RING_READER = Symbol('MEMORY_RING_READER');
 
@@ -18,6 +18,8 @@ export interface MemoryRingReader {
   scannable(ringItemIds: readonly string[]): Promise<ScannableRing[]>;
   /** The links are not signed yet. */
   scanned(ringItemId: string): Promise<ScannedRing | undefined>;
+  /** Empty: no sound wave and no fingerprint, or no drawing of it yet. */
+  signature(ringItemId: string): Promise<RingSignature>;
   /** Those a claim or an engraving source points to. */
   usedFiles(assetIds: readonly string[]): Promise<string[]>;
 }

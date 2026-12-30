@@ -12,6 +12,8 @@ import {
   type OwnRingsResponse,
   type RingMatch,
   type RingMatchRequest,
+  type RingSignature,
+  type RingSignatureRequest,
   type UsedFilesRequest,
   type UsedFilesResponse,
 } from '@app/contracts';
@@ -53,6 +55,14 @@ export class MemoryRingGrpcController {
     assetIds = [],
   }: UsedFilesRequest): Promise<UsedFilesResponse> {
     return { assetIds: await this.rings.usedFiles(idsOf(assetIds)) };
+  }
+
+  @GrpcMethod(MEMORY_RING_SERVICE_NAME, 'GetRingSignature')
+  getRingSignature({
+    ringItemId,
+  }: RingSignatureRequest): Promise<RingSignature> {
+    const [id] = idsOf([ringItemId]);
+    return this.rings.signature(id);
   }
 }
 

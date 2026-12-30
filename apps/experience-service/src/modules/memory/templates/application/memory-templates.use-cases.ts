@@ -142,11 +142,8 @@ export class MemoryTemplatesUseCases {
     templates: readonly StoredTemplate[],
   ): Promise<MemoryTemplate[]> {
     const looks = await this.views.looks(templates);
-    return templates.map((template) => ({
-      templateId: template.id,
-      code: template.code,
-      name: template.name,
-      ...looks.get(template.id),
+    return templates.map((template, index) => ({
+      ...looks[index],
       slots: [...template.slots],
       sortOrder: template.sortOrder,
       active: template.isActive,

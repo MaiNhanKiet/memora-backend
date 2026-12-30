@@ -32,6 +32,10 @@ const REFUSALS = {
     status: HttpStatus.CONFLICT,
     message: 'Kỷ niệm này đã tắt, chỉ còn xem và xóa nội dung được.',
   },
+  [MEMORY_REASONS.NO_SIGNATURE]: {
+    status: HttpStatus.CONFLICT,
+    message: 'Nhẫn này chưa có hình sóng âm hoặc vân tay để hiện trên kỷ niệm.',
+  },
   [MEMORY_REASONS.PIN_INVALID]: {
     status: HttpStatus.BAD_REQUEST,
     message: 'Mã PIN gồm 4 đến 6 chữ số.',

@@ -25,10 +25,10 @@ export class ListActiveTemplatesUseCase {
     const templates = await this.templates.list(true);
     const looks = await this.views.looks(templates);
     return {
-      items: templates.flatMap(({ id, slots }) => {
-        const look = looks.get(id);
-        return look ? [{ look, slots: [...slots] }] : [];
-      }),
+      items: templates.map(({ slots }, index) => ({
+        look: looks[index],
+        slots: [...slots],
+      })),
     };
   }
 }

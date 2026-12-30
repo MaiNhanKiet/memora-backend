@@ -1,9 +1,9 @@
+import { STORE_HOURS, isStoreWeekday } from '@app/contracts';
 import { addDays, momentOn, weekdayOf } from '../deliveries/delivery-days';
 import { vietnamDate } from '../vietnam-day';
 
 /** Days are `YYYY-MM-DD` of Vietnam. */
-export const CLOSING_TIME = '21:00';
-const SUNDAY = 7;
+export const CLOSING_TIME = STORE_HOURS.CLOSES_AT;
 
 /** The day of the last of `days` working days after `from`; `from` itself for 0. */
 export function workingDayAfter(
@@ -14,7 +14,7 @@ export function workingDayAfter(
   let day = from;
   for (let left = days; left > 0;) {
     day = addDays(day, 1);
-    if (weekdayOf(day) !== SUNDAY && !holidays.includes(day)) left -= 1;
+    if (isStoreWeekday(weekdayOf(day)) && !holidays.includes(day)) left -= 1;
   }
   return day;
 }

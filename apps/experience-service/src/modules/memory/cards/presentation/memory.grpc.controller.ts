@@ -11,6 +11,7 @@ import {
   type MemoryListResponse,
   type MemoryPinRequest,
   type MemoryRequest,
+  type MemorySignatureRequest,
   type MemoryTemplateChoiceRequest,
 } from '@app/contracts';
 import { ExperienceInternalGrpcAuthGuard } from '../../../../grpc/experience-internal-grpc-auth.guard';
@@ -52,6 +53,11 @@ export class MemoryGrpcController {
     request: MemoryTemplateChoiceRequest,
   ): Promise<MemoryContent> {
     return this.content.chooseTemplate(request);
+  }
+
+  @GrpcMethod(MEMORY_SERVICE_NAME, 'SetMemorySignature')
+  setMemorySignature(request: MemorySignatureRequest): Promise<MemoryContent> {
+    return this.content.setSignature(request);
   }
 
   @GrpcMethod(MEMORY_SERVICE_NAME, 'SetMemoryPin')

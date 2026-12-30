@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { Injectable } from '@nestjs/common';
 import type { MemoryStatus } from '@app/contracts';
 import { Prisma } from '../../../../../generated/prisma/client';
@@ -15,7 +16,11 @@ import {
   revisionOf,
   type StoredContent,
 } from '../domain/memory-content';
-import { readTemplateConfig } from '../domain/template-config';
+import {
+  readTemplateConfig,
+  readTemplateCopy,
+  writeTemplateCopy,
+} from '../domain/template-config';
 
 type Transaction = Prisma.TransactionClient;
 
@@ -71,13 +76,13 @@ export class PrismaMemoryRepository implements MemoryRepository {
   }
 
   saveContent(change: ContentChange): Promise<ContentSaved> {
-    const { memoryId, actorUserId, templateId, content } = change;
+    const { memoryId, actorUserId, templateId, templateCopy, content } = change;
     return this.prisma.$transaction(async (tx): Promise<ContentSaved> => {
       // A file belongs to one person, so two memories that want the same one come here after each other.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('memory.files:' || ${actorUserId}, 0))`;
       const before = await lockMemory(tx, memoryId);
       if (!before) return { outcome: 'NOT_FOUND' };
-      const isNewTemplate = before.template?.id !== templateId;
+      const isNewTemplate = templateCopy !== undefined;
       if (
         before.status === 'DISABLED' &&
         (isNewTemplate || !onlyRemoves(before.content, content))
@@ -98,7 +103,14 @@ export class PrismaMemoryRepository implements MemoryRepository {
       const now = new Date();
       const row = await tx.memories.update({
         where: { id: memoryId },
-        data: { memory_template_id: templateId, content, updated_at: now },
+        data: {
+          memory_template_id: templateId,
+          template_copy:
+            templateCopy &&
+            (writeTemplateCopy(templateCopy) as Prisma.InputJsonObject),
+          content,
+          updated_at: now,
+        },
         include: WITH_TEMPLATE,
       });
       const isNewContent =
@@ -126,6 +138,29 @@ export class PrismaMemoryRepository implements MemoryRepository {
     await this.prisma.assets.updateMany({
       where: { id: { in: [...assetIds] } },
       data: { deleted_at: null },
+    });
+  }
+
+  setSignature(
+    memoryId: string,
+    isVisible: boolean,
+    actorUserId: string,
+  ): Promise<StoredMemory | undefined> {
+    return this.prisma.$transaction(async (tx) => {
+      const before = await lockMemory(tx, memoryId);
+      if (!before || before.status === 'DISABLED') return undefined;
+      if (before.showsSignature === isVisible) return before;
+      const now = new Date();
+      const row = await tx.memories.update({
+        where: { id: memoryId },
+        data: { show_signature: isVisible, updated_at: now },
+        include: WITH_TEMPLATE,
+      });
+      const action = isVisible
+        ? 'MEMORY_SIGNATURE_SHOWN'
+        : 'MEMORY_SIGNATURE_HIDDEN';
+      await record(tx, memoryId, action, actorUserId, now);
+      return toMemory(row);
     });
   }
 
@@ -252,6 +287,7 @@ async function record(
 
 function toMemory(row: MemoryRow): StoredMemory {
   const { memory_templates: template } = row;
+  const copy = readTemplateCopy(row.template_copy);
   return {
     id: row.id,
     ringItemId: row.ring_item_id,
@@ -260,13 +296,19 @@ function toMemory(row: MemoryRow): StoredMemory {
       ? {
           id: template.id,
           code: template.code,
-          name: template.name,
           previewAssetId: template.preview_asset_id ?? undefined,
-          ...readTemplateConfig(template.config),
+          ...copy,
         }
       : undefined,
+    hasNewerTemplate:
+      template?.is_active === true &&
+      !isDeepStrictEqual(copy, {
+        name: template.name,
+        ...readTemplateConfig(template.config),
+      }),
     // The CHECK of the column: always an object.
     content: row.content as StoredContent,
+    showsSignature: row.show_signature,
     pinHash: row.pin_hash ?? undefined,
     activatedAt: row.activated_at ?? undefined,
     createdAt: row.created_at,

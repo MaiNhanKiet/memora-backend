@@ -16,6 +16,8 @@ service MemoryRingService {
   rpc MatchRing (RingMatchRequest) returns (RingMatch);
   // Which of these files a claim or an engraving source still points to.
   rpc ListUsedFiles (UsedFilesRequest) returns (UsedFilesResponse);
+  // The engraving that can be shown on the memory of this ring. The caller has checked who may see it.
+  rpc GetRingSignature (RingSignatureRequest) returns (RingSignature);
 }
 
 message OwnRingsRequest {
@@ -105,4 +107,16 @@ message UsedFilesRequest {
 
 message UsedFilesResponse {
   repeated string asset_ids = 1;
+}
+
+message RingSignatureRequest {
+  string ring_item_id = 1;
+}
+
+// Both or none: a ring without such an engraving, or it is not drawn yet.
+message RingSignature {
+  // SOUNDWAVE, FINGERPRINT.
+  optional string engraving_type = 1;
+  // The drawing that is engraved, never the raw print or sound.
+  optional string artwork_asset_id = 2;
 }

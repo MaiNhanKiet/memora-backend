@@ -92,6 +92,19 @@ export interface UsedFilesResponse {
   assetIds?: string[];
 }
 
+export interface RingSignatureRequest {
+  ringItemId: string;
+}
+
+export const RING_SIGNATURE_TYPES = ['SOUNDWAVE', 'FINGERPRINT'] as const;
+export type RingSignatureType = (typeof RING_SIGNATURE_TYPES)[number];
+
+/** Both or none: a ring without such an engraving, or it is not drawn yet. */
+export interface RingSignature {
+  engravingType?: RingSignatureType;
+  artworkAssetId?: string;
+}
+
 type Call<Request, Response> = (
   request: Request,
   metadata?: Metadata,
@@ -101,4 +114,5 @@ export interface MemoryRingServiceClient {
   listOwnRings: Call<OwnRingsRequest, OwnRingsResponse>;
   matchRing: Call<RingMatchRequest, RingMatch>;
   listUsedFiles: Call<UsedFilesRequest, UsedFilesResponse>;
+  getRingSignature: Call<RingSignatureRequest, RingSignature>;
 }

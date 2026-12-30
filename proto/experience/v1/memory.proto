@@ -17,8 +17,11 @@ service MemoryService {
   rpc GetMemoryContent (MemoryRequest) returns (MemoryContent);
   // The whole content: a slot that is left out is empty afterwards.
   rpc SaveMemoryContent (MemoryContentSaveRequest) returns (MemoryContent);
-  // Slots with the same key and type keep their content.
+  // Slots with the same key and type keep their content. The memory keeps this template as it is now,
+  // whatever a Manager changes later; the same template again takes the changes.
   rpc ChooseMemoryTemplate (MemoryTemplateChoiceRequest) returns (MemoryContent);
+  // Whether the engraving of the ring is on the page. Can be repeated.
+  rpc SetMemorySignature (MemorySignatureRequest) returns (MemoryContent);
   // Ends every view session.
   rpc SetMemoryPin (MemoryPinRequest) returns (Memory);
   // Nobody else can open the memory then. Can be repeated.
@@ -134,6 +137,19 @@ message MemoryContent {
   repeated MemorySlotContent slots = 4;
   // Of the template and the content together. Sent back with the next change.
   string revision = 5;
+  // Absent: the ring has none.
+  optional MemorySignature signature = 6;
+  // The Manager changed the template since. Choosing it again takes the new one.
+  bool newer_template = 7;
+}
+
+// The sound wave or the fingerprint that is engraved on the ring.
+message MemorySignature {
+  // SOUNDWAVE, FINGERPRINT.
+  string type = 1;
+  bool visible = 2;
+  // Only while it is visible.
+  optional MemoryFile file = 3;
 }
 
 message MemorySlotInput {
@@ -155,6 +171,12 @@ message MemoryTemplateChoiceRequest {
   string memory_id = 2;
   string template_id = 3;
   string expected_revision = 4;
+}
+
+message MemorySignatureRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string memory_id = 2;
+  bool visible = 3;
 }
 
 message MemoryPinRequest {
@@ -198,6 +220,8 @@ message SharedMemory {
   string memory_id = 1;
   optional MemoryTemplateLook template = 2;
   repeated MemorySlotContent slots = 3;
+  // Absent: the owner does not show it.
+  optional MemorySignature signature = 4;
 }
 
 message RingScanRequest {
@@ -286,7 +310,7 @@ message MemoryTemplateUpdateRequest {
   optional string background_color = 6;
   // Empty removes it.
   optional string preview_asset_id = 7;
-  // What is in a slot that is gone or has another type is kept and not shown.
+  // For memories that choose the template from now on; the others keep it as it was.
   optional MemorySlotList slots = 8;
   optional int32 sort_order = 9;
   // Switched off: the memories that have it keep it, nobody can choose it.
