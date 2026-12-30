@@ -12,15 +12,24 @@ import {
   refused,
   requireOneOf,
 } from '../../claims-shared/application/claim-input';
-import type { PlanDetails } from '../../claims-shared/domain/claim-change';
+import type {
+  MoneyBack,
+  PlanDetails,
+} from '../../claims-shared/domain/claim-change';
 import type { WantedService } from '../../claims-shared/domain/price-proposal';
 
 /** Grams with at most 3 decimals. */
 const GRAMS_PATTERN = /^\d{1,4}(\.\d{1,3})?$/;
 
-interface Plan extends PlanDetails {
+interface Plan extends Omit<PlanDetails, 'refund'> {
   /** Empty when nothing is repaired. */
   readonly services: readonly WantedService[];
+  readonly refund?: WantedRefund;
+}
+
+export interface WantedRefund extends Omit<MoneyBack, 'amountVnd'> {
+  /** Absent when the store lost the ring or broke it: then all of it goes back. */
+  readonly amountVnd?: bigint;
 }
 
 /** What belongs to one resolution is refused for the others: a mistake there costs money or a ring. */
@@ -43,8 +52,9 @@ export function readPlan(
   if (resolution !== 'EXCHANGE' && days !== undefined) {
     throw refused('days', 'chỉ dùng khi làm lại nhẫn');
   }
-  if (resolution !== 'EXCHANGE' && request.storeFault) {
-    throw refused('storeFault', 'chỉ dùng khi làm lại nhẫn');
+  const isStoreFault = request.storeFault === true || undefined;
+  if (isStoreFault && resolution !== 'EXCHANGE' && resolution !== 'REFUND') {
+    throw refused('storeFault', 'chỉ dùng khi làm lại nhẫn hoặc hoàn tiền');
   }
   if (resolution !== 'REFUND') {
     const extra = Object.entries({ amountVnd, sourcePaymentId, notRepairable });
@@ -58,17 +68,20 @@ export function readPlan(
       return {
         services: [],
         days: readDays(days),
-        isStoreFault: request.storeFault === true || undefined,
+        isStoreFault,
       };
     case 'REFUND':
       return {
         services: [],
+        isStoreFault,
         refund: {
-          amountVnd: requirePositive(amountVnd),
+          amountVnd: isStoreFault
+            ? requireNoAmount(amountVnd)
+            : requirePositive(amountVnd),
           sourcePaymentId: sourcePaymentId
             ? requireUuid('sourcePaymentId', sourcePaymentId)
             : undefined,
-          isNotRepairable: notRepairable === true,
+          isNotRepairable: notRepairable === true && !isStoreFault,
         },
       };
     case 'RETURN_AS_IS':
@@ -90,6 +103,15 @@ function readDays(days: number | undefined): number {
     );
   }
   return days;
+}
+
+function requireNoAmount(value: string | undefined): undefined {
+  if (value) {
+    throw refused(
+      'amountVnd',
+      'không nhập khi là lỗi của cửa hàng: khách nhận lại toàn bộ giá nhẫn và phí sửa đã trả',
+    );
+  }
 }
 
 function requirePositive(value: string | undefined): bigint {

@@ -12,6 +12,7 @@ import {
   lockClaim,
   recordClaim,
 } from '../../../shared/claims/claim-log';
+import type { PaidFeeFacts } from '../../../shared/refunds/repair-fees';
 import { Refusal } from '../../../shared/refusal';
 import { withNewCode } from '../../../shared/with-new-code';
 import type { PaymentToPay } from '../../shared/application/payment-qrs';
@@ -300,7 +301,13 @@ async function payClaim(
     [
       {
         action: CLAIM_ACTION.FEE_PAID,
-        facts: { amount_vnd: Number(money.amountVnd) },
+        facts: {
+          amount_vnd: Number(money.amountVnd),
+          ...({
+            payment_id: fee.id,
+            fee_vnd: Number(claim.amount_vnd),
+          } satisfies PaidFeeFacts),
+        },
       },
     ],
     { now },

@@ -82,7 +82,7 @@ One open claim for a ring is guarded by `claims_one_open_uq`: the second one get
 | A7 | `GET /admin/claims/:claimId/timeline` | `claim.intake` | From the audit log |
 | A8 | `POST /admin/claims/:claimId/triage` | `claim.intake` | `{ action: ASK_INFO \| ASK_RING \| REJECT, note }` |
 | A9 | `POST /admin/claims/:claimId/intake` | `claim.intake` | `{ serialChecked: true, receivedCondition, evidenceAssetIds? }`: the store has the ring |
-| A10 | `POST /admin/claims/:claimId/proposal` | `claim.intake` | `{ resolution: REPAIR \| RETURN_AS_IS, note, services?, customerAgreed? }`. With `claim.manage` also EXCHANGE with `days` and `storeFault?`, and REFUND with `amountVnd`, `sourcePaymentId?`, `notRepairable?` (8c). `customerAgreed: true`: the customer stands at the counter and says yes at once |
+| A10 | `POST /admin/claims/:claimId/proposal` | `claim.intake` | `{ resolution: REPAIR \| RETURN_AS_IS, note, services?, customerAgreed? }`. With `claim.manage` also EXCHANGE with `days` and `storeFault?`, and REFUND with `amountVnd` or `storeFault`, `sourcePaymentId?`, `notRepairable?` (8c). In READY_FOR_HANDOVER only with `storeFault`. `customerAgreed: true`: the customer stands at the counter and says yes at once |
 | A11 | `POST /admin/claims/:claimId/consent` | `claim.intake` | What the customer said in the store: `{ accepted, expectedAmountVnd, note }` |
 | A12 | `POST /admin/claims/:claimId/confirm-plan` | `claim.intake` | The ring was looked at and the plan agreed before stays right |
 | A13 | `POST /admin/claims/:claimId/escalate` | `claim.intake` | `{ reason }`: from now on only a Manager decides |
@@ -125,6 +125,7 @@ Gone from the Gateway in 8a, because no V3 service answers them: every route of 
 | "yes, with the ring" for an EXCHANGE | by itself | UNDER_REVIEW until every part and a Jeweler are there, then IN_PROCESS (8c) |
 | "yes, with the ring" for a REFUND | by itself | REFUND_PENDING (8c) |
 | UNDER_REVIEW, an agreed EXCHANGE that waits | A10 | as A10 above; the parts that were held are free, unless an EXCHANGE is agreed again at once |
+| READY_FOR_HANDOVER, the store lost the ring or broke it | A10 with `storeFault` (5.4) | as A10 above; the number of a ring that was made again is dropped |
 | IN_PROCESS, EXCHANGE | R1 | UNDER_REVIEW; only EXCHANGE and REFUND can be proposed from then on |
 | REFUND_PENDING | the refund is paid | CLOSED |
 | any state without the ring | C7 | CANCELLED |
@@ -183,7 +184,7 @@ The code is `message` of the answer; `details` has what is wrong, in Vietnamese.
 | 409 | `CLAIM_RING_NOT_IN_STORE` | A10 | RETURN_AS_IS or `customerAgreed` without the ring |
 | 409 | `CLAIM_RING_WRITTEN_OFF` | A10 | The old ring is gone for an exchange: REPAIR and RETURN_AS_IS are not possible any more |
 | 409 | `CLAIM_EXCHANGE_NOT_POSSIBLE` | A10 | EXCHANGE: no warranty covers it, no repair of this claim was stopped, and `storeFault` is not set |
-| 409 | `RETURN_NOT_POSSIBLE` | A10 | REFUND: sent too late to return it, without `notRepairable` or after the warranty |
+| 409 | `RETURN_NOT_POSSIBLE` | A10 | REFUND: sent too late to return it, without `notRepairable` or after the warranty, and `storeFault` is not set |
 | 409 | `ORDER_REFUND_TOO_MUCH` | A10, C6, A11, A12 | A10: `details` has `REFUND_LIMIT_VND` with the most in `message` |
 | 409 | `ORDER_REFUND_OPEN` | A10, C6, A11, A12 | The order has another refund that is not finished. Nothing changes |
 | 409 | `ORDER_REFUND_SOURCE_INVALID` | A10 | Not a DEPOSIT or BALANCE of this order that came in |
@@ -266,7 +267,7 @@ Only a Manager proposes these two (AFT-14). Both use A10 with a new `resolution`
 ### 5.1. The same ring again (EXCHANGE)
 
 - Only when, on the day the claim was sent, the ring was under warranty or a service done on it was under its own; or when a repair of this claim was stopped, so the store has to make good (decided 2026-12-30). Else 409 `CLAIM_EXCHANGE_NOT_POSSIBLE`.
-- The store lost or broke the ring, decided 2026-12-30: a Manager sets `storeFault: true`, and the ring is made again for free, also without a warranty. Only with the ring taken in (409 `CLAIM_RING_NOT_IN_STORE`), and `note`, which the customer reads, says what happened. `exchangeNeedsStoreFault` tells the page that this is the only way to an EXCHANGE. Money back for such a ring without a warranty is not decided.
+- The store lost or broke the ring, decided 2026-12-30: a Manager sets `storeFault: true`, and the ring is made again for free, also without a warranty. Only with the ring taken in (409 `CLAIM_RING_NOT_IN_STORE`), and `note`, which the customer reads, says what happened. `exchangeNeedsStoreFault` tells the page that this is the only way to an EXCHANGE. The customer can have the money instead: 5.4.
 - A10 `{ resolution: EXCHANGE, note, days }`: free for the customer. `days` are working days the Manager types. It is the ring as it was locked, with its confirmed engravings; another ring is a refund and a new order.
 - Agreed with the ring in the store: the old ring is written off at once, as a lost parcel is (`fulfillment-v3.md`, 7e): issued parts and an issued workshop blank SCRAPPED, once. The old ring stays at the store and never goes back into the stock (AFT-09).
 - The new parts are held with the code that holds them after a deposit, on the same `ring_item_components`. The order is COMPLETED, so the waiting list of the stock and the list of workshop blanks to order must also take rings of agreed exchanges. A claim that waits says what for (`startBlockedBy`: `PART_MISSING`, `WORKSHOP_BLANK_NOT_READY`, `NO_JEWELER`). The Manager is told once (decision 6). The customer has no "swap" or "cancel" as in step 5.
@@ -282,6 +283,18 @@ Only a Manager proposes these two (AFT-14). Both use A10 with a new `resolution`
 - Agreed with the ring in the store: REFUND_PENDING and one REFUND of 5c (`openRefund`), `payment_id` points to it. A Manager sends it with R6 or R8 of `ordering-v3.md`; nothing is sent by itself. FAILED: a new one with R4, and `payment_id` moves on. Another refund of the order is open: 409 and nothing changes.
 - Refund paid: CLOSED, `warranty_expires_at` of the ring is now, a memory of the ring DISABLED (8d; after the commit, where the refund repository gives `closedClaim`), `CLAIM_CLOSED`. The order stays COMPLETED, the other rings keep everything. The ring stays at the store; its parts are not returned to the stock.
 - A ring that was paid back takes no new claim.
+
+### 5.4. A ring the store lost or broke
+
+Decided 2026-12-30: the customer chooses between the same ring again for free and all of the money, and a Manager approves it.
+
+- For every ring the store has taken in, with or without a warranty, also while it waits for its owner (READY_FOR_HANDOVER). A ring that is ready gets no other plan: without `storeFault` the answer is 409 `CLAIM_STATE_CHANGED`. A ring that is with a Jeweler: R1 stops the work first.
+- The staff ask the customer what they want, and the Manager proposes it: EXCHANGE or REFUND with `storeFault: true`. The customer agrees to it, as to every plan, or says no, and the Manager proposes the other one.
+- REFUND with `storeFault` has no `amountVnd`: the server counts it. It is 100% of the price of the ring and the fee that was paid for the repair of this claim, without the delivery fee. `refundOffer.storeFaultAmountVnd` shows it before. It is one refund to one account that paid the order, so the fee goes to the buyer too, also when somebody else paid it. A Manager sends it as in 5.2.
+- The fee is no money of the order. `fee_vnd` of `ORDER_REFUND_OPENED` says how much of a refund it is, so the amounts of the order and what can go back for its other rings stay right, and R4 does not give it back once more. `fee_vnd` and `payment_id` of `CLAIM_FEE_PAID` say what was paid. There is no new column.
+- A fee that was not paid is not asked for any more. Money that still comes in for it goes back with R4, as every fee nobody asked for.
+- A ring that was made again and then lost is written off as the first one was, and its number is dropped: the next one gets a new number.
+- The customer said no to both and the ring was found: RETURN_AS_IS. A claim takes no second fee: a service with a price is 409 `CLAIM_SERVICE_NOT_POSSIBLE` with `CLAIM_FEE_PAID_BEFORE`.
 
 ### 5.3. As built
 

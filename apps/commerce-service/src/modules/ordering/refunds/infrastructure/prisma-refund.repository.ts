@@ -11,6 +11,10 @@ import {
   recordAuditOnce,
 } from '../../../shared/audit-trail/record-audit';
 import { totalOf } from '../../../shared/orders/remaining';
+import {
+  readFeesBack,
+  readPaidFees,
+} from '../../../shared/refunds/repair-fees';
 import { refundableOf } from '../../shared/domain/refundable';
 import {
   extraOfFee,
@@ -54,16 +58,26 @@ export class PrismaRefundRepository implements RefundRepository {
     return this.prisma.$transaction(async (tx) => {
       const { order, payments } = await lockOrder(tx, input.orderId);
       const source = payments.find(({ id }) => id === input.sourcePaymentId);
-      const { returnedVnd, failed } = await readReturns(tx, order.id, payments);
+      const feesBack = await readFeesBack(tx, order.id);
+      const stored = toStored(payments, feesBack);
+      const { returnedVnd, failed } = await readReturns(
+        tx,
+        order.id,
+        payments,
+        feesBack,
+      );
       const owed =
         source?.payment_type === 'SERVICE_FEE'
           ? undefined
           : failed.find(({ amount_vnd }) => amount_vnd === input.amountVnd);
       if (owed) {
-        const leftVnd = refundableOf(toStored(payments));
+        // It takes the place of the one that failed, with the same fee in it.
+        const feeBackVnd = feesBack.get(owed.payment_id ?? '') ?? 0n;
+        const leftVnd = refundableOf(stored) + feeBackVnd;
         const opened = await openRefund(tx, {
           ...input,
           payments,
+          feeBackVnd,
           limitVnd: owed.amount_vnd < leftVnd ? owed.amount_vnd : leftVnd,
         });
         if ('refundId' in opened) {
@@ -74,11 +88,11 @@ export class PrismaRefundRepository implements RefundRepository {
       // Money for a fee is no money of the order: only what is too much of that one payment goes back.
       const limitVnd =
         source?.payment_type === 'SERVICE_FEE'
-          ? extraOfFee(source, await readClaimOfFee(tx, source), payments)
+          ? await extraOf(tx, source, payments)
           : refundLimit({
               status: order.status as OrderStatus,
               totalVnd: await totalOf(tx, order),
-              payments: toStored(payments),
+              payments: stored,
               returnedVnd,
             });
       return openRefund(tx, { ...input, payments, limitVnd });
@@ -219,6 +233,20 @@ export class PrismaRefundRepository implements RefundRepository {
       return refund && work({ tx, order, payments, refund });
     });
   }
+}
+
+async function extraOf(
+  tx: Transaction,
+  fee: payments,
+  known: readonly payments[],
+): Promise<bigint> {
+  const claim = await readClaimOfFee(tx, fee);
+  return extraOfFee(
+    fee,
+    claim,
+    known,
+    await readPaidFees(tx, claim ? [claim.id] : []),
+  );
 }
 
 /** The money is back. Of an order that is being cancelled this can be the end, and so it is of a claim. */

@@ -4,6 +4,7 @@ import {
   CLAIM_REASONS,
   CLAIM_RESOLUTIONS,
   CLAIM_TRIAGE_ACTIONS,
+  ORDER_REASONS,
   PERMISSIONS,
   type ClaimAnswerRequest,
   type ClaimEscalateRequest,
@@ -41,7 +42,10 @@ import {
   type StepTools,
 } from '../../claims-shared/application/claim-store.port';
 import { ClaimViews } from '../../claims-shared/application/claim-views';
-import type { ClaimChange } from '../../claims-shared/domain/claim-change';
+import type {
+  ClaimChange,
+  MoneyBack,
+} from '../../claims-shared/domain/claim-change';
 import {
   answerProposal,
   confirmPlan,
@@ -57,14 +61,23 @@ import {
   proposalRefusal,
   requireExchange,
   requireStep,
+  requireStoreFault,
 } from '../../claims-shared/domain/claim-steps';
-import { requireMoneyBack } from '../../claims-shared/domain/money-back';
-import { priceProposal } from '../../claims-shared/domain/price-proposal';
+import {
+  lostRingMoney,
+  requireMoneyBack,
+  requireSource,
+  type RefundMoney,
+} from '../../claims-shared/domain/money-back';
+import {
+  priceProposal,
+  requireOneFee,
+} from '../../claims-shared/domain/price-proposal';
 import {
   isEscalated,
   type StoredClaim,
 } from '../../claims-shared/domain/stored-claim';
-import { readPlan } from './proposal-input';
+import { readPlan, type WantedRefund } from './proposal-input';
 
 type Clock = () => Date;
 type Decide = (
@@ -186,7 +199,7 @@ export class ClaimDecisionsUseCases {
           ...(isStoreFault ? ['STORE_FAULT'] : []),
           ...(refund
             ? [
-                String(refund.amountVnd),
+                String(refund.amountVnd ?? ''),
                 refund.sourcePaymentId,
                 refund.isNotRepairable,
               ]
@@ -198,14 +211,10 @@ export class ClaimDecisionsUseCases {
           requireStep('PROPOSE', found);
           const refusal = proposalRefusal(found, resolution, isAgreed);
           if (refusal) throw new Refusal(refusal);
-          if (refund) {
-            requireMoneyBack(
-              found,
-              refund,
-              await refundMoney(),
-              directReturnDays,
-            );
-          }
+          requireStoreFault(found, isStoreFault === true);
+          const moneyBack =
+            refund &&
+            toMoneyBack(found, refund, await refundMoney(), directReturnDays);
           if (resolution === 'EXCHANGE') {
             requireExchange(
               found,
@@ -221,9 +230,17 @@ export class ClaimDecisionsUseCases {
                   found.createdAt,
                 )
               : [];
+          requireOneFee(found, lines);
           return propose(
             found,
-            { resolution, note, lines, days, isStoreFault, refund },
+            {
+              resolution,
+              note,
+              lines,
+              days,
+              isStoreFault,
+              refund: moneyBack,
+            },
             isAgreed,
             at,
           );
@@ -386,6 +403,25 @@ export class ClaimDecisionsUseCases {
       },
     );
   }
+}
+
+/** Refused when it cannot go back. Without an amount it is all of it. */
+function toMoneyBack(
+  claim: StoredClaim,
+  { amountVnd, ...wanted }: WantedRefund,
+  money: RefundMoney,
+  directReturnDays: number,
+): MoneyBack {
+  if (amountVnd !== undefined) {
+    const refund = { ...wanted, amountVnd };
+    requireMoneyBack(claim, refund, money, directReturnDays);
+    return refund;
+  }
+  requireSource(wanted.sourcePaymentId, money.sourcePaymentIds);
+  if (money.mostVnd === 0n) {
+    throw new Refusal(ORDER_REASONS.REFUND_TOO_MUCH);
+  }
+  return { ...wanted, ...lostRingMoney(claim, money) };
 }
 
 function staffOf(actor: VerifiedActor): string {

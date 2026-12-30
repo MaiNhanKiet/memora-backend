@@ -6,13 +6,18 @@ import {
 import type { ErrorReason } from '@app/common';
 import { materialAmount } from '../../../shared/price-book/material-amount';
 import { Refusal } from '../../../shared/refusal';
-import type { NewLine } from './claim-change';
+import { amountOf, type NewLine } from './claim-change';
 import {
   coverageRefusal,
   type OfferedService,
   type RepairOffers,
 } from './repair-offers';
-import type { StoredLine, UsedStone } from './stored-claim';
+import {
+  paidFeeOf,
+  type StoredClaim,
+  type StoredLine,
+  type UsedStone,
+} from './stored-claim';
 
 export interface WantedService {
   readonly serviceId: string;
@@ -34,6 +39,8 @@ const REFUSAL_TEXTS: Readonly<Record<string, string>> = {
   [CLAIM_SERVICE_REFUSALS.SERVICE_WARRANTY_ENDED]:
     'lần làm trước đã hết hạn bảo hành dịch vụ',
 };
+const PAID_ALREADY =
+  'Khách đã trả phí sửa của yêu cầu này nên không thu thêm được. Mời bạn chọn cách tính phí khác.';
 
 /**
  * The lines of a proposal with the prices of now. Nobody types an amount: labour comes from the price list,
@@ -62,6 +69,18 @@ export function priceProposal(
       materialFeeVnd: isPaid ? materialFee(item, index, offers) : 0n,
     };
   });
+}
+
+/** A claim takes one fee. It was paid when the store lost the ring, and the customer wanted no other plan. */
+export function requireOneFee(
+  claim: Pick<StoredClaim, 'history'>,
+  lines: readonly NewLine[],
+): void {
+  if (paidFeeOf(claim) > 0n && amountOf(lines) > 0n) {
+    throw new Refusal(CLAIM_REASONS.SERVICE_NOT_POSSIBLE, [
+      { code: CLAIM_SERVICE_REFUSALS.FEE_PAID_BEFORE, message: PAID_ALREADY },
+    ]);
+  }
 }
 
 /** Labour at the price of now for what the customer has not agreed to yet; the rest stays (AFT-12). */

@@ -87,6 +87,8 @@ export function toStaffClaimDto(detail: ClaimStaffDetail): StaffClaimDto {
           maxAmountVnd: toSafeInt64(refundOffer.maxAmountVnd),
           directReturnUntil: refundOffer.directReturnUntil ?? null,
           needsNotRepairable: refundOffer.needsNotRepairable ?? false,
+          needsStoreFault: refundOffer.needsStoreFault ?? false,
+          storeFaultAmountVnd: toVnd(refundOffer.storeFaultAmountVnd),
         }
       : null,
     refund: refund

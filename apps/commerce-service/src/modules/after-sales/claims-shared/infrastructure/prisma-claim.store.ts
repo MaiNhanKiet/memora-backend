@@ -299,6 +299,7 @@ async function save(
       }),
       accepted_at: acceptedAt ?? null,
       ...toPlan(claim, change, Boolean(isKept)),
+      ...(change.undoesPlan && { new_serial_no: null, payment_id: null }),
       ...(refundId && { payment_id: refundId }),
       ...(isOver({ status }) && { closed_at: now }),
       updated_at: now,

@@ -14,6 +14,7 @@ import type {
 import type { OrderedDesign } from '../../../shared/orders/design-snapshot';
 import type { OpenBalance } from '../../../shared/orders/open-balances.port';
 import type { DeliveryTry } from './delivery-progress';
+import { ofOrder } from './refundable';
 import type { StoredShortage } from './shortage';
 
 export interface DeliveryPoint {
@@ -43,6 +44,8 @@ export interface StoredPayment {
   readonly refundOf?: OrderPaymentType;
   /** Of a REFUND: a claim gives this money back for its ring. FAILED: the claim still waits for it. */
   readonly isForReturn?: boolean;
+  /** Of a REFUND: the fee of a repair in it, which is no money of the order. */
+  readonly feeBackVnd?: bigint;
   /** Of a SERVICE_FEE and of a refund of one. */
   readonly fee?: PaidFee;
   readonly createdAt: Date;
@@ -179,15 +182,16 @@ export function paidOf({
 }: {
   readonly payments: readonly Pick<
     StoredPayment,
-    'type' | 'status' | 'amountVnd' | 'refundOf'
+    'type' | 'status' | 'amountVnd' | 'refundOf' | 'feeBackVnd'
   >[];
 }): bigint {
   const isOfOrder = (type?: OrderPaymentType) =>
     type === 'DEPOSIT' || type === 'BALANCE';
-  return payments.reduce((sum, { type, status, amountVnd, refundOf }) => {
+  return payments.reduce((sum, payment) => {
+    const { type, status, amountVnd, refundOf } = payment;
     if (status !== 'SUCCEEDED') return sum;
     if (isOfOrder(type)) return sum + amountVnd;
-    return isOfOrder(refundOf) ? sum - amountVnd : sum;
+    return isOfOrder(refundOf) ? sum - ofOrder(payment) : sum;
   }, 0n);
 }
 
@@ -195,13 +199,15 @@ export function paidOf({
 export function returnedOf(
   payments: readonly Pick<
     StoredPayment,
-    'isForReturn' | 'status' | 'amountVnd'
+    'isForReturn' | 'status' | 'amountVnd' | 'feeBackVnd'
   >[],
   counted: readonly OrderPaymentStatus[] = ['SUCCEEDED'],
 ): bigint {
   return payments.reduce(
-    (sum, { isForReturn, status, amountVnd }) =>
-      isForReturn && counted.includes(status) ? sum + amountVnd : sum,
+    (sum, payment) =>
+      payment.isForReturn && counted.includes(payment.status)
+        ? sum + ofOrder(payment)
+        : sum,
     0n,
   );
 }

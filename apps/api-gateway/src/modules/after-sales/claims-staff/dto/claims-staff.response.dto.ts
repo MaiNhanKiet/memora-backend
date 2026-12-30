@@ -214,6 +214,21 @@ export class ClaimRefundOfferDto {
     description: 'The claim came later: `notRepairable` has to be true',
   })
   needsNotRepairable!: boolean;
+
+  @ApiProperty({
+    description:
+      'REFUND only with `storeFault`, when the store lost the ring or broke it',
+  })
+  needsStoreFault!: boolean;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    example: 1450000,
+    description:
+      'What goes back with `storeFault`: `maxAmountVnd` and the fee that was paid for the repair. Null: the store does not have the ring.',
+  })
+  storeFaultAmountVnd!: number | null;
 }
 
 export class ClaimRefundDto {

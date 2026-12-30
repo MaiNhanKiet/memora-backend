@@ -25,6 +25,7 @@ import {
 } from '../domain/claim-steps';
 import {
   directReturnUntil,
+  lostRingMoney,
   returnOf,
   type RefundMoney,
 } from '../domain/money-back';
@@ -35,12 +36,7 @@ import {
   type OfferedService,
   type RepairOffers,
 } from '../domain/repair-offers';
-import {
-  CLAIM_ACTION,
-  isWrittenOff,
-  lastOf,
-  type StoredClaim,
-} from '../domain/stored-claim';
+import { CLAIM_ACTION, lastOf, type StoredClaim } from '../domain/stored-claim';
 import { ClaimPictures } from './claim-pictures';
 import { ClaimSettings } from './claim-settings';
 import { CLAIM_STORE, type ClaimStore } from './claim-store.port';
@@ -94,7 +90,8 @@ export class ClaimViews {
     ]);
     const { requester, ring, received } = claim;
     const escalation = lastOf(claim, CLAIM_ACTION.ESCALATED);
-    const canRepair = isOpenToProposals && !isWrittenOff(claim);
+    const canRepair =
+      isOpenToProposals && !proposalRefusal(claim, 'REPAIR', false);
     return {
       claim: {
         ...detail,
@@ -220,29 +217,37 @@ export function toServiceOptions(
 function toPossiblePlans(
   claim: StoredClaim,
   offers: RepairOffers,
-  { mostVnd }: RefundMoney,
+  money: RefundMoney,
   directReturnDays: number,
 ): Pick<
   ClaimStaffDetail,
   'proposals' | 'exchangeNeedsStoreFault' | 'refundOffer'
 > {
-  const way = mostVnd > 0n ? returnOf(claim, directReturnDays) : undefined;
+  const { mostVnd } = money;
+  const way = returnOf(claim, directReturnDays);
+  const isRefundable = mostVnd > 0n && Boolean(way ?? claim.received);
   const exchange = exchangeOf(claim, offers);
   const proposals = CLAIM_RESOLUTIONS.filter(
     (resolution) =>
       !proposalRefusal(claim, resolution, false) &&
-      (resolution !== 'REFUND' || way) &&
+      (resolution !== 'REFUND' || isRefundable) &&
       (resolution !== 'EXCHANGE' || exchange),
   );
   return {
     proposals,
     exchangeNeedsStoreFault:
       proposals.includes('EXCHANGE') && exchange === 'ONLY_STORE_FAULT',
-    refundOffer: way && {
-      maxAmountVnd: String(mostVnd),
-      directReturnUntil: directReturnUntil(claim.ring, directReturnDays),
-      needsNotRepairable: way === 'NOT_REPAIRABLE',
-    },
+    refundOffer: isRefundable
+      ? {
+          maxAmountVnd: String(mostVnd),
+          directReturnUntil: directReturnUntil(claim.ring, directReturnDays),
+          needsNotRepairable: way === 'NOT_REPAIRABLE',
+          needsStoreFault: !way,
+          storeFaultAmountVnd: claim.received
+            ? String(lostRingMoney(claim, money).amountVnd)
+            : undefined,
+        }
+      : undefined,
   };
 }
 

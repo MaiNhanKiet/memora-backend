@@ -151,7 +151,7 @@ export class ClaimProposalDto {
 
   @ApiProperty({
     description:
-      'EXCHANGE: the store lost the ring or broke it, so it is made again for free without a warranty too',
+      'The store lost the ring or broke it. EXCHANGE: made again for free, without a warranty too. REFUND: all of the price and the fee that was paid for its repair',
   })
   storeFault!: boolean;
 

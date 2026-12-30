@@ -22,17 +22,20 @@ export function claimOfFee<T extends FeeOfClaim>(
 
 /**
  * What came with a fee and nobody asked for: it was paid twice, or it is another amount. Less what goes back
- * already. `payments`: all of the order.
+ * already. `known`: all payments of the order. `paidFees`: of `readPaidFees`.
  */
 export function extraOfFee(
   fee: payments,
   claim: Pick<claims, 'payment_id' | 'amount_vnd'> | undefined,
   known: readonly payments[],
+  paidFees: ReadonlyMap<string, bigint>,
 ): bigint {
   if (fee.payment_type !== 'SERVICE_FEE' || fee.status !== 'SUCCEEDED') {
     return 0n;
   }
-  const askedVnd = claim?.payment_id === fee.id ? claim.amount_vnd : 0n;
+  const askedVnd =
+    paidFees.get(fee.id) ??
+    (claim?.payment_id === fee.id ? claim.amount_vnd : 0n);
   const backVnd = known
     .filter(
       ({ source_payment_id, status }) =>

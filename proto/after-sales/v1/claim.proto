@@ -122,7 +122,8 @@ message ClaimProposal {
   // Both for staff only, and only for a REFUND.
   optional string source_payment_id = 8;
   bool not_repairable = 9;
-  // Only of an EXCHANGE: the store lost the ring or broke it, so it is free without a warranty too.
+  // The store lost the ring or broke it. EXCHANGE: free without a warranty too. REFUND: all of the price and
+  // the fee that was paid for its repair.
   bool store_fault = 10;
 }
 
@@ -312,6 +313,11 @@ message ClaimRefundOffer {
   optional string direct_return_until = 2;
   // The claim came later: only a ring under warranty that cannot be repaired.
   bool needs_not_repairable = 3;
+  // REFUND only with `store_fault`: no other reason for it is left.
+  bool needs_store_fault = 4;
+  // What goes back with `store_fault`: `max_amount_vnd` and the fee that was paid for the repair. Absent:
+  // the store does not have the ring.
+  optional string store_fault_amount_vnd = 5;
 }
 
 message ClaimRefund {
@@ -507,13 +513,13 @@ message ClaimProposeRequest {
   bool customer_agreed = 6;
   // Only for EXCHANGE, and needed there: working days to make the ring again.
   optional int32 days = 7;
-  // The rest only for REFUND. The amount is needed there.
+  // The rest only for REFUND. The amount is needed there, but never with `store_fault`: then it is counted.
   optional string amount_vnd = 8;
   // The payment whose account gets the money. Absent: the newest that can.
   optional string source_payment_id = 9;
   // The ring cannot be repaired.
   bool not_repairable = 10;
-  // Only for EXCHANGE: the store lost the ring or broke it. `note` says what happened.
+  // Only for EXCHANGE and REFUND: the store lost the ring or broke it. `note` says what happened.
   bool store_fault = 11;
 }
 

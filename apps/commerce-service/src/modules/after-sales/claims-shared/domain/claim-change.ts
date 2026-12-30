@@ -24,13 +24,15 @@ export interface MoneyBack {
   /** The payment whose account gets it. Absent: the last one of the order. */
   readonly sourcePaymentId?: string;
   readonly isNotRepairable: boolean;
+  /** The part of the amount that is the fee of a repair. Only when the store lost the ring. */
+  readonly feeBackVnd?: bigint;
 }
 
 /** What a plan has besides its services. There is no column for it: it comes from the audit log. */
 export interface PlanDetails {
   /** Of an EXCHANGE: working days to make the ring again. */
   readonly days?: number;
-  /** Of an EXCHANGE: the store lost the ring or broke it. */
+  /** Of an EXCHANGE or a REFUND: the store lost the ring or broke it. */
   readonly isStoreFault?: boolean;
   /** Of a REFUND. */
   readonly refund?: MoneyBack;
@@ -72,6 +74,11 @@ export interface ClaimChange {
   readonly freesParts?: boolean;
   /** The ring gets the number it was made again with. */
   readonly isRenumbered?: boolean;
+  /**
+   * The store lost the ring after the work was done: that plan is off, and so are the number the ring got and
+   * its fee. The audit log keeps what was paid.
+   */
+  readonly undoesPlan?: boolean;
   /** Saved, and then answered with this refusal. */
   readonly refusal?: Refusal;
 }
