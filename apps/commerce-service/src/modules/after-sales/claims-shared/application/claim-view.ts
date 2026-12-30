@@ -76,7 +76,6 @@ export function toDetail(
 ): ClaimDetail {
   const isRingInStore = claim.received !== undefined;
   const { isRequester, isOwner } = viewer;
-  const isRefund = claim.resolution === 'REFUND';
   return {
     claimId: claim.id,
     claimCode: claim.code,
@@ -92,10 +91,10 @@ export function toDetail(
           .filter(({ action }) => action === CLAIM_ACTION.INFO_SENT)
           .flatMap(({ changes }) => textOf(changes.text) ?? [])
       : [],
-    proposal: (isRefund ? isOwner : isRequester)
+    proposal: (claim.resolution === 'REFUND' ? isOwner : isRequester)
       ? toProposal(claim, expectedDate)
       : undefined,
-    ownerDecides: isRefund && !isOwner,
+    ownerDecides: ownerDecides(claim, viewer),
     pictures: isRequester ? pictures : [],
     timeline: toTimeline(claim),
     createdAt: claim.createdAt.toISOString(),
@@ -104,6 +103,14 @@ export function toDetail(
     fee: isRequester ? toFee(claim, claim.payment?.paidAt) : undefined,
     newSerialNo: claim.newSerialNo,
   };
+}
+
+/** For somebody else than the buyer: the proposal is not theirs to answer. */
+export function ownerDecides(
+  { resolution }: Pick<Handover, 'resolution'>,
+  { isOwner }: ClaimViewer,
+): boolean {
+  return resolution === 'REFUND' && !isOwner;
 }
 
 /** Somebody who is not the buyer sees the ring, and nothing of the order or its owner (AFT-16). */

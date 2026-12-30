@@ -191,6 +191,8 @@ message ClaimListItem {
   string updated_at = 10;
   optional string closed_at = 11;
   optional ClaimListStaffPart staff = 12;
+  // Not for the staff. Money back is proposed, and only the buyer sees how much and agrees to it.
+  bool owner_decides = 13;
 }
 
 message ClaimListResponse {

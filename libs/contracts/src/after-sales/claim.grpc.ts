@@ -338,8 +338,10 @@ export interface ClaimListItem {
   serialNo: string;
   ringName: string;
   ringInStore?: boolean;
-  /** Not for the staff. */
+  /** This and `ownerDecides` are not for the staff. */
   actions?: ClaimantAction[];
+  /** As in `ClaimDetail`. */
+  ownerDecides?: boolean;
   createdAt: string;
   updatedAt: string;
   closedAt?: string;

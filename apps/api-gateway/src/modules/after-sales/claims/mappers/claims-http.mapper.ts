@@ -131,5 +131,9 @@ export function toClaimSummaryDto(claim: ClaimListItem): ClaimSummaryDto {
 export function toOwnClaimListItemDto(
   claim: ClaimListItem,
 ): OwnClaimListItemDto {
-  return { ...toClaimSummaryDto(claim), actions: claim.actions ?? [] };
+  return {
+    ...toClaimSummaryDto(claim),
+    actions: claim.actions ?? [],
+    ownerDecides: claim.ownerDecides ?? false,
+  };
 }

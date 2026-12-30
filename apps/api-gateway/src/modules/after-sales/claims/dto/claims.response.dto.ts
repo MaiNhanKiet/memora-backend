@@ -313,4 +313,10 @@ export class ClaimSummaryDto {
 export class OwnClaimListItemDto extends ClaimSummaryDto {
   @ApiProperty({ enum: CLAIMANT_ACTIONS, isArray: true })
   actions!: ClaimantAction[];
+
+  @ApiProperty({
+    description:
+      'The store proposes money back, and only the buyer answers. False for the buyer.',
+  })
+  ownerDecides!: boolean;
 }
