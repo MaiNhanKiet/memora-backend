@@ -125,7 +125,7 @@ services:
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-memora}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB:-memora}
+      POSTGRES_DB: ${POSTGRES_DB:-memora_v3}
     volumes:
       - pgdata:/var/lib/postgresql/data
     ports:

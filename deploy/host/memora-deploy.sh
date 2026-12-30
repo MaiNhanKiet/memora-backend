@@ -34,7 +34,8 @@ Commands:
   deploy-backend --release-sha SHA --gateway-digest D --iam-digest D --migrate-digest D
   health-check
   backup
-  rollback
+  rollback          (release before the last recorded one)
+  restore-current   (last recorded release again, after a failed deploy)
   bootstrap   (infra + optional migrate/seed + backend)
   deploy      (backup + optional migrate + backend + health)
   deploy --enable-domain-services   (also starts commerce/experience after a read-only PostgreSQL grant check)
@@ -105,7 +106,7 @@ cmd_provision_secrets() {
     cat > "${MEMORA_SECRETS_DIR}/infra.env" <<EOF
 POSTGRES_USER=memora
 POSTGRES_PASSWORD=${pg_pass}
-POSTGRES_DB=memora
+POSTGRES_DB=${MEMORA_DATABASE}
 REDIS_PASSWORD=${redis_pass}
 GARAGE_RPC_SECRET=$(random_hex 32)
 GARAGE_ADMIN_TOKEN=$(random_hex 32)
@@ -248,24 +249,38 @@ cmd_health_check() {
   log "health checks passed"
 }
 
-cmd_backup() {
-  [[ -f "${MEMORA_STATE_DIR}/infra-ready" ]] || die "infra not bootstrapped"
-  load_env_file "${MEMORA_SECRETS_DIR}/infra.env"
-  local stamp
-  stamp="$(date -u +%Y%m%dT%H%M%SZ)"
-  local pg_file="${MEMORA_BACKUP_DIR}/postgres/memora-${stamp}.dump"
+backup_database() {
+  local database="$1"
+  local stamp="$2"
+  local pg_file="${MEMORA_BACKUP_DIR}/postgres/${database}-${stamp}.dump"
   docker exec -e PGPASSWORD="${POSTGRES_PASSWORD}" memora-postgres \
-    pg_dump -U "${POSTGRES_USER}" -d memora -Fc -f "/tmp/memora.dump"
-  docker cp memora-postgres:/tmp/memora.dump "${pg_file}"
-  docker exec memora-postgres rm -f /tmp/memora.dump
+    pg_dump -U "${POSTGRES_USER}" -d "${database}" -Fc -f "/tmp/${database}.dump"
+  docker cp "memora-postgres:/tmp/${database}.dump" "${pg_file}"
+  docker exec memora-postgres rm -f "/tmp/${database}.dump"
   chmod 600 "${pg_file}"
   docker run --rm -v "${pg_file}:/backup.dump:ro" postgres:17-alpine \
     pg_restore --list /backup.dump >/dev/null
+  find "${MEMORA_BACKUP_DIR}/postgres" -name "${database}-*.dump" -mtime "+${BACKUP_RETAIN_DAYS}" -delete
+}
+
+cmd_backup() {
+  [[ -f "${MEMORA_STATE_DIR}/infra-ready" ]] || die "infra not bootstrapped"
+  load_env_file "${MEMORA_SECRETS_DIR}/infra.env"
+  local stamp databases database found=0
+  stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+  databases="$(docker exec -e PGPASSWORD="${POSTGRES_PASSWORD}" memora-postgres \
+    psql -X -q -At -U "${POSTGRES_USER}" -d postgres -c 'SELECT datname FROM pg_database')" \
+    || die "cannot list the databases of memora-postgres"
+  for database in "${MEMORA_DATABASE}" "${OLD_DATABASE}"; do
+    grep -qx "${database}" <<<"${databases}" || continue
+    backup_database "${database}" "${stamp}"
+    found=1
+  done
+  [[ "$found" == "1" ]] || die "memora-postgres has neither ${MEMORA_DATABASE} nor ${OLD_DATABASE}; nothing was backed up"
   docker exec memora-redis redis-cli -a "${REDIS_PASSWORD}" --no-auth-warning BGSAVE >/dev/null
   sleep 2
   docker cp memora-redis:/data/dump.rdb "${MEMORA_BACKUP_DIR}/redis/memora-${stamp}.rdb"
   chmod 600 "${MEMORA_BACKUP_DIR}/redis/memora-${stamp}.rdb"
-  find "${MEMORA_BACKUP_DIR}/postgres" -name 'memora-*.dump' -mtime "+${BACKUP_RETAIN_DAYS}" -delete
   find "${MEMORA_BACKUP_DIR}/redis" -name 'memora-*.rdb' -mtime "+${BACKUP_RETAIN_DAYS}" -delete
   log "backup ${stamp} written"
 }
@@ -286,6 +301,8 @@ stop_domain_services_if_present() {
 restore_recorded_release() {
   local file="$1"
   local backup status
+  # A release recorded before V3 has no database line.
+  local database="${OLD_DATABASE}"
   [[ -f "$file" ]] || die "recorded release ${file} is missing"
   # shellcheck disable=SC1090
   source "$file"
@@ -296,6 +313,9 @@ restore_recorded_release() {
   if [[ "${domain_services:-0}" == "1" ]]; then
     validate_digest "${commerce}" commerce
     validate_digest "${experience}" experience
+  fi
+  if ! (MEMORA_DOMAIN_SERVICES="${domain_services:-0}"; assert_secrets_database "$database"); then
+    die "release ${sha} was not started: it works on database '${database}'. Put the settings files of that database back in ${MEMORA_SECRETS_DIR}, then run restore-current (last recorded release) or rollback (the one before it). No container was changed by this step."
   fi
   backup="$(mktemp)"
   if [[ -f "${RELEASE_ENV}" ]]; then
@@ -422,11 +442,12 @@ preflight_domain_services() {
 
 # Read-only check, run as the bootstrap superuser inside memora-postgres.
 # Passes only when every *_app role exists, is not a superuser, can log in, has a
-# password, has USAGE and DML on exactly its own schemas (no iam, no other
-# service), every owned schema exists, and no foreign key crosses a service.
+# password, has DML on every table of its own schemas, and every schema exists.
+# Outside its own schemas a role has only what V3 needs there: Commerce reads the people
+# (never password_hash or google_sub) and the files, and reads and adds audit events.
 verify_domain_grants() {
   local problems
-  problems="$(docker exec -i memora-postgres sh -c 'psql -X -q -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d memora' 2>/dev/null <<'SQL'
+  problems="$(docker exec -i -e MEMORA_DATABASE="${MEMORA_DATABASE}" memora-postgres sh -c 'psql -X -q -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$MEMORA_DATABASE"' 2>/dev/null <<'SQL'
 BEGIN TRANSACTION READ ONLY;
 WITH svc(service, role_name, schemas) AS (VALUES
   ('commerce', 'commerce_app', ARRAY['catalog','pricing','inventory','design','ordering','personalization','production','fulfillment','after_sales']),
@@ -436,6 +457,12 @@ schema_owner(schema_name, service) AS (
   SELECT 'iam', 'iam' UNION ALL
   SELECT unnest(schemas), service FROM svc
 ),
+outside(role_name, table_name, privilege) AS (VALUES
+  ('commerce_app', 'platform.assets', 'SELECT'),
+  ('commerce_app', 'platform.audit_events', 'SELECT'),
+  ('commerce_app', 'platform.audit_events', 'INSERT')
+),
+privileges(privilege) AS (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE')),
 problems AS (
   SELECT 1 FROM svc LEFT JOIN pg_authid a ON a.rolname = svc.role_name
   WHERE a.oid IS NULL OR a.rolsuper OR NOT a.rolcanlogin OR a.rolpassword IS NULL
@@ -444,7 +471,8 @@ problems AS (
   UNION ALL
   SELECT 1 FROM svc JOIN pg_roles r ON r.rolname = svc.role_name
   CROSS JOIN schema_owner so JOIN pg_namespace n ON n.nspname = so.schema_name
-  WHERE has_schema_privilege(svc.role_name, so.schema_name, 'USAGE') <> (so.service = svc.service)
+  WHERE has_schema_privilege(svc.role_name, so.schema_name, 'USAGE')
+    <> (so.service = svc.service OR (svc.service = 'commerce' AND so.schema_name IN ('iam', 'platform')))
   UNION ALL
   SELECT 1 FROM svc JOIN pg_roles r ON r.rolname = svc.role_name
   JOIN pg_class c ON c.relkind IN ('r', 'p')
@@ -454,12 +482,24 @@ problems AS (
     AND has_table_privilege(svc.role_name, c.oid, 'UPDATE')
     AND has_table_privilege(svc.role_name, c.oid, 'DELETE'))
   UNION ALL
-  SELECT 1 FROM pg_constraint co
-  JOIN pg_class cs ON cs.oid = co.conrelid JOIN pg_namespace ns ON ns.oid = cs.relnamespace
-  JOIN pg_class ct ON ct.oid = co.confrelid JOIN pg_namespace nt ON nt.oid = ct.relnamespace
-  JOIN schema_owner a ON a.schema_name = ns.nspname
-  JOIN schema_owner b ON b.schema_name = nt.nspname
-  WHERE co.contype = 'f' AND a.service <> b.service
+  SELECT 1 FROM svc JOIN pg_roles r ON r.rolname = svc.role_name
+  JOIN pg_class c ON c.relkind IN ('r', 'p')
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  JOIN schema_owner so ON so.schema_name = n.nspname AND so.service <> svc.service
+  CROSS JOIN privileges p
+  WHERE has_table_privilege(svc.role_name, c.oid, p.privilege) <> EXISTS (
+    SELECT 1 FROM outside o WHERE o.role_name = svc.role_name
+      AND o.table_name = n.nspname || '.' || c.relname AND o.privilege = p.privilege)
+  UNION ALL
+  SELECT 1 FROM svc JOIN pg_roles r ON r.rolname = svc.role_name
+  JOIN pg_class c ON c.relkind IN ('r', 'p')
+  JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'iam'
+  JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+  CROSS JOIN LATERAL (SELECT svc.service = 'commerce' AND c.relname = 'users' AS people) x
+  WHERE CASE WHEN x.people AND a.attname IN ('id', 'full_name', 'account_type', 'email', 'phone')
+    THEN NOT has_column_privilege(svc.role_name, c.oid, a.attnum, 'SELECT')
+    ELSE has_column_privilege(svc.role_name, c.oid, a.attnum, 'SELECT')
+      AND NOT (x.people AND a.attname NOT IN ('password_hash', 'google_sub')) END
 )
 SELECT count(*) FROM problems;
 ROLLBACK;
@@ -472,20 +512,20 @@ SQL
 # migrations are applied separately, so before any container changes every migration
 # shipped in this release must already be applied (finished, not rolled back). The migration
 # names come from the pinned migrate image; the applied ones from the _prisma_migrations table
-# of each migration set (Commerce keeps two legacy sets). Read-only.
+# of each migration set (Experience has two: before and after Commerce). Read-only.
 verify_business_migrations() {
   local migrate_image="ghcr.io/mainhankiet/memora-iam-migrate@${MIGRATE_DIGEST}"
   local pending="" entry service path schema shipped applied missing
   for entry in \
-    commerce:commerce-service/prisma/legacy/migrations-commerce:catalog \
-    commerce-operations:commerce-service/prisma/legacy/migrations-operations:after_sales \
-    experience:experience-service/prisma/migrations:memory; do
+    experience:experience-service/prisma/migrations-v3:platform \
+    commerce:commerce-service/prisma/migrations-v3:catalog \
+    experience-memory:experience-service/prisma/migrations-v3-memory:memory; do
     IFS=: read -r service path schema <<<"${entry}"
     shipped="$(docker run --rm --entrypoint sh "${migrate_image}" -c \
       "ls -1 apps/${path}" 2>/dev/null | grep -v '\.toml$' | sort)" \
       || die "migrate image has no ${service} migrations; rebuild it with the migration manifest"
     [[ -n "${shipped}" ]] || die "migrate image lists no ${service} migrations"
-    applied="$(docker exec -i memora-postgres sh -c 'psql -X -q -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d memora' 2>/dev/null <<SQL | sort
+    applied="$(docker exec -i -e MEMORA_DATABASE="${MEMORA_DATABASE}" memora-postgres sh -c 'psql -X -q -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$MEMORA_DATABASE"' 2>/dev/null <<SQL | sort
 SELECT migration_name FROM ${schema}._prisma_migrations
 WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL;
 SQL
@@ -511,6 +551,7 @@ cmd_deploy() {
     preflight_domain_services
     export MEMORA_DOMAIN_SERVICES=1
   fi
+  assert_secrets_database "${MEMORA_DATABASE}"
   if [[ "${FROM_SHA_TAGS}" -eq 1 ]]; then
     resolve_digests_from_sha_tags
   else
@@ -559,6 +600,7 @@ case "${COMMAND}" in
   health-check) cmd_health_check ;;
   backup) cmd_backup ;;
   rollback) cmd_rollback ;;
+  restore-current) restore_recorded_release "${MEMORA_STATE_DIR}/current-release" ;;
   bootstrap) cmd_bootstrap "$@" ;;
   deploy) cmd_deploy "$@" ;;
   ""|-h|--help) usage ;;

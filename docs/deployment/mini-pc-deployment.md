@@ -31,29 +31,24 @@ migrate step for Commerce or Experience: their migration roles
 (`commerce_migrate`, `experience_migrate` in
 `deploy/postgres/proposals/service-roles.sql`) are still a proposal and no migrate image exists
 for them. Until that is decided, a developer applies them by hand **before** deploying a release
-that contains a new folder under `apps/<service>/prisma/migrations/`. The old Commerce and Operations
-histories in `apps/commerce-service/prisma/legacy/` are frozen and are never applied again:
+that contains a new folder under `apps/<service>/prisma/migrations-v3*/`. The histories of the old database
+`memora` (`apps/commerce-service/prisma/legacy/`, `apps/*/prisma/migrations/`) are frozen and are never
+applied again:
 
 1. Connect to the Mini PC network (Tailscale) and use a local `.env` whose
    `COMMERCE_DATABASE_URL` and `EXPERIENCE_DATABASE_URL` point at the
-   server `memora` database with a role that may run DDL on that schema.
+   server `memora_v3` database with a role that may run DDL on that schema.
 2. Check out the release commit, then check what is pending (read-only):
 
    ```bash
    npm run prisma:commerce:migrate:status
    npm run prisma:experience:migrate:status
+   npm run prisma:experience:memory:migrate:status
    ```
 
 3. Take a backup first (`sudo /opt/memora/bin/memora-deploy backup` on the Mini PC).
-4. Apply only the services that report pending migrations:
-
-   ```bash
-   npm run prisma:commerce:migrate:deploy
-   npm run prisma:experience:migrate:deploy
-   ```
-
-   On `memora_v3` the services depend on each other, so the order is fixed: IAM, Experience, Commerce, and
-   then the memories, which belong to the rings of Commerce:
+4. Apply what is pending. The services depend on each other, so the order is fixed: IAM, Experience,
+   Commerce, and then the memories, which belong to the rings of Commerce:
 
    ```bash
    npm run prisma:iam:migrate:deploy
@@ -61,8 +56,6 @@ histories in `apps/commerce-service/prisma/legacy/` are frozen and are never app
    npm run prisma:commerce:migrate:deploy
    npm run prisma:experience:memory:migrate:deploy
    ```
-
-   The last step has its own status command, `npm run prisma:experience:memory:migrate:status`.
 
 5. Run the status commands again: each must print `Database schema is up to date!`.
 6. Deploy the release. Migrations must stay backward compatible with the running images, because
@@ -73,11 +66,11 @@ histories in `apps/commerce-service/prisma/legacy/` are frozen and are never app
 With `--enable-domain-services`, `memora-deploy deploy` checks this **before any container
 change**:
 
-- **Shipped:** the migration names in the pinned `memora-iam-migrate` image, which now also
-  carries `apps/commerce-service/prisma/legacy/migrations-{commerce,operations}` and
-  `apps/experience-service/prisma/migrations`.
-- **Applied:** the finished, not rolled-back rows of `catalog._prisma_migrations`,
-  `after_sales._prisma_migrations` and `memory._prisma_migrations`.
+- **Shipped:** the migration names in the pinned `memora-iam-migrate` image, which also carries
+  `apps/experience-service/prisma/migrations-v3`, `apps/commerce-service/prisma/migrations-v3` and
+  `apps/experience-service/prisma/migrations-v3-memory`.
+- **Applied:** the finished, not rolled-back rows of `platform._prisma_migrations`,
+  `catalog._prisma_migrations` and `memory._prisma_migrations` in `memora_v3`.
 
 If a shipped migration is not applied, the deploy stops with `pending business migrations` and
 lists them. Production keeps running the previous images. Apply them (steps above), then re-run
@@ -88,19 +81,44 @@ A migrate image built before this change has no manifest, so its deploy stops wi
 PC (`sudo bash deploy/host/install-deploy-helper.sh` from a fresh `deploy/` copy).
 
 Never run `prisma migrate dev` or `prisma migrate reset` against the server database.
-Status on 2026-11-29: Commerce 3, Operations 2 and Experience 2 migrations applied, all up to date.
+
+## Moving the server to V3 (once)
+
+V3 uses a new database, `memora_v3`, beside the old `memora`. **Not done yet.** Nothing here runs by itself,
+and a push to `main` before it is finished stops at the checks of the helper, with the old release still running.
+The old database is not changed.
+
+1. Reinstall the helper from a `deploy/` copy of the V3 release (`sudo bash deploy/host/install-deploy-helper.sh`).
+   From here the helper only deploys V3 releases.
+2. Back up: `sudo /opt/memora/bin/memora-deploy backup`. It takes `memora_v3` and, as long as it exists, `memora`.
+3. Create the database as `memora`: `CREATE DATABASE memora_v3;`
+4. Apply the four migration steps above, in that order, as `memora`, then seed the roles and permissions of IAM
+   (`npm run prisma:iam:seed`).
+5. Run `deploy/postgres/proposals/service-roles.sql` in `memora_v3`. The roles keep their passwords: they belong
+   to the server, their rights to one database. Check with `service-roles-review.sql`.
+6. Keep a copy of the settings files, then change the database name to `memora_v3` in `iam.env`, `commerce.env` and
+   `experience.env`, and add what is new in `deploy/secrets/*.env.example`.
+7. The two systems must not share the queues: stop the old containers before the first V3 deploy, and look that
+   nothing waits in Redis DB 2.
+8. Deploy.
+
+**Going back.** A release remembers its database (`database=` in `/opt/memora/state/current-release`; no line means
+`memora`). The helper does not start a release on the settings of the other database, also not by itself after a
+failed deploy. To go back over this change, put the kept settings files back, then run
+`memora-deploy restore-current` (the first V3 deploy failed) or `memora-deploy rollback` (it had succeeded). What was
+written in `memora_v3` stays there and is not copied to `memora`.
 
 ## What it does
 
 1. Preflight (Docker, disk, helper ownership).
-2. Backup Postgres (`pg_dump -Fc`) + Redis RDB to `/opt/memora/backups`.
+2. Backup Postgres (`pg_dump -Fc`, `memora_v3` and the old `memora` while it exists) + Redis RDB to `/opt/memora/backups`.
 3. GHCR login from host `ghcr.env`.
 4. Pull pinned digests (never `latest`).
 5. `docker compose … up -d --pull never` on **backend project only**.
 6. Wait for container **health**, then Gateway `/health/ready` and IAM `/health/ready`.
 7. Record `/opt/memora/state/current-release`.
 
-On application health failure the helper rolls **images** back to `previous-release`. It does **not** reverse migrations.
+On application health failure the helper starts the **images** of the last recorded release again. It does **not** reverse migrations.
 
 ## Images
 
@@ -129,7 +147,7 @@ Do not run these workflows on pull requests. Do not use `memora-cd` for CI.
 1. Confirm GHCR has the Gateway, IAM, and IAM migrate images tagged with the 40-char git SHA. Bootstrap does not require the three newer service images.
 2. Actions → **Bootstrap Mini PC** → Run workflow.
 3. Paste `release_sha` only (images resolve from `:<sha>` tags).
-4. Type `BOOTSTRAP`, and `MIGRATE` if this is an empty `memora` database.
+4. Type `BOOTSTRAP`, and `MIGRATE` if this is an empty `memora_v3` database.
 5. Enable seed/RBAC only for the first empty database.
 
 Live PASS is only after that run is green **and** `/health/ready` succeeds on the Mini PC.

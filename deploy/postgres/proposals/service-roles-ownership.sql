@@ -1,10 +1,8 @@
--- REVIEW ONLY. Do not apply in CI/CD step 4.
--- Existing Commerce and Experience tables were introspected. This repo does
--- not contain their Prisma migrations, and their live owner has not been queried.
+-- REVIEW ONLY. Do not apply in CI/CD step 4. For the V3 database memora_v3.
 -- service-roles.sql grants DML without taking ownership. ALTER and DROP of those
 -- existing objects still require the current owner, expected to be memora.
 -- Apply this file only after service-roles-review.sql shows every object in the
--- service schemas is owned by memora and no foreign key leaves the owning service.
+-- service schemas is owned by memora. V3 foreign keys between the services keep working.
 -- It does not touch schema iam.
 
 BEGIN;
@@ -18,8 +16,8 @@ DECLARE
   ];
   wrong_owners integer;
 BEGIN
-  IF current_database() <> 'memora' THEN
-    RAISE EXCEPTION 'connect to database memora before changing ownership';
+  IF current_database() <> 'memora_v3' THEN
+    RAISE EXCEPTION 'connect to database memora_v3 before changing ownership';
   END IF;
 
   IF NOT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) THEN

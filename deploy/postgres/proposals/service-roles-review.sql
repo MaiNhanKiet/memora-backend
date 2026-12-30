@@ -1,5 +1,5 @@
 -- Read-only review. CI/CD step 4 does not execute this file.
--- Do not insert, update, or delete. Run while connected to database memora.
+-- Do not insert, update, or delete. Run while connected to database memora_v3.
 -- Section A can run before any role is created. Section B runs after service-roles.sql.
 
 BEGIN;
@@ -116,7 +116,7 @@ SELECT datname,
        datname,
        COALESCE(datacl::text, '(default)')
 FROM pg_database
-WHERE datname = 'memora'
+WHERE datname = 'memora_v3'
 ORDER BY object_kind, schema_name;
 
 -- A5. Default privileges that would affect future tables.
@@ -150,7 +150,8 @@ WHERE owner_role.rolname IN (
    )
 ORDER BY owner_name, schema_name, object_type;
 
--- A6. Foreign keys whose referenced schema is outside the source service.
+-- A6. Foreign keys whose referenced schema is outside the source service. V3 has them on purpose: to
+-- iam.users, platform.assets and ordering.ring_items. A row for another table is worth a look.
 SELECT source_schema.nspname AS source_schema,
        source_table.relname AS source_table,
        referenced_schema.nspname AS referenced_schema,
@@ -174,7 +175,8 @@ WHERE con.contype = 'f'
   )
 ORDER BY source_schema, source_table, constraint_name;
 
--- B1. Run after service-roles.sql. Schema privileges outside the owning service must be false.
+-- B1. Run after service-roles.sql. Schema privileges outside the owning service must be false, except
+-- schema_usage: commerce_app and commerce_migrate on iam and platform, experience_migrate on iam and ordering.
 SELECT role_name,
        schema_name,
        has_schema_privilege(role_name, schema_name, 'USAGE') AS schema_usage,
@@ -204,7 +206,8 @@ CROSS JOIN (
 ) AS schemas(schema_name)
 ORDER BY role_name, schema_name;
 
--- B2. Any table privilege outside the role's own schemas. Expected: no rows.
+-- B2. Any table privilege outside the role's own schemas. Expected: only platform.assets and
+-- platform.audit_events for commerce_app. iam.users is granted by column, see B3.
 SELECT 'commerce_app' AS role_name,
        n.nspname AS schema_name,
        c.relname AS table_name
@@ -233,5 +236,16 @@ WHERE c.relkind IN ('r', 'p', 'v', 'm')
     OR has_table_privilege('experience_app', c.oid, 'DELETE')
   )
 ORDER BY role_name, schema_name, table_name;
+
+-- B3. Columns of schema iam a role can read. Expected: iam.users for commerce_app, without password_hash
+-- and google_sub.
+SELECT role_name, c.relname AS table_name, a.attname AS column_name
+FROM (VALUES ('commerce_app'), ('experience_app')) AS roles(role_name)
+CROSS JOIN pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'iam'
+JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+WHERE c.relkind IN ('r', 'p')
+  AND has_column_privilege(role_name, c.oid, a.attnum, 'SELECT')
+ORDER BY role_name, table_name, a.attnum;
 
 ROLLBACK;

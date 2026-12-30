@@ -105,7 +105,7 @@ Do not migrate or re-seed to roll back an application image.
 |---|---|
 | Publish job skipped | Push was not `main`, or Quality/Security failed, or event was a PR |
 | `denied` pushing GHCR | `packages: write`, org package permissions, lowercase `mainhankiet` |
-| IAM never becomes ready | `IAM_HEALTH_HOST=0.0.0.0`; Postgres database name must be `memora` and schema `iam` (migrate is **out of band**) |
+| IAM never becomes ready | `IAM_HEALTH_HOST=0.0.0.0`; Postgres database name must be `memora_v3` and schema `iam` (migrate is **out of band**) |
 | Gateway ready 503 | `IAM_GRPC_URL` must be the Compose service DNS, not `localhost` |
 | Image contains secrets | `.dockerignore` must keep `.env` out; publish job fails if `.env` is found |
 | Architecture mismatch | Images are `linux/amd64` only |

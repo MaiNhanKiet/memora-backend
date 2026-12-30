@@ -11,6 +11,10 @@ INFRA_COMPOSE="${INFRA_COMPOSE:-${MEMORA_ROOT}/infra/compose.yaml}"
 BACKEND_COMPOSE="${BACKEND_COMPOSE:-${MEMORA_ROOT}/backend/compose.yaml}"
 RELEASE_ENV="${RELEASE_ENV:-${MEMORA_ROOT}/backend/release.env}"
 BACKUP_RETAIN_DAYS="${MEMORA_BACKUP_RETAIN_DAYS:-7}"
+# Database of this release and all later ones. The releases before V3 used OLD_DATABASE: this script
+# only backs it up, as long as it exists.
+MEMORA_DATABASE="memora_v3"
+OLD_DATABASE="memora"
 
 RESERVED_CONTAINERS=(memora-postgres memora-redis memora-api-gateway memora-iam-service)
 DOMAIN_CONTAINERS=(memora-commerce-service memora-experience-service)
@@ -181,6 +185,28 @@ ghcr_login() {
   fi
 }
 
+database_of_url() {
+  local rest="${1##*@}"
+  rest="${rest#*/}"
+  printf '%s\n' "${rest%%\?*}"
+}
+
+# Every service of a release must open the database that release was built for. The settings files are
+# changed by hand, so a rollback over the change to V3 would start old code on the new database.
+# Reads in a subshell: nothing of the settings files stays in this script.
+assert_secrets_database() {
+  local expected="$1"
+  local entry file variable url
+  for entry in iam:IAM_DATABASE_URL commerce:COMMERCE_DATABASE_URL experience:EXPERIENCE_DATABASE_URL; do
+    file="${MEMORA_SECRETS_DIR}/${entry%%:*}.env"
+    variable="${entry#*:}"
+    [[ "$variable" == "IAM_DATABASE_URL" || "${MEMORA_DOMAIN_SERVICES:-0}" == "1" ]] || continue
+    url="$(unset "$variable"; load_env_file "$file"; printf '%s' "${!variable:-}")"
+    [[ -n "$url" ]] || die "${file} has no ${variable}"
+    [[ "$(database_of_url "$url")" == "$expected" ]] || die "${variable} in ${file} names database '$(database_of_url "$url")', but this release needs '${expected}'"
+  done
+}
+
 assert_domain_database_url() {
   local url="$1"
   local expected_user="$2"
@@ -197,10 +223,8 @@ assert_domain_database_url() {
   [[ "$user" != "postgres" && "$user" != "memora" ]] || die "${label} runtime user must not be the bootstrap superuser"
   [[ "$user" == "$expected_user" ]] || die "${label} runtime user must be ${expected_user}"
   local hostport="${hostpath%%/*}"
-  local database="${hostpath#*/}"
-  database="${database%%\?*}"
   [[ "$hostport" == "postgres:5432" ]] || die "${label} host must be postgres:5432"
-  [[ "$database" == "memora" ]] || die "${label} database must be memora"
+  [[ "$(database_of_url "$url")" == "$MEMORA_DATABASE" ]] || die "${label} database must be ${MEMORA_DATABASE}"
 }
 
 write_release_env() {
@@ -266,6 +290,7 @@ sha=${sha}
 gateway=${gateway}
 iam=${iam}
 migrate=${migrate}
+database=${MEMORA_DATABASE}
 domain_services=${domain_services}
 recorded_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 EOF
