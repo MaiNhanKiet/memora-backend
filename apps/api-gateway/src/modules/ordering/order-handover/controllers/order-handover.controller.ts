@@ -82,6 +82,7 @@ export class OrderHandoverController {
         recipientChecked: body.recipientChecked,
         ringsChecked: body.ringsChecked,
         note: body.note ?? undefined,
+        pickupCode: body.pickupCode ?? undefined,
       }),
       false,
     );

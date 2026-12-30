@@ -146,6 +146,8 @@ export interface StoredOrder {
   })[];
   /** Newest first, without those that were cancelled. */
   readonly deliveries: readonly StoredDelivery[];
+  /** `YYYY-MM-DD`, see `LastDelivery`. */
+  readonly dayCancelledByStore?: string;
   /** The open one, or the last one that was answered. */
   readonly deliveryRequest?: DeliveryRequest;
   /** COMPLETED: who took the rings. */

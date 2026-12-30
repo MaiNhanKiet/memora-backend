@@ -15,7 +15,12 @@ import { settledTimes } from '../../../shared/deliveries/lost-parcels';
 import type { AssetLinks } from '../../../shared/experience-grpc/asset-links';
 import type { ReworkNote } from '../../../shared/ring-production/rework-notes';
 import { customerActions, type OrderTodo } from '../domain/customer-actions';
-import { deliveryProgress, isStoreOnly } from '../domain/delivery-progress';
+import {
+  deliveryProgress,
+  isFeeOwed,
+  isFetchable,
+  isStoreOnly,
+} from '../domain/delivery-progress';
 import { orderAmounts } from '../domain/order-amounts';
 import { choicesFor, isAnswered } from '../domain/shortage';
 import {
@@ -56,6 +61,7 @@ export function toOrderDetail(
 ): OrderDetail {
   const { customer } = order;
   const todo = todoOf(order, viewer.maxFailures);
+  const actions = customerActions(todo, viewer.now);
   // A day that is only offered is in `deliveryRequest`.
   const deliveries = order.deliveries.filter(
     ({ status }) => status !== 'PROPOSED',
@@ -76,7 +82,7 @@ export function toOrderDetail(
     payments: order.payments.map((payment) =>
       toOrderPayment(payment, viewer.isStaff),
     ),
-    customerActions: customerActions(todo, viewer.now),
+    customerActions: actions,
     cancelReason: order.cancelReason,
     createdAt: order.createdAt.toISOString(),
     completedAt: order.completedAt?.toISOString(),
@@ -93,7 +99,34 @@ export function toOrderDetail(
     receivedBy: order.receivedBy,
     deliveryRequest: order.deliveryRequest,
     sameDayUntil: viewer.sameDayUntil?.toISOString(),
+    dayCancelledByStore: actions.includes('CHOOSE_DELIVERY_DATE')
+      ? order.dayCancelledByStore
+      : undefined,
+    feeBackAtPickupVnd: actions.includes('COLLECT_AT_STORE')
+      ? feeBackAtPickup(order)
+      : undefined,
   };
+}
+
+/** The rings are in the store and paid: whoever comes for them can take them. */
+export function isCollectable(
+  order: StoredOrder,
+  maxFailures: number,
+  now: Date,
+): boolean {
+  return customerActions(todoOf(order, maxFailures), now).includes(
+    'COLLECT_AT_STORE',
+  );
+}
+
+/** What the store gives back when they are fetched and not delivered. */
+function feeBackAtPickup(order: StoredOrder): string | undefined {
+  const { fulfillmentMethod, deliveryFeeVnd } = order;
+  return fulfillmentMethod === 'DELIVERY' &&
+    deliveryFeeVnd > 0n &&
+    isFeeOwed(order)
+    ? String(deliveryFeeVnd)
+    : undefined;
 }
 
 export function isPaidInFull(order: StoredOrder): boolean {
@@ -310,6 +343,7 @@ function todoOf(order: StoredOrder, maxFailures: number): OrderTodo {
     isPaid: isPaidInFull(order),
     delivery,
     isStoreOnly: isStoreOnly(delivery, maxFailures),
+    isFetchable: isFetchable(order),
   };
 }
 

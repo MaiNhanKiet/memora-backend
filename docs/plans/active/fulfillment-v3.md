@@ -18,7 +18,7 @@ Where the documents differ, the V3 document wins over MF03. Seen so far:
 
 - After the balance is paid the way to receive and the address are locked; only the day can change (V3). MF03 allows more.
 - Two failures by the customer: the customer collects at the store, `fulfillment_method`, address and fee stay as they are (V3). MF03 changes the method.
-- Collecting at the store has no code and no session (V3). MF03 has a new QR after two failures.
+- Collecting at the store has no session (V3). Since 2026-12-30 the order page shows a pickup code and its QR, see 3.6; without it the person is checked as before.
 - There is no table for parcels, sessions, batches or incidents. A return is one step by the Manager.
 
 ## 1. Words
@@ -104,9 +104,10 @@ Gone from the Gateway in 7a: the appointment routes A319 to A322, A324 to A326, 
 ### 3.6. Collecting at the store (S7)
 
 - Paid in full: 412 `ORDER_NOT_PAID` with what is left. READY_FOR_FULFILLMENT, no refund that ends the order.
-- STORE_PICKUP; or DELIVERY after a delivery that failed and came back, without a new booking (FUL-09). Otherwise 409 `HANDOVER_IS_DELIVERY`.
+- STORE_PICKUP; or DELIVERY after a delivery that failed and came back, or after a booked day that the store cancelled, without a new booking (FUL-09, decided 2026-12-30). Otherwise 409 `HANDOVER_IS_DELIVERY`. In both cases the customer chooses: `customerActions` of a paid order has `CHOOSE_DELIVERY_DATE` and `COLLECT_AT_STORE`. The order says `dayCancelledByStore`, and `feeBackAtPickupVnd` when collecting gives the fee back.
 - `completeOrder` (shared, also used by 7c): COMPLETED, `completed_at`, `warranty_expires_at` of every ring = that moment + `warranty_months`, audit with who handed over and who received. `ORDER_COMPLETED`. Again: the same answer.
-- The delivery fee stays when the last delivery that failed was the fault of the customer (FUL-09). When it was the fault of MEMORA, decided 2026-12-30: `delivery_fee_vnd` becomes 0 (`ORDER_DELIVERY_FEE_DROPPED`) and a refund of the whole fee is opened in the same transaction. A Manager is told (`REFUND_NEEDS_REVIEW`, cause `DELIVERY_FEE_BACK`) and sends it. While another refund of the order is open none is opened; the fee can be given back by hand after it, because the order costs that much less.
+- The delivery fee stays when the last delivery that failed was the fault of the customer (FUL-09). When it was the fault of MEMORA, or the store cancelled the last booked day, decided 2026-12-30: `delivery_fee_vnd` becomes 0 (`ORDER_DELIVERY_FEE_DROPPED`) and a refund of the whole fee is opened in the same transaction. A Manager is told (`REFUND_NEEDS_REVIEW`, cause `DELIVERY_FEE_BACK`) and sends it. While another refund of the order is open none is opened; the fee can be given back by hand after it, because the order costs that much less.
+- The pickup code, added 2026-12-30: `GET /orders/:orderId/pickup-code` (the buyer; `POST` makes a new one and ends the old one), `POST /admin/orders/pickup-codes/check { code }` finds the order, and the handover takes an optional `pickupCode`, which is used up. Only for a paid order that can be collected now, else 409 `ORDER_NO_PICKUP_CODE`. It is kept in Redis for `claim_pickup_qr_days`, as the code of a claim. 404 `ORDER_PICKUP_CODE_INVALID`; 429 `ORDER_PICKUP_CODE_LOCKED` after ten wrong ones of one member of the staff in 15 minutes; 503 `ORDER_PICKUP_CODE_UNAVAILABLE`. The audit row has `checked_by`: `PICKUP_CODE` or `STAFF`.
 
 ### 3.7. Reminders
 
@@ -133,7 +134,7 @@ Gone from the Gateway in 7a: the appointment routes A319 to A322, A324 to A326, 
 - From the cutoff on, a sweep plans the next day once its holds are settled: DRAFT trips with stops and arrival times. Running it again, or twice at once, makes no second trip. A booking that did not fit, and a day without a shipper: the Manager is told once.
 - T5: at least one stop, the shipper still works that shift, everything READY_FOR_FULFILLMENT and paid. AFTERNOON not before `delivery_same_day_cutoff_time` of the day and not while same-day requests wait (7d). `DELIVERY_TRIP_ASSIGNED` to the shipper, `DELIVERY_ETA_ANNOUNCED` with a window of 30 minutes to each customer. Nothing is added to a published trip.
 - T6: the other shipper works that shift and has no trip in it. Arrival times stay. Old and new shipper are told.
-- T9: BOOKED and not out. CANCELLED, off its trip, reason in the audit log, no failure of the customer, nothing to pay again. `DELIVERY_REBOOK`.
+- T9: BOOKED and not out. CANCELLED, off its trip, reason in the audit log, no failure of the customer, nothing to pay again. `DELIVERY_REBOOK`: another day, or collect the rings (3.6).
 - Trip code: `TRIP-DDMMYY-S1`, `S` morning and `C` afternoon, counted per day.
 - Replaces A305 to A307, A311 to A315, A318.
 

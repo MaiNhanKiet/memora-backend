@@ -5,6 +5,7 @@ import {
   ApiNotFoundResponse,
   ApiPreconditionFailedResponse,
   ApiServiceUnavailableResponse,
+  ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
 import {
@@ -42,11 +43,40 @@ export function ApiOpenBalanceDocs() {
   );
 }
 
+const wrongCode = () =>
+  ApiNotFoundResponse({
+    description:
+      '`ORDER_NOT_FOUND`. `ORDER_PICKUP_CODE_INVALID`: wrong, replaced, expired, used, or of another order.',
+  });
+
+const codeLocked = () =>
+  ApiTooManyRequestsResponse({
+    description:
+      '`ORDER_PICKUP_CODE_LOCKED`: too many wrong codes, wait 15 minutes',
+  });
+
+export function ApiCheckOrderPickupCodeDocs() {
+  return applyDecorators(
+    ApiStaffRoute(
+      'The order of a scanned code',
+      'Changes nothing. Look at the rings together, then use the same code for the hand-over.',
+      'store.handover',
+    ),
+    ApiSuccessResponse({ type: AdminOrderDto }),
+    ApiBadRequestResponse({ description: 'The body is not valid' }),
+    wrongCode(),
+    codeLocked(),
+    ApiServiceUnavailableResponse({
+      description: '`ORDER_PICKUP_CODE_UNAVAILABLE`',
+    }),
+  );
+}
+
 export function ApiHandOverOrderDocs() {
   return applyDecorators(
     ApiStaffRoute(
       'The customer has the rings',
-      'For an order that is collected, or whose delivery failed and came back. The order is COMPLETED and the warranty of every ring starts. When the store failed the last delivery, the delivery fee becomes 0 and a refund of it waits for a Manager to send it. Repeated: the same answer.',
+      'For an order that is collected, whose delivery failed and came back, or whose booked day the store cancelled. With `pickupCode` the code of the customer is used up; without it the staff checked the person. The order is COMPLETED and the warranty of every ring starts. When the store failed or cancelled the last delivery, the delivery fee becomes 0 and a refund of it waits for a Manager to send it. Repeated: the same answer.',
       'store.handover',
     ),
     ApiSuccessResponse({ type: AdminOrderDto }),
@@ -54,10 +84,15 @@ export function ApiHandOverOrderDocs() {
       description:
         'The body is not valid; `recipientChecked` and `ringsChecked` have to be true',
     }),
-    orderNotFound(),
+    wrongCode(),
+    codeLocked(),
     ApiConflictResponse({
       description:
         '`ORDER_NOT_READY`: the rings are not ready, or the order is over. `HANDOVER_IS_DELIVERY`: the rings are delivered, or were.',
+    }),
+    ApiServiceUnavailableResponse({
+      description:
+        '`SETTINGS_UNAVAILABLE`. `ORDER_PICKUP_CODE_UNAVAILABLE`: only with `pickupCode`; check the person and leave it out.',
     }),
     ApiPreconditionFailedResponse({
       description:

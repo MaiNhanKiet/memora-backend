@@ -12,9 +12,13 @@ import {
   PARCEL_SETTLED,
   readLostParcels,
 } from '../../../shared/deliveries/lost-parcels';
+import { daysCancelledByStore } from '../../../shared/deliveries/store-cancellations';
 import { RING_IS_READY } from '../../../shared/ring-readiness/ring-readiness';
 import { MISSING_STOCK } from '../../../shared/stock-levels/hold-stock';
-import { deliveryProgress } from '../../shared/domain/delivery-progress';
+import {
+  deliveryProgress,
+  isFetchable,
+} from '../../shared/domain/delivery-progress';
 import { paidOf, type StoredDelivery } from '../../shared/domain/stored-order';
 import { toStored } from '../../shared/infrastructure/open-refund';
 import { storedDeliveries } from '../../shared/infrastructure/stored-deliveries';
@@ -125,9 +129,10 @@ export class PrismaOrderQueries implements OrderQueries {
     const readyIds = rows
       .filter(({ status }) => status === 'READY_FOR_FULFILLMENT')
       .map(({ id }) => id);
-    const [payments, deliveries] = await Promise.all([
+    const [payments, deliveries, cancelledDays] = await Promise.all([
       this.prisma.payments.findMany({ where: { order_id: { in: readyIds } } }),
       storedDeliveries(this.prisma, readyIds),
+      daysCancelledByStore(this.prisma, readyIds),
     ]);
     const items = rows.map((row) => ({
       ...toListed(row),
@@ -137,6 +142,10 @@ export class PrismaOrderQueries implements OrderQueries {
         ),
       }),
       delivery: deliveryProgress(deliveries.get(row.id) ?? []),
+      isFetchable: isFetchable({
+        deliveries: deliveries.get(row.id) ?? [],
+        dayCancelledByStore: cancelledDays.get(row.id),
+      }),
       booked: bookedOf(deliveries.get(row.id) ?? []),
     }));
     return { items, total };
@@ -305,7 +314,9 @@ function waitsFor(waiting: WaitFilter): Prisma.Sql {
   }
 }
 
-function toListed(row: ListedRow): Omit<ListedOrder, 'paidVnd' | 'delivery'> {
+function toListed(
+  row: ListedRow,
+): Omit<ListedOrder, 'paidVnd' | 'delivery' | 'isFetchable'> {
   return {
     id: row.id,
     orderCode: row.order_code,

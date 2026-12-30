@@ -24,6 +24,7 @@ import {
   HANDOVER_REPOSITORY,
   type HandoverRepository,
 } from './handover.repository';
+import { OrderPickupCodeUseCases } from './order-pickup-code.use-cases';
 
 /** The customer gets the rings in the store. The Gateway has checked `store.handover`. */
 @Injectable()
@@ -34,6 +35,7 @@ export class HandOverOrderUseCase {
     private readonly notices: HandoverNotices,
     @Inject(HANDOVER_REPOSITORY) private readonly handovers: HandoverRepository,
     private readonly memories: RingMemories,
+    private readonly codes: OrderPickupCodeUseCases,
   ) {}
 
   async run(
@@ -41,13 +43,19 @@ export class HandOverOrderUseCase {
     now = new Date(),
   ): Promise<OrderDetail> {
     const { userId } = requireUserActor(parseVerifiedActor(request.actor));
-    const { recipientName, note } = readHandover(request);
-    const { id: orderId } = await this.orders.require(request.orderId);
+    const { recipientName, note, pickupCode } = readHandover(request);
+    const order = await this.orders.require(request.orderId);
+    const orderId = order.id;
+    const warrantyMonths = await this.settings.get('warranty_months');
+    const isCodeTaken =
+      pickupCode !== undefined &&
+      (await this.codes.take(order, pickupCode, userId, now));
     const handed = await this.handovers.handOver({
       orderId,
       recipientName,
+      isCodeTaken,
       note,
-      warrantyMonths: await this.settings.get('warranty_months'),
+      warrantyMonths,
       actorUserId: userId,
       now,
     });
@@ -88,5 +96,5 @@ function readHandover(request: OrderHandoverRequest) {
   ) {
     throw new BadRequestException('A text is empty or too long');
   }
-  return { recipientName, note };
+  return { recipientName, note, pickupCode: request.pickupCode || undefined };
 }

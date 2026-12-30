@@ -31,7 +31,8 @@ export class HandOverOrderBodyDto {
 
   @ApiProperty({
     enum: [true],
-    description: 'The staff checked who this person is',
+    description:
+      'The staff checked who this person is; with `pickupCode` the code says it',
   })
   @Equals(true)
   recipientChecked!: true;
@@ -54,6 +55,33 @@ export class HandOverOrderBodyDto {
   @IsString()
   @MaxLength(ORDER_LIMITS.NOTE_LENGTH)
   note?: string | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    maxLength: ORDER_LIMITS.PICKUP_CODE_LENGTH,
+    example: '7K2M-9PABC-DEF23',
+    description:
+      'The code of the customer. Leave it out when they cannot show it and the staff checked the person.',
+  })
+  @Transform(trimmed)
+  @IsOptional()
+  @IsString()
+  @MaxLength(ORDER_LIMITS.PICKUP_CODE_LENGTH)
+  pickupCode?: string | null;
+}
+
+export class CheckOrderPickupCodeBodyDto {
+  @ApiProperty({
+    maxLength: ORDER_LIMITS.PICKUP_CODE_LENGTH,
+    example: '7K2M-9PABC-DEF23',
+    description: 'Scanned or typed. Small letters and spaces work as well.',
+  })
+  @Transform(trimmed)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(ORDER_LIMITS.PICKUP_CODE_LENGTH)
+  code!: string;
 }
 
 export class RefuseOrderRingsBodyDto {

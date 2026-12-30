@@ -16,12 +16,14 @@ export interface WaitingOrder {
 export interface HandoverRepository {
   /**
    * The order is over and its warranty starts. Nothing the second time. `refused`: a code of
-   * ORDER_REASONS; `remainingVnd` with NOT_PAID. `feeBackVnd`: the fee of a delivery the store failed. The
-   * order does not cost it any more, and a refund waits for a Manager to send it.
+   * ORDER_REASONS; `remainingVnd` with NOT_PAID. `feeBackVnd`: the fee of a delivery the store failed, or
+   * took back. The order does not cost it any more, and a refund waits for a Manager to send it.
    */
   handOver(input: {
     readonly orderId: string;
     readonly recipientName: string;
+    /** They showed the pickup code. Otherwise the staff checked who they are. */
+    readonly isCodeTaken: boolean;
     readonly note?: string;
     /** `warranty_months` of the settings. */
     readonly warrantyMonths: number;

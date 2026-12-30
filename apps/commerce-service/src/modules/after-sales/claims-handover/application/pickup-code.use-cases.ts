@@ -7,6 +7,14 @@ import {
   type ClaimRequest,
   type ClaimStaffDetail,
 } from '@app/contracts';
+import {
+  readPickupCode,
+  showPickupCode,
+} from '../../../shared/pickup-codes/pickup-code';
+import type {
+  CodeAnswer,
+  PickupCodes,
+} from '../../../shared/pickup-codes/pickup-codes.port';
 import { Refusal } from '../../../shared/refusal';
 import { requireId } from '../../claims-shared/application/claim-input';
 import { answerClaim } from '../../claims-shared/application/claim-refusals';
@@ -24,19 +32,15 @@ import {
   requireRequester,
 } from '../../claims-shared/domain/claim-steps';
 import type { StoredClaim } from '../../claims-shared/domain/stored-claim';
-import { readPickupCode, showPickupCode } from '../domain/pickup-code';
-import {
-  PICKUP_CODES,
-  type CodeAnswer,
-  type PickupCodes,
-} from './pickup-codes.port';
+
+export const CLAIM_PICKUP_CODES = Symbol('CLAIM_PICKUP_CODES');
 
 /** Whoever shows the code of a claim gets its ring. The code is only ever given to the requester. */
 @Injectable()
 export class PickupCodeUseCases {
   constructor(
     @Inject(CLAIM_STORE) private readonly claims: ClaimStore,
-    @Inject(PICKUP_CODES) private readonly codes: PickupCodes,
+    @Inject(CLAIM_PICKUP_CODES) private readonly codes: PickupCodes,
     private readonly settings: ClaimSettings,
     private readonly views: ClaimViews,
   ) {}
@@ -121,7 +125,7 @@ export class PickupCodeUseCases {
 function requireFound(answer: CodeAnswer): string {
   switch (answer.kind) {
     case 'FOUND':
-      return answer.claimId;
+      return answer.id;
     case 'WRONG':
       throw new Refusal(CLAIM_REASONS.PICKUP_CODE_INVALID);
     case 'LOCKED':

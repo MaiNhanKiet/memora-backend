@@ -9,12 +9,14 @@ import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { recordAudit } from '../../../shared/audit-trail/record-audit';
 import { withdrawRequest } from '../../../shared/deliveries/delivery-requests';
 import { endDeliveries } from '../../../shared/deliveries/settle-hold';
+import { daysCancelledByStore } from '../../../shared/deliveries/store-cancellations';
 import { completeOrder } from '../../../shared/orders/complete-order';
 import { remainingOf } from '../../../shared/orders/remaining';
 import { RINGS_REFUSED } from '../../../shared/ring-production/rework-notes';
 import {
   deliveryProgress,
   isFeeOwed,
+  isFetchable,
   isTaken,
 } from '../../shared/domain/delivery-progress';
 import { lockOrder } from '../../shared/infrastructure/lock-order';
@@ -44,6 +46,7 @@ export class PrismaHandoverRepository implements HandoverRepository {
   handOver({
     orderId,
     recipientName,
+    isCodeTaken,
     note,
     warrantyMonths,
     actorUserId,
@@ -61,10 +64,14 @@ export class PrismaHandoverRepository implements HandoverRepository {
       if (order.status !== 'READY_FOR_FULFILLMENT') {
         return { refused: ORDER_REASONS.NOT_READY };
       }
-      const isInStore =
-        order.fulfillment_method === 'STORE_PICKUP' ||
-        deliveryProgress(deliveries).failedParcel === 'BACK';
-      if (!isInStore) return { refused: ORDER_REASONS.HANDOVER_IS_DELIVERY };
+      const isDelivered = order.fulfillment_method === 'DELIVERY';
+      const cancelledDays = await daysCancelledByStore(tx, [orderId]);
+      const last = {
+        deliveries,
+        dayCancelledByStore: cancelledDays.get(orderId),
+      };
+      if (isDelivered && !isFetchable(last))
+        return { refused: ORDER_REASONS.HANDOVER_IS_DELIVERY };
       const remainingVnd = await remainingOf(tx, { order, payments });
       if (remainingVnd > 0n) {
         return { refused: ORDER_REASONS.NOT_PAID, remainingVnd };
@@ -76,11 +83,12 @@ export class PrismaHandoverRepository implements HandoverRepository {
         warrantyMonths,
         actorUserId,
         recipientName,
+        checkedBy: isCodeTaken ? 'PICKUP_CODE' : 'STAFF',
         note,
         now,
       });
       const feeBackVnd =
-        order.fulfillment_method === 'DELIVERY' && isFeeOwed(deliveries)
+        isDelivered && isFeeOwed(last)
           ? await giveFeeBack(tx, { order, payments, actorUserId, now })
           : undefined;
       return {

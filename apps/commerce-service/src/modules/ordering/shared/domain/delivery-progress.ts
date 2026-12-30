@@ -59,11 +59,37 @@ export function isTaken(deliveries: readonly DeliveryTry[]): boolean {
   return deliveries.some(({ status }) => TAKEN.has(status));
 }
 
+/** What came of the last day that was booked for an order. */
+export interface LastDelivery {
+  /** The newest first, without those that were cancelled. */
+  readonly deliveries: readonly DeliveryTry[];
+  /** `YYYY-MM-DD`. The last one is a day that the store took back. */
+  readonly dayCancelledByStore?: string;
+}
+
 /**
- * The customer paid for a delivery and fetches the rings because the store failed the last one. After a
- * failure of their own the fee stays. `deliveries`: the newest first.
+ * Rings that were to be delivered can be fetched as well: they came back from a delivery that failed, or the
+ * store could not keep the day. The customer chooses.
  */
-export function isFeeOwed(deliveries: readonly DeliveryTry[]): boolean {
+export function isFetchable({
+  deliveries,
+  dayCancelledByStore,
+}: LastDelivery): boolean {
+  return (
+    dayCancelledByStore !== undefined ||
+    deliveryProgress(deliveries).failedParcel === 'BACK'
+  );
+}
+
+/**
+ * The customer paid for a delivery and fetches the rings because the store did not manage the last one. After
+ * a failure of their own the fee stays.
+ */
+export function isFeeOwed({
+  deliveries,
+  dayCancelledByStore,
+}: LastDelivery): boolean {
+  if (dayCancelledByStore) return true;
   const last = deliveries.find(({ status }) => FAILED.has(status));
   return last?.faultParty === ('MEMORA' satisfies FaultParty);
 }

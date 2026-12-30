@@ -532,7 +532,7 @@ export class OrderFieldsDto {
     enum: CUSTOMER_ACTIONS,
     isArray: true,
     description:
-      'What the customer has to do now. CONFIRM_ENGRAVING: open the engravings of the rings, `GET /orders/:orderId/items/:ringItemId/engravings`. PAY_BALANCE: the rings are ready, `POST /orders/:orderId/payments`. ANSWER_DELIVERY_PROPOSAL: the store proposes a day, see `deliveryRequest`.',
+      'What the customer has to do now. CONFIRM_ENGRAVING: open the engravings of the rings, `GET /orders/:orderId/items/:ringItemId/engravings`. PAY_BALANCE: the rings are ready, `POST /orders/:orderId/payments`. ANSWER_DELIVERY_PROPOSAL: the store proposes a day, see `deliveryRequest`. COLLECT_AT_STORE: the rings wait in the store, `GET /orders/:orderId/pickup-code`; together with CHOOSE_DELIVERY_DATE the customer does one of the two.',
   })
   customerActions!: CustomerAction[];
 
@@ -559,6 +559,25 @@ export class OrderFieldsDto {
   })
   sameDayUntil!: string | null;
 
+  @ApiProperty({
+    type: String,
+    format: 'date',
+    nullable: true,
+    example: '2027-01-16',
+    description:
+      'The store took this booked day back, and the customer has not picked another',
+  })
+  dayCancelledByStore!: string | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    example: 50000,
+    description:
+      'With COLLECT_AT_STORE: the delivery fee that goes back when the customer comes for the rings, because the store did not manage the delivery',
+  })
+  feeBackAtPickupVnd!: number | null;
+
   @ApiProperty({ type: String, nullable: true, example: 'Quá hạn cọc' })
   cancelReason!: string | null;
 
@@ -578,6 +597,18 @@ export class OrderFieldsDto {
 
   @ApiProperty({ format: 'date-time' })
   updatedAt!: string;
+}
+
+export class OrderPickupCodeDto {
+  @ApiProperty({
+    example: '7K2M-9PABC-DEF23',
+    description:
+      'To draw as a QR code and to show as text. Whoever shows it at the store gets the rings.',
+  })
+  code!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  expiresAt!: string;
 }
 
 export class OrderDto extends OrderFieldsDto {

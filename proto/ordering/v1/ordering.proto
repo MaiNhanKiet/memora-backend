@@ -31,6 +31,10 @@ service OrderService {
   // Until the balance is paid or a delivery is booked. Another way or place ends the open QR of the
   // balance and the held day.
   rpc ChangeFulfillment (OrderFulfillmentRequest) returns (OrderDetail);
+  // The code that is valid now, for rings that wait in the store; makes one when there is none.
+  rpc GetOrderPickupCode (OrderRequest) returns (OrderPickupCode);
+  // The code before it ends.
+  rpc RenewOrderPickupCode (OrderRequest) returns (OrderPickupCode);
 }
 
 service OrderPaymentService {
@@ -56,6 +60,8 @@ service OrderStaffService {
   rpc DropOrderEngraving (OrderEngravingDropRequest) returns (OrderDetail);
   // The customer has the rings: the order is COMPLETED and the warranty starts. Again: the same answer.
   rpc HandOverOrder (OrderHandoverRequest) returns (OrderDetail);
+  // The order of a scanned code. Changes nothing.
+  rpc CheckOrderPickupCode (OrderPickupCodeCheckRequest) returns (OrderDetail);
   // The customer looked at the rings in the store and did not take them: a Jeweler works on them again, the
   // order is PROCESSING. Again: the same answer.
   rpc RefuseOrderRings (OrderRingsRefuseRequest) returns (OrderDetail);
@@ -308,6 +314,10 @@ message OrderDetail {
   optional memora.fulfillment.v1.DeliveryRequest delivery_request = 20;
   // Until then the customer can ask for this afternoon. Absent when it is not possible now.
   optional string same_day_until = 21;
+  // YYYY-MM-DD. The store took this booked day back, and the customer has not picked another.
+  optional string day_cancelled_by_store = 22;
+  // With COLLECT_AT_STORE: the delivery fee that goes back when the customer comes for the rings.
+  optional int64 fee_back_at_pickup_vnd = 23;
 }
 
 message OrderShortage {
@@ -482,6 +492,19 @@ message OrderHandoverRequest {
   bool recipient_checked = 4;
   bool rings_checked = 5;
   optional string note = 6;
+  // As it was scanned. It is used up. Without it the staff checked who it is.
+  optional string pickup_code = 7;
+}
+
+message OrderPickupCodeCheckRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string code = 2;
+}
+
+// Whoever shows it gets the rings: never log it.
+message OrderPickupCode {
+  string code = 1;
+  string expires_at = 2;
 }
 
 message PayosNoticeRequest {

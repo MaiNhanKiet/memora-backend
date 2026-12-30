@@ -13,6 +13,7 @@ import { ApiSuccessResponse } from '../../../../common/docs/api-success-response
 import {
   OrderDto,
   OrderListItemDto,
+  OrderPickupCodeDto,
   OrderPreviewDto,
   OrderRingDto,
   OrderTimelineEntryDto,
@@ -111,6 +112,36 @@ export function ApiGetOrderDocs() {
     ),
     ApiSuccessResponse({ type: OrderDto }),
     orderNotFound(),
+  );
+}
+
+function ApiPickupCodeRoute(summary: string, description: string) {
+  return applyDecorators(
+    ApiBuyerRoute(
+      summary,
+      description,
+      '`ORDER_PICKUP_CODE_UNAVAILABLE`, `SETTINGS_UNAVAILABLE`',
+    ),
+    ApiSuccessResponse({ type: OrderPickupCodeDto }),
+    orderNotFound(),
+    ApiConflictResponse({
+      description:
+        '`ORDER_NO_PICKUP_CODE`: the rings do not wait in the store, or are not paid in full',
+    }),
+  );
+}
+
+export function ApiGetOrderPickupCodeDocs() {
+  return ApiPickupCodeRoute(
+    'The code to get the rings with in the store',
+    'The one that is valid now (`customerActions` has COLLECT_AT_STORE). One is made when there is none, so load it again when `expiresAt` is over.',
+  );
+}
+
+export function ApiRenewOrderPickupCodeDocs() {
+  return ApiPickupCodeRoute(
+    'Another code to get the rings with',
+    'The one before it ends at once: for a code somebody else has seen.',
   );
 }
 

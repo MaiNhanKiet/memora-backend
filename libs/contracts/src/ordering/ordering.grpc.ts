@@ -93,7 +93,10 @@ export const CUSTOMER_ACTIONS = [
   /** The store proposed a delivery, see `deliveryRequest`. Choosing another day answers it too. */
   'ANSWER_DELIVERY_PROPOSAL',
   'PAY_BALANCE',
-  /** Paid in full: the rings wait in the store. */
+  /**
+   * Paid in full: the rings wait in the store, and the order has a pickup code. With CHOOSE_DELIVERY_DATE the
+   * customer does one of the two: the store did not manage the last delivery.
+   */
   'COLLECT_AT_STORE',
 ] as const;
 export type CustomerAction = (typeof CUSTOMER_ACTIONS)[number];
@@ -138,6 +141,8 @@ export const ORDER_LIMITS = {
   REASON_LENGTH: 500,
   URL_LENGTH: 500,
   SEARCH_LENGTH: 100,
+  /** Of what a scanner sent. The code itself has 14 characters. */
+  PICKUP_CODE_LENGTH: 40,
 } as const;
 
 /** A phone number of Vietnam, without spaces. */
@@ -176,8 +181,16 @@ export const ORDER_REASONS = {
   NOT_READY: 'ORDER_NOT_READY',
   /** 412 with details: `message` of ORDER_REMAINING is what is left in VND. */
   NOT_PAID: 'ORDER_NOT_PAID',
-  /** 409: the rings are delivered; the store gives them only after a delivery that failed. */
+  /** 409: the rings are delivered; the store gives them only after a delivery that failed or that it cancelled. */
   HANDOVER_IS_DELIVERY: 'HANDOVER_IS_DELIVERY',
+  /** 409: the order has no pickup code now, see COLLECT_AT_STORE. */
+  NO_PICKUP_CODE: 'ORDER_NO_PICKUP_CODE',
+  /** 404: wrong, replaced, expired, used, or of another order. */
+  PICKUP_CODE_INVALID: 'ORDER_PICKUP_CODE_INVALID',
+  /** 429: this member of the staff sent too many wrong codes. */
+  PICKUP_CODE_LOCKED: 'ORDER_PICKUP_CODE_LOCKED',
+  /** 503: the codes cannot be read. The staff can still check the person. */
+  PICKUP_CODE_UNAVAILABLE: 'ORDER_PICKUP_CODE_UNAVAILABLE',
   /** 409: the order is not DELIVERY_FAILED, or it was decided in another way. */
   NOT_DELIVERY_FAILED: 'ORDER_NOT_DELIVERY_FAILED',
   /** 409: the shipper has not brought the rings back. */
@@ -448,6 +461,10 @@ export interface OrderDetail {
   deliveryRequest?: DeliveryRequest;
   /** Until then the customer can ask for this afternoon. Absent when it is not possible now. */
   sameDayUntil?: string;
+  /** `YYYY-MM-DD`: the store took this booked day back, and the customer has not picked another. */
+  dayCancelledByStore?: string;
+  /** With COLLECT_AT_STORE: the delivery fee that goes back when the customer comes for the rings. */
+  feeBackAtPickupVnd?: string;
 }
 
 export interface OrderListRequest {
@@ -551,6 +568,20 @@ export interface OrderHandoverRequest extends OrderRequest {
   recipientChecked?: boolean;
   ringsChecked?: boolean;
   note?: string;
+  /** As it was scanned. It is used up. Without it the staff checked who it is. */
+  pickupCode?: string;
+}
+
+export interface OrderPickupCodeCheckRequest {
+  /** Too many wrong ones are counted for each member of the staff. */
+  actor: VerifiedActor;
+  code: string;
+}
+
+/** Whoever shows it gets the rings: never log it. */
+export interface OrderPickupCode {
+  code: string;
+  expiresAt: string;
 }
 
 export interface OrderRingsRefuseRequest extends OrderRequest {
@@ -614,6 +645,8 @@ export interface OrderServiceClient {
   getOrderRing: Call<OrderRingRequest, OrderRing>;
   cancelOrder: Call<OrderCancelRequest, OrderDetail>;
   changeFulfillment: Call<OrderFulfillmentRequest, OrderDetail>;
+  getOrderPickupCode: Call<OrderRequest, OrderPickupCode>;
+  renewOrderPickupCode: Call<OrderRequest, OrderPickupCode>;
 }
 
 export interface OrderPaymentServiceClient {
@@ -635,6 +668,7 @@ export interface OrderStaffServiceClient {
   listOrderEvents: Call<OrderStaffRequest, OrderEventListResponse>;
   dropOrderEngraving: Call<OrderEngravingDropRequest, OrderDetail>;
   handOverOrder: Call<OrderHandoverRequest, OrderDetail>;
+  checkOrderPickupCode: Call<OrderPickupCodeCheckRequest, OrderDetail>;
   refuseOrderRings: Call<OrderRingsRefuseRequest, OrderDetail>;
   resolveDeliveryFailure: Call<DeliveryFailureResolveRequest, OrderDetail>;
 }
