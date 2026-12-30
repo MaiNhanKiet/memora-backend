@@ -101,5 +101,6 @@ function createRealtimePublisher(
     SendPendingEmailsUseCase,
     SendTestNotificationUseCase,
   ],
+  exports: [SendNotificationUseCase],
 })
 export class NotificationsModule {}

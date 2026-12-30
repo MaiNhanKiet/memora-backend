@@ -17,6 +17,7 @@ import {
   type AiActionCode,
   type AiLanguage,
   type AiMessageItem,
+  type AskStoreRequest,
   type CreateAiConversationRequest,
   type CreateAiConversationResponse,
   type ListAiConversationsRequest,
@@ -66,6 +67,7 @@ import {
   answerMetadata,
   failedQuestion,
   readMessageMetadata,
+  storeQuestion,
 } from '../domain/message-metadata';
 import { decideRoute } from '../domain/routing-policy';
 import { maskSensitiveData } from '../domain/sensitive-data-masker';
@@ -83,6 +85,7 @@ import {
   type ProductSearchInput,
   type ProductSearchResult,
   type MessageRecord,
+  type SavedTurn,
   type StoredMessage,
   type QueryOutput,
 } from './consultation.ports';
@@ -207,19 +210,14 @@ export class ConsultationService {
     const { owner, audience } = readActor(request.actor);
     const conversation = await this.requireOwned(request.conversationId, owner);
 
-    const rawQuestion = (request.question ?? '').trim();
-    if (rawQuestion === '' || rawQuestion.length > MAX_QUESTION_LENGTH) {
-      throw new BadRequestException('Question must be 1..2000 characters');
-    }
+    const rawQuestion = readQuestion(request.question);
     const requestedLanguage = readLanguage(request.language);
     const templateId = readTemplateId(request.templateId);
 
     await this.assertWithinRateLimit(owner);
 
     const startedAt = Date.now();
-    const masked = maskSensitiveData(rawQuestion);
-    // A mark can be longer than what it hides.
-    masked.text = masked.text.slice(0, MAX_QUESTION_LENGTH);
+    const masked = maskQuestion(rawQuestion);
     const language = requestedLanguage ?? guessLanguage(masked.text);
     const history = toHistory(
       await this.repository.listRecentMessages(
@@ -378,7 +376,7 @@ export class ConsultationService {
     });
     const actionCodes = pickActions(decision, answered);
 
-    const messageId = await this.saveTurn(conversation, owner, {
+    const { assistantMessageId } = await this.saveTurn(conversation, owner, {
       question: {
         content: masked.text,
         metadata: { masked: masked.sensitive },
@@ -405,12 +403,12 @@ export class ConsultationService {
         }),
       },
     });
-    if (messageId === undefined) {
+    if (assistantMessageId === undefined) {
       throw new Error('Assistant message was not stored');
     }
 
     return {
-      messageId,
+      messageId: assistantMessageId,
       answer,
       answered,
       intent: decision.primaryIntent,
@@ -422,14 +420,36 @@ export class ConsultationService {
   }
 
   /**
+   * AI-006. Keeps a question for a Manager. No model gets it, and the assistant does not answer.
+   * The Manager has to know who asks, so an anonymous guest signs in or proves a phone first.
+   */
+  async keepForStore({
+    actor,
+    conversationId,
+    question,
+  }: AskStoreRequest): Promise<{ text: string } & SavedTurn> {
+    const { owner } = readActor(actor);
+    if (owner.kind !== 'USER') {
+      throw new ForbiddenException('A guest session cannot ask the store');
+    }
+    const conversation = await this.requireOwned(conversationId, owner);
+    const { text, sensitive } = maskQuestion(readQuestion(question));
+    await this.assertWithinRateLimit(owner);
+    const saved = await this.saveTurn(conversation, owner, {
+      question: { content: text, metadata: storeQuestion(sensitive) },
+    });
+    return { text, ...saved };
+  }
+
+  /**
    * The question and its answer in one step, for the owner the conversation has by now: somebody
-   * may have signed in and claimed it while the answer was written. Returns the id of the answer.
+   * may have signed in and claimed it while the answer was written.
    */
   private async saveTurn(
     conversation: OwnedConversation,
     actor: ConversationOwner,
     { question, answer }: { question: StoredMessage; answer?: StoredMessage },
-  ): Promise<string | undefined> {
+  ): Promise<SavedTurn> {
     const { id, title } = conversation;
     const owner = await this.currentOwner(id, actor);
     const saved = await this.repository.saveTurn({
@@ -450,7 +470,7 @@ export class ConsultationService {
         await this.repository.giveToUser([id], now.userId);
       }
     }
-    return saved.assistantMessageId;
+    return saved;
   }
 
   private async currentOwner(
@@ -561,6 +581,8 @@ export class ConsultationService {
           facts.language,
         ),
         isFailed: facts.failed,
+        storeQuestionStatus: facts.storeQuestionStatus,
+        answersMessageId: facts.answersMessageId,
       })),
       nextCursor:
         rows.length > limit && last !== undefined
@@ -755,6 +777,20 @@ function isSameOwner(a: ConversationOwner, b: ConversationOwner): boolean {
   return ownerKey(a) === ownerKey(b);
 }
 
+function readQuestion(value: string | undefined): string {
+  const question = (value ?? '').trim();
+  if (question === '' || question.length > MAX_QUESTION_LENGTH) {
+    throw new BadRequestException('Question must be 1..2000 characters');
+  }
+  return question;
+}
+
+function maskQuestion(question: string): { text: string; sensitive: boolean } {
+  const { text, sensitive } = maskSensitiveData(question);
+  // A mark can be longer than what it hides.
+  return { text: text.slice(0, MAX_QUESTION_LENGTH), sensitive };
+}
+
 function readLanguage(value: string | undefined): AiLanguage | undefined {
   if (value === undefined || value === '') {
     return undefined;
@@ -768,8 +804,14 @@ function readLanguage(value: string | undefined): AiLanguage | undefined {
 
 function toHistory(messages: MessageRecord[]): HistoryTurn[] {
   return messages.flatMap(({ role, content, metadata }) => {
-    const { failed, clarifyingQuestion } = readMessageMetadata(metadata);
-    if (failed) return [];
+    const {
+      failed,
+      clarifyingQuestion,
+      storeQuestionStatus,
+      answersMessageId,
+    } = readMessageMetadata(metadata);
+    // The assistant answers from the documents, not from what a Manager told one customer.
+    if (failed || storeQuestionStatus || answersMessageId) return [];
     return {
       role: role === 'USER' ? ('user' as const) : ('assistant' as const),
       // The model must see the question it asked, so a short reply ("bạc") has context.

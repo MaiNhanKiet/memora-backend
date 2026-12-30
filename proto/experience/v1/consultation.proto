@@ -4,7 +4,7 @@ package memora.experience.v1;
 
 import "common/v1/actor.proto";
 
-// AI consultation chat (MF01-S01, F-11). AI-001..AI-005 (docs/plans/active/consultation-v3.md).
+// AI consultation chat (MF01-S01, F-11). AI-001..AI-006 (docs/plans/active/consultation-v3.md).
 // Owner of a conversation: users.id of a signed-in user or of a guest who proved a phone or email
 // (user_id, customer_identity_id), or an anonymous guest session (guest_session_id). The actor
 // always comes from the Gateway, never from the client.
@@ -14,6 +14,15 @@ service ConsultationService {
   rpc ListAiMessages (ListAiMessagesRequest) returns (ListAiMessagesResponse);
   rpc ListAiConversations (ListAiConversationsRequest) returns (ListAiConversationsResponse);
   rpc ClaimGuestAiConversations (ClaimGuestAiConversationsRequest) returns (ClaimGuestAiConversationsResponse);
+  // AI-006. A question for a Manager. Not for an anonymous guest session.
+  rpc AskStore (AskStoreRequest) returns (AiMessageItem);
+}
+
+// The questions that customers sent on to the store. The Gateway checks `knowledge.manage`.
+service StoreQuestionService {
+  rpc ListStoreQuestions (ListStoreQuestionsRequest) returns (ListStoreQuestionsResponse);
+  rpc GetStoreQuestion (GetStoreQuestionRequest) returns (StoreQuestion);
+  rpc AnswerStoreQuestion (AnswerStoreQuestionRequest) returns (StoreQuestion);
 }
 
 message CreateAiConversationRequest {
@@ -120,6 +129,10 @@ message AiMessageItem {
   repeated AiAction actions = 8;
   // USER only: the turn failed, so no answer follows.
   bool is_failed = 9;
+  // USER only: a question for the store, WAITING or ANSWERED. The assistant does not answer it.
+  optional string store_question_status = 10;
+  // ASSISTANT only: a Manager wrote this, for the message with this id.
+  optional string answers_message_id = 11;
 }
 
 message ListAiMessagesResponse {
@@ -161,4 +174,58 @@ message ClaimGuestAiConversationsRequest {
 message ClaimGuestAiConversationsResponse {
   // Conversations with a message moved by this call; 0 when there was nothing (left) to move.
   int32 claimed_count = 1;
+}
+
+message AskStoreRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string conversation_id = 2;
+  // 1..2000 characters.
+  string question = 3;
+}
+
+message StoreQuestion {
+  string id = 1;
+  string conversation_id = 2;
+  // users.id of an account or of a guest who proved a phone or email.
+  string customer_user_id = 3;
+  string question = 4;
+  // WAITING or ANSWERED.
+  string status = 5;
+  string asked_at = 6;
+  // Only when ANSWERED.
+  optional string answer = 7;
+  optional string answered_by_user_id = 8;
+  optional string answered_at = 9;
+  // Only of GetStoreQuestion and AnswerStoreQuestion: at most 20 messages before the question, oldest first.
+  repeated StoreQuestionContext earlier_messages = 10;
+}
+
+message StoreQuestionContext {
+  // USER or ASSISTANT.
+  string role = 1;
+  string content = 2;
+  string created_at = 3;
+}
+
+message ListStoreQuestionsRequest {
+  // WAITING: who waits longest first. ANSWERED: newest answer first.
+  string status = 1;
+  int32 page = 2;
+  int32 limit = 3;
+}
+
+message ListStoreQuestionsResponse {
+  repeated StoreQuestion items = 1;
+  int32 total = 2;
+}
+
+message GetStoreQuestionRequest {
+  string question_id = 1;
+}
+
+message AnswerStoreQuestionRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string question_id = 2;
+  // 1..2000 characters. The customer reads it in the chat.
+  string answer = 3;
 }

@@ -17,18 +17,27 @@ import {
   CONSULTATION_ERROR_CODES,
   CONSULTATION_SERVICE_NAME,
   EXPERIENCE_PACKAGE,
+  STORE_QUESTION_SERVICE_NAME,
+  type AiMessageItem,
+  type AnswerStoreQuestionRequest,
+  type AskStoreRequest,
   type ClaimGuestAiConversationsRequest,
   type ClaimGuestAiConversationsResponse,
   type ConsultationErrorCode,
   type ConsultationServiceClient,
   type CreateAiConversationRequest,
   type CreateAiConversationResponse,
+  type GetStoreQuestionRequest,
   type ListAiConversationsRequest,
   type ListAiConversationsResponse,
   type ListAiMessagesRequest,
   type ListAiMessagesResponse,
+  type ListStoreQuestionsRequest,
+  type ListStoreQuestionsResponse,
   type SendAiMessageRequest,
   type SendAiMessageResponse,
+  type StoreQuestion,
+  type StoreQuestionServiceClient,
 } from '@app/contracts';
 import {
   DomainGrpcClient,
@@ -97,6 +106,7 @@ export class ConsultationGrpcClient
   implements OnModuleInit
 {
   private consultationService!: ConsultationServiceClient;
+  private storeQuestions!: StoreQuestionServiceClient;
 
   constructor(
     @Inject(EXPERIENCE_CONSULTATION_GRPC_CLIENT)
@@ -113,6 +123,9 @@ export class ConsultationGrpcClient
       this.grpcClient.getService<ConsultationServiceClient>(
         CONSULTATION_SERVICE_NAME,
       );
+    this.storeQuestions = this.grpcClient.getService(
+      STORE_QUESTION_SERVICE_NAME,
+    );
   }
 
   /**
@@ -173,6 +186,34 @@ export class ConsultationGrpcClient
   ): Promise<ClaimGuestAiConversationsResponse> {
     return this.unary((metadata) =>
       this.consultationService.claimGuestAiConversations(request, metadata),
+    );
+  }
+
+  askStore(request: AskStoreRequest): Promise<AiMessageItem> {
+    return this.unary((metadata) =>
+      this.consultationService.askStore(request, metadata),
+    );
+  }
+
+  listStoreQuestions(
+    request: ListStoreQuestionsRequest,
+  ): Promise<ListStoreQuestionsResponse> {
+    return this.unary((metadata) =>
+      this.storeQuestions.listStoreQuestions(request, metadata),
+    );
+  }
+
+  getStoreQuestion(request: GetStoreQuestionRequest): Promise<StoreQuestion> {
+    return this.unary((metadata) =>
+      this.storeQuestions.getStoreQuestion(request, metadata),
+    );
+  }
+
+  answerStoreQuestion(
+    request: AnswerStoreQuestionRequest,
+  ): Promise<StoreQuestion> {
+    return this.unary((metadata) =>
+      this.storeQuestions.answerStoreQuestion(request, metadata),
     );
   }
 }

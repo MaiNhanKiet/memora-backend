@@ -7,6 +7,7 @@ import {
 } from '@nestjs/swagger';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
 import {
+  AiMessageItemDto,
   ClaimGuestAiConversationsResponseDto,
   CreateAiConversationResponseDto,
   ListAiConversationsResponseDto,
@@ -61,6 +62,29 @@ export function ApiSendAiMessageDocs() {
     }),
     ApiResponse({ status: 503, description: 'CONSULTATION_UNAVAILABLE' }),
     ApiResponse({ status: 504, description: 'CONSULTATION_TIMEOUT' }),
+  );
+}
+
+export function ApiAskStoreDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: '[AI-006] Send a question on to the store',
+      description:
+        'For a signed-in customer or a guest who proved a phone or email; an anonymous guest signs in or proves a phone first, then moves the chat with `claim-guest`. The assistant does not answer: the question is in the conversation as WAITING until a Manager answers, and the answer comes into the same conversation with `answersMessageId`. Tell the customer that the store can then read this conversation. Personal data in the question is masked. It counts for the same limits as a message.',
+    }),
+    CONVERSATION_ID,
+    ApiSuccessResponse({
+      type: AiMessageItemDto,
+      status: 201,
+      description: 'The question as it is kept',
+    }),
+    ApiResponse({ status: 404, description: 'CONVERSATION_NOT_FOUND' }),
+    ApiResponse({
+      status: 429,
+      description:
+        'CONSULTATION_RATE_LIMITED; `details` holds RETRY_AFTER_SECONDS with the seconds to wait in `message`',
+    }),
+    ApiResponse({ status: 503, description: 'CONSULTATION_UNAVAILABLE' }),
   );
 }
 

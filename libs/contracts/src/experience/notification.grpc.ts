@@ -37,6 +37,7 @@ export const NOTIFICATION_TYPES = [
   'CLAIM_RECEIVED',
   'CLAIM_ETA_CHANGED',
   'CLAIM_CLOSED',
+  'STORE_QUESTION_ANSWERED',
   // Staff; only REFUND_NEEDS_REVIEW is also an email.
   'QUOTE_REVIEW_NEEDED',
   'WORK_ORDER_ASSIGNED',
@@ -56,6 +57,7 @@ export const NOTIFICATION_TYPES = [
   'CLAIM_OVERDUE',
   'REFUND_NEEDS_REVIEW',
   'CLAIM_SUBMITTED',
+  'STORE_QUESTION_RECEIVED',
   'DELIVERY_TRIP_ASSIGNED',
   'DELIVERY_TRIP_CHANGED',
   // Not in the V3 list: code of the old flows still sends these. Each goes with the step that
