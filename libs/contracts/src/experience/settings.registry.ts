@@ -1,5 +1,5 @@
 /**
- * The 22 keys of `platform.settings` (V3): default, meaning and rule. This list is the only
+ * The 23 keys of `platform.settings` (V3): default, meaning and rule. This list is the only
  * place that knows them; a key that was never saved has its default. Never a secret here.
  */
 export interface CustomEstimateSetting {
@@ -16,6 +16,14 @@ export interface DeliveryFeeBand {
 export interface ClaimSlaSetting {
   readonly decision: number;
   readonly inspection: number;
+}
+
+/** What a customer needs to reach the store. */
+export interface StoreContactSetting {
+  readonly name: string;
+  readonly address: string;
+  /** Ten digits. Null: it is not shown. */
+  readonly phone: string | null;
 }
 
 export interface SettingValues {
@@ -41,6 +49,7 @@ export interface SettingValues {
   claim_sla_days: ClaimSlaSetting;
   claim_pickup_qr_days: number;
   store_holidays: readonly string[];
+  store_contact: StoreContactSetting;
 }
 
 export type SettingKey = keyof SettingValues;
@@ -190,6 +199,16 @@ export const SETTINGS: {
     rule: 'at most 366 different dates YYYY-MM-DD, saved in order',
     parse: parseHolidays,
   },
+  store_contact: {
+    defaultValue: {
+      name: 'Memora',
+      address: 'Đại học FPT TP.HCM, 7 Đ. D1, phường Tăng Nhơn Phú, TP.HCM',
+      phone: null,
+    },
+    description: 'Tên, địa chỉ và số điện thoại cửa hàng hiện cho khách',
+    rule: '{ name: 1 to 100 characters, address: 1 to 300 characters, phone: 10 digits from 0, or null }',
+    parse: parseStoreContact,
+  },
 };
 
 export const SETTING_KEYS = Object.keys(SETTINGS) as SettingKey[];
@@ -260,6 +279,22 @@ function parseHolidays(value: unknown): readonly string[] | undefined {
     days.push(item);
   }
   return days.sort();
+}
+
+function parseStoreContact(value: unknown): StoreContactSetting | undefined {
+  const input = record(value, ['name', 'address', 'phone']);
+  if (input === undefined) return undefined;
+  const { phone } = input;
+  const name = shortText(input.name, 100);
+  const address = shortText(input.address, 300);
+  const isPhone =
+    phone === null || (typeof phone === 'string' && /^0\d{9}$/.test(phone));
+  return name && address && isPhone ? { name, address, phone } : undefined;
+}
+
+function shortText(value: unknown, max: number): string | undefined {
+  const text = typeof value === 'string' ? value.trim() : '';
+  return text.length > 0 && text.length <= max ? text : undefined;
 }
 
 /** A real calendar day, so 2027-02-30 is refused. */

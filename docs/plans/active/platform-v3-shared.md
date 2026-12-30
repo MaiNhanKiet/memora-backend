@@ -13,7 +13,7 @@ In: `platform.assets`, `platform.settings`, `platform.audit_events`, `platform.n
 
 Out: `platform.chat_messages` and `platform.knowledge_documents` (12 chatbot and knowledge APIs), the `memory` schema, and the upload routes of each domain. They keep their old code and models and do not work on `memora_v3` until their own step.
 
-## 2. API list (13)
+## 2. API list (14)
 
 All paths are under `/api/v1`. `U` = any signed-in user, own data only.
 
@@ -32,6 +32,7 @@ All paths are under `/api/v1`. `U` = any signed-in user, own data only.
 | 11 | `POST /assets/uploads` | U, plus a permission per file type | New |
 | 12 | `GET /assets/:assetId/url` | U | New |
 | 13 | `POST /admin/notifications/test` | `setting.manage` | New (approved after the first 12, same day) |
+| 14 | `GET /store` | public | New on 30/12/2026: name, address, phone, opening hours and the coming days it is closed |
 
 Removed routes: `GET /admin/system-configurations/:key/history` (use API 1), `POST /notifications/read-all`, `DELETE /notifications/:notificationId`, `POST /notifications/devices`, `DELETE /notifications/devices/:installationId`, `POST /shares`, `GET /shares/:shareToken`, `DELETE /shares/:shareLinkId`, `POST /data-rights/requests`, the three `/admin/data-rights/requests*` routes. Without share links the two design routes that create and revoke them cannot work either, so `POST /design/drafts/:draftId/share-links` and its `DELETE` go in this step (already "Bỏ" in the API audit).
 
@@ -71,8 +72,11 @@ Answers of 2026-12-27: a customer marks notifications read and never deletes the
 | `claim_sla_days` | `{decision: 2, inspection: 3}` | working days, integers 1 to 60 |
 | `claim_pickup_qr_days` | 7 | integer 1 to 30 |
 | `store_holidays` | `[]` | at most 366 different real dates `YYYY-MM-DD`, saved in order |
+| `store_contact` | `{name, address, phone: null}` | name 1 to 100, address 1 to 300 characters, phone 10 digits from 0, or null |
 
-The last 6 keys were added on 28/12/2026 with the new main flows. Design, Delivery and After-sales enforce them in their own steps.
+The last 6 keys were added on 28/12/2026 with the new main flows. Design, Delivery and After-sales enforce them in their own steps. `store_contact` was added on 30/12/2026.
+
+`GET /store` (decided 30/12/2026) is what a customer needs to come: `{ name, address, phone, hours: { weekdays, opensAt, closesAt }, holidays }`. The hours are Monday to Saturday, 9:00 to 21:00, in code (`store.rules.ts`), because the deadlines of claims and repairs count with them. The store is closed on public holidays: an Admin enters the dates in `store_holidays`, the days of Tết once the calendar of the year is announced. Only the dates from today on are returned. Delivery keeps its own days.
 
 The 13 old keys are gone. Operations keeps the ones V3 has no key for as constants until the Delivery step.
 
