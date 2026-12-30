@@ -107,15 +107,15 @@ Key tables: `users` (accounts and guests, `account_type` REGISTERED or GUEST), `
 **Domains:** `memory` (3), `platform` (8) — **11 tables**.
 
 - **Memory:** Memory Card, Memory Content and Access Grants; enforce activation, PIN and verified-owner policy.
-- **AI / LightRAG:** governed knowledge documents, AI conversations and messages.
+- **AI / LightRAG:** knowledge documents and the messages of the advice chat. The index itself is in `memora-lightrag`; suggested rings come from `CatalogAdviceService` of Commerce ([plan](../plans/active/consultation-v3.md)).
 - **Platform:** files (`assets`), notifications, audit events and settings. The table below uses the V3 names (`memora_v3`, 2026-12-27).
 
 Platform table ownership is **explicit**, not an invitation for all services to write shared tables:
 
 | Table(s) | Owner / access rule |
 |---|---|
-| `lightrag_knowledge_documents` | Experience: approved knowledge/version/ingestion |
-| `ai_conversations`, `ai_messages` | Experience: AI sessions, messages and retrieval trace |
+| `knowledge_documents` | Experience: the documents the advice chat answers from. The file is an asset; `lightrag_doc_id` is set as long as the index has the document |
+| `chat_messages` | Experience: the advice chat. A conversation is its messages with one `conversation_id`; the owner of one from an anonymous guest is in Redis |
 | `assets` | Experience: one row per file; the file itself goes straight to object storage. Every domain points to it by id |
 | `notifications` | Experience: one row per person and event, in-app and email; other services send events |
 | `audit_events` | Experience: append-only store of important actions; other services send them through the `platform-audit` queue |

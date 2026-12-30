@@ -5,32 +5,16 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { UnrecoverableError, Worker, type Job } from 'bullmq';
+import { Worker, type Job } from 'bullmq';
 import type { QueueRedisEnv } from '@app/config';
 import {
   createMemoraWorkerOptions,
   registerWorkerJobLogging,
 } from '@app/queue';
-import type {
-  KnowledgeIndexJob,
-  KnowledgeJobKind,
-} from '../application/knowledge-index-queue.port';
-import { ProcessKnowledgeIndexJobUseCase } from '../application/process-knowledge-index-job.use-case';
-import {
-  KNOWLEDGE_BACKOFF_TYPE,
-  KNOWLEDGE_INDEX_JOB_NAME,
-  KNOWLEDGE_INDEXING_QUEUE,
-  KNOWLEDGE_JOB_ATTEMPTS,
-  KNOWLEDGE_RETRY_DELAYS_MS,
-  KNOWLEDGE_WORKER_CONCURRENCY,
-} from '../knowledge-indexing.constants';
+import { UpdateKnowledgeIndexUseCase } from '../application/update-knowledge-index.use-case';
+import { KNOWLEDGE_QUEUE_NAME, RETRY_DELAYS_MS } from './knowledge-queue';
 
-/**
- * Consumer of the KNOW-INT queue. It uses its own worker connection (role=worker) and starts
- * only when QUEUE_REDIS_* is configured. Retries use the 30 s / 2 min / 8 min schedule.
- * A permanent failure (already recorded on the document) throws UnrecoverableError, so
- * BullMQ does not retry it; a retryable one rethrows until the last attempt.
- */
+/** One document at a time: LightRAG has a single writer. */
 @Injectable()
 export class KnowledgeIndexingWorker implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(KnowledgeIndexingWorker.name);
@@ -38,40 +22,35 @@ export class KnowledgeIndexingWorker implements OnModuleInit, OnModuleDestroy {
 
   constructor(
     private readonly config: ConfigService,
-    private readonly processJob: ProcessKnowledgeIndexJobUseCase,
+    private readonly index: UpdateKnowledgeIndexUseCase,
   ) {}
 
   onModuleInit(): void {
     const queueRedis = this.config.get<QueueRedisEnv>(
       'experience.knowledgeQueue',
     );
-    if (queueRedis === undefined) {
-      this.logger.warn(
-        'QUEUE_REDIS_* is not set: knowledge indexing jobs will not run',
-      );
-      return;
-    }
-    const options = createMemoraWorkerOptions({
-      ...queueRedis,
-      role: 'worker',
-      workerConcurrency: KNOWLEDGE_WORKER_CONCURRENCY,
-    });
+    if (queueRedis === undefined) return;
     this.worker = new Worker(
-      KNOWLEDGE_INDEXING_QUEUE,
-      (job: Job) => this.handle(job),
+      KNOWLEDGE_QUEUE_NAME,
+      (job: Job<{ documentId: string }>) =>
+        this.index.run(
+          job.data.documentId,
+          job.attemptsMade + 1 >= (job.opts.attempts ?? 1),
+        ),
       {
-        ...options,
+        ...createMemoraWorkerOptions({
+          ...queueRedis,
+          role: 'worker',
+          workerConcurrency: 1,
+        }),
         settings: {
-          backoffStrategy: (attemptsMade: number, type?: string) =>
-            type === KNOWLEDGE_BACKOFF_TYPE ? retryDelayMs(attemptsMade) : 0,
+          // The number of tries that failed so far.
+          backoffStrategy: (failed: number) =>
+            RETRY_DELAYS_MS[failed - 1] ?? RETRY_DELAYS_MS[0],
         },
       },
     );
-    registerWorkerJobLogging(
-      this.worker,
-      KNOWLEDGE_INDEXING_QUEUE,
-      this.logger,
-    );
+    registerWorkerJobLogging(this.worker, KNOWLEDGE_QUEUE_NAME, this.logger);
     this.worker.on('error', (error: Error) => {
       this.logger.error(`Knowledge queue worker error: ${error.name}`);
     });
@@ -80,38 +59,4 @@ export class KnowledgeIndexingWorker implements OnModuleInit, OnModuleDestroy {
   async onModuleDestroy(): Promise<void> {
     await this.worker?.close();
   }
-
-  private async handle(job: Job): Promise<void> {
-    const parsed = parseJob(job);
-    if (parsed === undefined) {
-      throw new UnrecoverableError('Job has no document id');
-    }
-    const attempts = job.opts.attempts ?? KNOWLEDGE_JOB_ATTEMPTS;
-    const isFinalAttempt = job.attemptsMade + 1 >= attempts;
-    // A KnowledgeJobRetryError propagates: BullMQ retries it with the backoff above.
-    const outcome = await this.processJob.execute(parsed, isFinalAttempt);
-    if (outcome.kind === 'FAILED') {
-      throw new UnrecoverableError(outcome.code);
-    }
-  }
-}
-
-function parseJob(job: Job): KnowledgeIndexJob | undefined {
-  const data: unknown = job.data;
-  if (typeof data !== 'object' || data === null) {
-    return undefined;
-  }
-  const record = data as Record<string, unknown>;
-  if (typeof record.documentId !== 'string' || typeof record.seq !== 'number') {
-    return undefined;
-  }
-  const kind: KnowledgeJobKind =
-    job.name === KNOWLEDGE_INDEX_JOB_NAME ? 'INDEX' : 'REMOVE';
-  return { kind, documentId: record.documentId, seq: record.seq };
-}
-
-/** attemptsMade counts the failure that just happened: 1 -> 30 s, 2 -> 2 min, 3 -> 8 min. */
-export function retryDelayMs(attemptsMade: number): number {
-  const delays = KNOWLEDGE_RETRY_DELAYS_MS;
-  return delays[Math.min(Math.max(attemptsMade, 1), delays.length) - 1] ?? 0;
 }

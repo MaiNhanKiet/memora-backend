@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OutboundGrpcConnection, readOutboundGrpcTarget } from '@app/common';
-import { ORDERING_PACKAGE } from '@app/contracts';
+import { CATALOG_PACKAGE, ORDERING_PACKAGE } from '@app/contracts';
 
 /**
  * The one gRPC connection from Experience to Commerce (catalog, rings of a memory). Optional:
@@ -21,9 +21,9 @@ export const COMMERCE_GRPC = Symbol('COMMERCE_GRPC');
             'experience.commerceGrpcUrl',
             'experience.commerceInternalGrpcSecret',
           ),
-          packages: ['memora.commerce.v1', ORDERING_PACKAGE],
+          packages: [CATALOG_PACKAGE, ORDERING_PACKAGE],
           protoFiles: [
-            'commerce/v1/catalog.proto',
+            'catalog/v1/catalog.proto',
             'ordering/v1/memory-ring.proto',
           ],
         }),

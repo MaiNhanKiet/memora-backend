@@ -1,168 +1,91 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
-import type {
-  Prisma,
-  ai_conversations,
-  ai_messages,
-} from '../../../../../generated/prisma/client';
 import {
   ConsultationRepository,
   type ConversationRecord,
   type MessageRecord,
   type PageCursor,
   type SaveTurnInput,
+  type StoredMessage,
 } from '../application/consultation.ports';
-import type { ConversationOwner } from '../domain/consultation.types';
-
-function toJson(value: Record<string, unknown>): Prisma.InputJsonObject {
-  // The round trip drops `undefined` and anything that is not plain JSON.
-  return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonObject;
-}
-
-function ownerFilter(
-  owner: ConversationOwner,
-): Prisma.ai_conversationsWhereInput {
-  return owner.kind === 'USER'
-    ? { user_id: owner.userId }
-    : { guest_session_id: owner.guestSessionId };
-}
-
-function toConversation(row: ai_conversations): ConversationRecord {
-  return {
-    id: row.id,
-    title: row.title,
-    status: row.status,
-    context: row.context_json,
-    startedAt: row.started_at,
-    lastMessageAt: row.last_message_at,
-  };
-}
+import { titleFrom } from '../domain/conversation-title';
+import type { MessageMetadata } from '../domain/message-metadata';
 
 const SAVE_TURN_TRANSACTION = { maxWait: 10_000, timeout: 10_000 } as const;
+/** Enough for `titleFrom`. */
+const TITLE_SOURCE_LENGTH = 300;
 
-function hasErrorFlag(structured: unknown): boolean {
-  return (
-    typeof structured === 'object' &&
-    structured !== null &&
-    'error' in structured
-  );
+/** A cursor has milliseconds, PostgreSQL has microseconds. */
+const MESSAGE_MOMENT = Prisma.sql`date_trunc('milliseconds', created_at)`;
+
+interface MessageRow {
+  id: string;
+  role: MessageRecord['role'];
+  content: string;
+  metadata: unknown;
+  createdAt: Date;
 }
 
-function readClarifyingQuestion(structured: unknown): string | null {
-  if (typeof structured !== 'object' || structured === null) {
-    return null;
-  }
-  const value = (structured as Record<string, unknown>).clarifyingQuestion;
-  return typeof value === 'string' && value !== '' ? value : null;
-}
-
-function toMessage(row: ai_messages): MessageRecord {
-  return {
-    id: row.id,
-    role: row.role as MessageRecord['role'],
-    content: row.content,
-    failed: hasErrorFlag(row.structured_context_json),
-    clarifyingQuestion: readClarifyingQuestion(row.structured_context_json),
-    retrievalTrace: row.retrieval_trace_json,
-    createdAt: row.created_at,
-  };
-}
-
-/** Prisma adapter for `platform.ai_conversations` and `platform.ai_messages`. */
 @Injectable()
 export class PrismaConsultationRepository extends ConsultationRepository {
   constructor(private readonly prisma: PrismaService) {
     super();
   }
 
-  async createConversation(
-    owner: ConversationOwner,
-    title: string | null,
-  ): Promise<ConversationRecord> {
-    const row = await this.prisma.ai_conversations.create({
-      data: {
-        user_id: owner.kind === 'USER' ? owner.userId : null,
-        guest_session_id:
-          owner.kind === 'GUEST_SESSION' ? owner.guestSessionId : null,
-        title,
-        // Explicit, millisecond precision: keeps the list cursor exact.
-        started_at: new Date(),
-      },
+  async findOwner(
+    conversationId: string,
+  ): Promise<{ userId: string | null } | null> {
+    // The order puts a user before NULL: a claim that did not finish left both.
+    const row = await this.prisma.chat_messages.findFirst({
+      where: { conversation_id: conversationId },
+      orderBy: { user_id: { sort: 'asc', nulls: 'last' } },
+      select: { user_id: true },
     });
-    return toConversation(row);
+    return row === null ? null : { userId: row.user_id };
   }
 
-  async findOwnedConversation(
-    id: string,
-    owner: ConversationOwner,
-  ): Promise<ConversationRecord | null> {
-    const row = await this.prisma.ai_conversations.findFirst({
-      where: { id, status: { not: 'DELETED' }, ...ownerFilter(owner) },
-    });
-    return row === null ? null : toConversation(row);
+  async findProfile(conversationId: string): Promise<unknown> {
+    const [row] = await this.prisma.$queryRaw<{ profile: unknown }[]>`
+      SELECT metadata -> 'profile' AS profile FROM platform.chat_messages
+      WHERE conversation_id = ${conversationId}::uuid AND metadata ? 'profile'
+      ORDER BY created_at DESC, id DESC LIMIT 1`;
+    return row?.profile;
   }
 
   async listRecentMessages(
     conversationId: string,
     limit: number,
   ): Promise<MessageRecord[]> {
-    const rows = await this.prisma.ai_messages.findMany({
+    const rows = await this.prisma.chat_messages.findMany({
       where: { conversation_id: conversationId },
       orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
       take: limit,
     });
-    return rows.reverse().map(toMessage);
+    return rows.reverse().map((row) => ({
+      id: row.id,
+      role: row.role as MessageRecord['role'],
+      content: row.content,
+      metadata: row.metadata,
+      createdAt: row.created_at,
+    }));
   }
 
   async saveTurn(
     input: SaveTurnInput,
-  ): Promise<{ assistantMessageId?: string }> {
-    // Explicit timestamps: now() is the transaction start and would tie both rows.
-    const userAt = new Date();
-    const assistantAt = new Date(userAt.getTime() + 1);
-    const lastAt = input.assistant === undefined ? userAt : assistantAt;
-    return this.prisma.$transaction(
-      async (tx) => {
-        await tx.ai_messages.create({
-          data: {
-            conversation_id: input.conversationId,
-            role: 'USER',
-            content: input.user.content,
-            structured_context_json: toJson(input.user.structuredContext),
-            created_at: userAt,
-          },
-        });
-        let assistantMessageId: string | undefined;
-        if (input.assistant !== undefined) {
-          const assistant = await tx.ai_messages.create({
-            data: {
-              conversation_id: input.conversationId,
-              role: 'ASSISTANT',
-              content: input.assistant.content,
-              structured_context_json: toJson(
-                input.assistant.structuredContext,
-              ),
-              retrieval_query: input.assistant.retrievalQuery,
-              retrieval_trace_json: toJson(input.assistant.retrievalTrace),
-              model_name: input.assistant.modelName,
-              created_at: assistantAt,
-            },
-          });
-          assistantMessageId = assistant.id;
-        }
-        await tx.ai_conversations.update({
-          where: { id: input.conversationId },
-          data: {
-            context_json: toJson({ profile: input.profile }),
-            last_message_at: lastAt,
-          },
-        });
-        return { assistantMessageId };
-      },
-      // The turn is saved after a model call of up to 20 s; idle pool connections may be
-      // closed by then and a new one can take > 2 s (Prisma's default wait) on a remote DB.
-      SAVE_TURN_TRANSACTION,
-    );
+  ): Promise<{ assistantMessageId?: string } | null> {
+    try {
+      return await this.trySaveTurn(input);
+    } catch (error: unknown) {
+      if (!isForeignKeyError(error)) throw error;
+    }
+    // IAM merged the guest into an account in between: the messages point to the account now.
+    try {
+      return await this.trySaveTurn(input);
+    } catch (error: unknown) {
+      if (isForeignKeyError(error)) return null;
+      throw error;
+    }
   }
 
   async listMessages(
@@ -170,58 +93,138 @@ export class PrismaConsultationRepository extends ConsultationRepository {
     cursor: PageCursor | null,
     limit: number,
   ): Promise<MessageRecord[]> {
-    const rows = await this.prisma.ai_messages.findMany({
-      where: {
-        conversation_id: conversationId,
-        ...(cursor === null
-          ? {}
-          : {
-              OR: [
-                { created_at: { gt: cursor.at } },
-                { created_at: cursor.at, id: { gt: cursor.id } },
-              ],
-            }),
-      },
-      orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
-      take: limit,
-    });
-    return rows.map(toMessage);
+    return this.prisma.$queryRaw<MessageRow[]>`
+      SELECT id, role, content, metadata, ${MESSAGE_MOMENT} AS "createdAt"
+      FROM platform.chat_messages
+      WHERE conversation_id = ${conversationId}::uuid
+        ${
+          cursor === null
+            ? Prisma.empty
+            : Prisma.sql`AND (${MESSAGE_MOMENT}, id) > (${cursor.at}::timestamptz, ${cursor.id}::uuid)`
+        }
+      ORDER BY ${MESSAGE_MOMENT}, id
+      LIMIT ${limit}`;
   }
 
   async listConversations(
-    owner: ConversationOwner,
+    owner: { userId: string } | { guestConversationIds: string[] },
     cursor: PageCursor | null,
     limit: number,
   ): Promise<ConversationRecord[]> {
-    const rows = await this.prisma.ai_conversations.findMany({
-      where: {
-        ...ownerFilter(owner),
-        status: { not: 'DELETED' },
-        ...(cursor === null
-          ? {}
-          : {
-              OR: [
-                { started_at: { lt: cursor.at } },
-                { started_at: cursor.at, id: { lt: cursor.id } },
-              ],
-            }),
-      },
-      orderBy: [{ started_at: 'desc' }, { id: 'desc' }],
-      take: limit,
-    });
-    return rows.map(toConversation);
+    const own =
+      'userId' in owner
+        ? Prisma.sql`user_id = ${owner.userId}::uuid`
+        : Prisma.sql`conversation_id = ANY(${owner.guestConversationIds}::uuid[]) AND user_id IS NULL`;
+    const rows = await this.prisma.$queryRaw<
+      {
+        id: string;
+        startedAt: Date;
+        lastMessageAt: Date;
+        title: string | null;
+        question: string;
+      }[]
+    >`
+      WITH conversations AS (
+        SELECT conversation_id AS id,
+          date_trunc('milliseconds', min(created_at)) AS started_at,
+          max(created_at) AS last_message_at
+        FROM platform.chat_messages WHERE ${own}
+        GROUP BY conversation_id),
+      page AS (
+        SELECT * FROM conversations
+        ${
+          cursor === null
+            ? Prisma.empty
+            : Prisma.sql`WHERE (started_at, id) < (${cursor.at}::timestamptz, ${cursor.id}::uuid)`
+        }
+        ORDER BY started_at DESC, id DESC
+        LIMIT ${limit})
+      SELECT page.id, page.started_at AS "startedAt", page.last_message_at AS "lastMessageAt",
+        opening.title, opening.question
+      FROM page CROSS JOIN LATERAL (
+        SELECT metadata ->> 'title' AS title,
+          left(content, ${TITLE_SOURCE_LENGTH}) AS question
+        FROM platform.chat_messages
+        WHERE conversation_id = page.id
+        ORDER BY created_at, id LIMIT 1) opening
+      ORDER BY page.started_at DESC, page.id DESC`;
+    return rows.map(({ id, title, question, startedAt, lastMessageAt }) => ({
+      id,
+      title: title || titleFrom(question),
+      startedAt,
+      lastMessageAt,
+    }));
   }
 
-  async claimGuestConversations(
-    guestSessionId: string,
-    userId: string,
-  ): Promise<number> {
-    // One UPDATE: the owner CHECK (exactly one of user_id / guest_session_id) stays true, and a
-    // row already moved no longer matches, so a repeated or concurrent claim moves nothing twice.
-    const result = await this.prisma.ai_conversations.updateMany({
-      where: { guest_session_id: guestSessionId, user_id: null },
-      data: { user_id: userId, guest_session_id: null },
-    });
-    return result.count;
+  async giveToUser(conversationIds: string[], userId: string): Promise<number> {
+    if (conversationIds.length === 0) return 0;
+    const [{ count }] = await this.prisma.$queryRaw<[{ count: number }]>`
+      WITH moved AS (
+        UPDATE platform.chat_messages SET user_id = ${userId}::uuid
+        WHERE conversation_id = ANY(${conversationIds}::uuid[]) AND user_id IS NULL
+        RETURNING conversation_id)
+      SELECT count(DISTINCT conversation_id)::int AS count FROM moved`;
+    return count;
   }
+
+  private trySaveTurn({
+    conversationId,
+    userId,
+    question,
+    answer,
+  }: SaveTurnInput): Promise<{ assistantMessageId?: string }> {
+    return this.prisma.$transaction(async (tx) => {
+      // Two turns of one conversation at once keep each question next to its answer.
+      await tx.$executeRaw`
+        SELECT pg_advisory_xact_lock(hashtextextended(${`chat:${conversationId}`}, 0))`;
+      const [stored] = await tx.$queryRaw<
+        [{ last: Date | null; ownerId: string | null; hasUnowned: boolean }]
+      >`
+        SELECT max(created_at) AS last,
+          (array_agg(user_id) FILTER (WHERE user_id IS NOT NULL))[1] AS "ownerId",
+          coalesce(bool_or(user_id IS NULL), false) AS "hasUnowned"
+        FROM platform.chat_messages WHERE conversation_id = ${conversationId}::uuid`;
+      const ownerId = stored.ownerId ?? userId;
+      if (ownerId !== null && stored.hasUnowned) {
+        await tx.chat_messages.updateMany({
+          where: { conversation_id: conversationId, user_id: null },
+          data: { user_id: ownerId },
+        });
+      }
+      // Whole milliseconds, always later than what is there: the order of the messages is exact.
+      const askedAt = Math.max(Date.now(), (stored.last?.getTime() ?? 0) + 1);
+      const add = (
+        role: MessageRecord['role'],
+        { content, metadata }: StoredMessage,
+        createdAt: number,
+      ) =>
+        tx.chat_messages.create({
+          data: {
+            conversation_id: conversationId,
+            user_id: ownerId,
+            role,
+            content,
+            metadata: toJson(metadata),
+            created_at: new Date(createdAt),
+          },
+          select: { id: true },
+        });
+      await add('USER', question, askedAt);
+      if (answer === undefined) return {};
+      const { id } = await add('ASSISTANT', answer, askedAt + 1);
+      return { assistantMessageId: id };
+    }, SAVE_TURN_TRANSACTION);
+  }
+}
+
+function toJson(metadata: MessageMetadata): Prisma.InputJsonObject {
+  // The round trip drops `undefined` and anything that is not plain JSON.
+  return JSON.parse(JSON.stringify(metadata)) as Prisma.InputJsonObject;
+}
+
+function isForeignKeyError(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === 'P2003'
+  );
 }

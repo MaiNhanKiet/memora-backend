@@ -11,7 +11,13 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-import { AI_ACTION_CODES, AI_LANGUAGES } from '@app/contracts';
+import {
+  AI_ACTION_CODES,
+  AI_LANGUAGES,
+  PRICED_ENGRAVING_TYPES,
+  RING_AVAILABILITIES,
+  type RingAvailability,
+} from '@app/contracts';
 
 function trim({ value }: { value: unknown }): unknown {
   return typeof value === 'string' ? value.trim() : value;
@@ -92,11 +98,11 @@ export class AiActionDto {
 }
 
 export class AiReferenceDto {
-  @ApiProperty({ example: 'policy-warranty' })
-  title!: string;
+  @ApiProperty({ format: 'uuid' })
+  documentId!: string;
 
-  @ApiProperty({ example: 'policy' })
-  documentType!: string;
+  @ApiProperty({ example: 'Chính sách bảo hành' })
+  title!: string;
 }
 
 export class SendAiMessageResponseDto {
@@ -120,13 +126,16 @@ export class SendAiMessageResponseDto {
   @ApiProperty({ type: [AiActionDto] })
   actions!: AiActionDto[];
 
-  @ApiProperty({ type: [AiReferenceDto] })
+  @ApiProperty({
+    type: [AiReferenceDto],
+    description: 'The documents the answer cites. All of them are in use.',
+  })
   references!: AiReferenceDto[];
 
   @ApiProperty({
     type: [() => ProductCandidateDto],
     description:
-      'recommend_ring only: ACTIVE templates matching the need profile, cheapest first (max 4). Empty for other intents or when the catalog is unavailable.',
+      'Rings of the catalog that match, cheapest first (max 4), and only those that are in stock, unless the customer named the ring. Empty for other questions or when the catalog does not answer.',
   })
   productCandidates!: ProductCandidateDto[];
 }
@@ -144,7 +153,7 @@ export class ProductCandidateDto {
   @ApiProperty({
     example: 4500000,
     description:
-      'Estimated lowest price of a matching configuration (BR09). Not a quote; the final price comes from configuration and quote.',
+      'The "price from" of the catalog page for the asked material and stone, with the engraving fee when an engraving was asked for. Not a quote.',
   })
   priceFromVnd!: number;
 
@@ -154,26 +163,29 @@ export class ProductCandidateDto {
   @ApiProperty({
     format: 'uuid',
     description:
-      'Template variant of that lowest price (prefill the configure screen).',
+      'Ring variant of that lowest price (prefills the page of the ring).',
   })
   priceFromVariantId!: string;
 
-  @ApiProperty({ example: 'White Gold 14K' })
+  @ApiProperty({ example: 'Bạc 925' })
   priceFromMaterial!: string;
 
-  @ApiProperty({ type: [String], example: ['White Gold 14K', 'Platinum 950'] })
+  @ApiProperty({ type: [String], example: ['Bạc 925', 'Vàng 18K'] })
   materials!: string[];
 
-  @ApiProperty({ type: [String], example: ['NONE', 'FINGERPRINT'] })
+  @ApiProperty({
+    enum: PRICED_ENGRAVING_TYPES,
+    isArray: true,
+    description: 'What can be engraved on it',
+  })
   personalizationPackages!: string[];
 
   @ApiProperty({
-    enum: ['READY', 'MADE_TO_ORDER', ''],
-    example: 'READY',
+    enum: RING_AVAILABILITIES,
     description:
-      'Stock snapshot at answer time: READY (blank and stone in stock), MADE_TO_ORDER (stock to replenish, longer lead time), empty when unknown. Nothing is held until an order reserves it.',
+      'At the time of the answer; nothing is held. OUT_OF_STOCK only for a ring the customer named.',
   })
-  availability!: string;
+  availability!: RingAvailability;
 
   @ApiProperty({
     type: () => ProductMaterialPriceDto,
@@ -188,7 +200,7 @@ export class ProductCandidateDto {
 }
 
 export class ProductMaterialPriceDto {
-  @ApiProperty({ example: 'Sterling Silver 925' })
+  @ApiProperty({ example: 'Bạc 925' })
   name!: string;
 
   @ApiProperty({ example: 'SILVER' })
@@ -216,8 +228,19 @@ export class AiMessageItemDto {
   })
   clarifyingQuestion!: string | null;
 
-  @ApiProperty({ type: [AiReferenceDto] })
+  @ApiProperty({
+    type: [AiReferenceDto],
+    description:
+      'ASSISTANT only: the documents it cited, also those that are not in use any more',
+  })
   references!: AiReferenceDto[];
+
+  @ApiProperty({
+    type: [String],
+    format: 'uuid',
+    description: 'ASSISTANT only: the templates it suggested',
+  })
+  ringTemplateIds!: string[];
 
   @ApiProperty({ format: 'date-time' })
   createdAt!: string;
@@ -235,17 +258,16 @@ export class AiConversationItemDto {
   @ApiProperty({ format: 'uuid' })
   id!: string;
 
-  @ApiProperty({ nullable: true, type: String })
-  title!: string | null;
-
-  @ApiProperty({ example: 'ACTIVE' })
-  status!: string;
+  @ApiProperty({
+    description: 'As given, otherwise the start of the first question',
+  })
+  title!: string;
 
   @ApiProperty({ format: 'date-time' })
   startedAt!: string;
 
-  @ApiProperty({ nullable: true, type: String, format: 'date-time' })
-  lastMessageAt!: string | null;
+  @ApiProperty({ format: 'date-time' })
+  lastMessageAt!: string;
 }
 
 export class ListAiConversationsResponseDto {

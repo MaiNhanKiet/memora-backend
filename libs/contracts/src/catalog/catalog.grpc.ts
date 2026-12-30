@@ -11,6 +11,7 @@ import type {
 
 export const CATALOG_PACKAGE = 'memora.catalog.v1';
 export const CATALOG_BROWSE_SERVICE_NAME = 'CatalogBrowseService';
+export const CATALOG_ADVICE_SERVICE_NAME = 'CatalogAdviceService';
 export const CATALOG_ADMIN_SERVICE_NAME = 'CatalogAdminService';
 
 export const GEMSTONE_ORIGINS = ['NATURAL', 'LAB_GROWN', 'SYNTHETIC'] as const;
@@ -385,6 +386,69 @@ export interface CatalogBrowseServiceGrpcController {
   ): Promise<CatalogConfigurationResponse>;
 }
 
+/** What became of a ring the customer named. */
+export const RING_NAME_STATUSES = [
+  'MATCHED',
+  'AMBIGUOUS',
+  /** Not published, or without a ring that can be bought. */
+  'NOT_SOLD',
+  'NOT_FOUND',
+] as const;
+export type RingNameStatus = (typeof RING_NAME_STATUSES)[number];
+
+export const RING_SEARCH_LIMITS = {
+  NAME_LENGTH: 120,
+  RINGS: 10,
+  DEFAULT_RINGS: 4,
+} as const;
+
+export interface CatalogRingChoices {
+  materialFamilies: string[];
+  gemstoneTypes: string[];
+}
+
+export interface CatalogRingSearchRequest {
+  budgetMaxVnd?: string;
+  materials?: string[];
+  gemstoneTypes?: string[];
+  engravingType?: string;
+  templateId?: string;
+  ringName?: string;
+  limit?: number;
+}
+
+export interface CatalogAdvisedMaterial {
+  code: string;
+  name: string;
+  family: string;
+  priceFromVnd: string;
+}
+
+export interface CatalogAdvisedRing {
+  templateId: string;
+  code: string;
+  name: string;
+  priceFromVnd: string;
+  priceFromVariantId: string;
+  inStock: boolean;
+  materials: CatalogAdvisedMaterial[];
+  gemstoneTypes: string[];
+  engravingTypes: string[];
+}
+
+export interface CatalogRingSearchResponse {
+  data: CatalogAdvisedRing[];
+  soldOutCount: number;
+  nameStatus?: RingNameStatus;
+}
+
+export interface CatalogAdviceServiceGrpcController {
+  getRingChoices(request: CatalogEmptyRequest): Promise<CatalogRingChoices>;
+  searchRings(
+    request: CatalogRingSearchRequest,
+  ): Promise<CatalogRingSearchResponse>;
+}
+
 export interface CatalogAdminServiceGrpcController {
   listTemplates(
     request: CatalogTemplateListRequest,
@@ -440,5 +504,8 @@ type GrpcClientOf<Controller> = {
 
 export type CatalogBrowseServiceClient =
   GrpcClientOf<CatalogBrowseServiceGrpcController>;
+/** Empty lists and zeros may be missing: proto3 does not send them. */
+export type CatalogAdviceServiceClient =
+  GrpcClientOf<CatalogAdviceServiceGrpcController>;
 export type CatalogAdminServiceClient =
   GrpcClientOf<CatalogAdminServiceGrpcController>;

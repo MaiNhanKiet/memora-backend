@@ -181,11 +181,14 @@ export class AssetUseCases {
 
   /**
    * The objects first: when the storage fails the rows still say that there is something to delete,
-   * and the call can be repeated.
+   * and the call can be repeated. A DOCUMENT stays: the advice chat may have to read it again (PLA-02),
+   * and no other service owns one.
    */
   async delete(request: DeleteAssetsRequest): Promise<DeleteAssetsResponse> {
     const ids = readIds(request.ids);
-    const found = ids.length === 0 ? [] : await this.assets.findMany(ids);
+    const found = (
+      ids.length === 0 ? [] : await this.assets.findMany(ids)
+    ).filter(({ assetType }) => assetType !== 'DOCUMENT');
     if (found.length === 0) return {};
     if (!this.storage.available) throw storageUnavailable();
     await inBatches(found, ({ storageKey }) =>

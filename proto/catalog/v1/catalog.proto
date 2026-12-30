@@ -23,6 +23,13 @@ service CatalogBrowseService {
   rpc CheckConfiguration (CatalogConfigurationRequest) returns (CatalogConfigurationResponse);
 }
 
+// The rings the advice chat may suggest. Read only: no price is fixed and no stock is held.
+service CatalogAdviceService {
+  // What the chat may ask for: the choices of the rings on sale.
+  rpc GetRingChoices (CatalogEmptyRequest) returns (CatalogRingChoices);
+  rpc SearchRings (CatalogRingSearchRequest) returns (CatalogRingSearchResponse);
+}
+
 // The caller has checked `catalog.manage`. Reads include what is switched off.
 service CatalogAdminService {
   rpc ListTemplates (CatalogTemplateListRequest) returns (CatalogTemplateListResponse);
@@ -415,4 +422,65 @@ message CatalogConfigurationRequest {
 message CatalogConfigurationResponse {
   // Empty: it can be ordered. Stock is not checked.
   repeated CatalogIssue errors = 1;
+}
+
+// ---------------------------------------------------------------------------
+// Rings for the advice chat
+// ---------------------------------------------------------------------------
+
+message CatalogRingChoices {
+  // The first part of the codes of the materials: GOLD of GOLD_18K_WHITE.
+  repeated string material_families = 1;
+  // Codes of gemstone types.
+  repeated string gemstone_types = 2;
+}
+
+// At most one of `template_id` and `ring_name`. With one of them the other fields only choose what
+// is suggested when the ring is not sold or not found.
+message CatalogRingSearchRequest {
+  // Of one ring, with the engraving asked for.
+  optional int64 budget_max_vnd = 1;
+  // Families or whole codes. Empty: any.
+  repeated string materials = 2;
+  // The ring has at least one stone of these types. Empty: any.
+  repeated string gemstone_types = 3;
+  // TEXT, SOUNDWAVE or FINGERPRINT.
+  optional string engraving_type = 4;
+  optional string template_id = 5;
+  // A code or name as the customer wrote it.
+  optional string ring_name = 6;
+  // 1 to 10, absent: 4.
+  optional int32 limit = 7;
+}
+
+message CatalogAdvisedMaterial {
+  string code = 1;
+  string name = 2;
+  string family = 3;
+  int64 price_from_vnd = 4;
+}
+
+message CatalogAdvisedRing {
+  string template_id = 1;
+  string code = 2;
+  string name = 3;
+  // The price of the catalog page for what was asked, with the fee of the engraving asked for.
+  int64 price_from_vnd = 4;
+  string price_from_variant_id = 5;
+  bool in_stock = 6;
+  // The cheapest first. The first one has the price above.
+  repeated CatalogAdvisedMaterial materials = 7;
+  repeated string gemstone_types = 8;
+  repeated string engraving_types = 9;
+}
+
+message CatalogRingSearchResponse {
+  // Suggestions are in stock, the cheapest first. A ring that was named is here even when it is
+  // sold out.
+  repeated CatalogAdvisedRing data = 1;
+  // Rings that fit but are sold out, and so are not in `data`.
+  int32 sold_out_count = 2;
+  // Only when a ring was named: MATCHED, AMBIGUOUS, NOT_SOLD or NOT_FOUND. With the last two
+  // `data` has suggestions.
+  optional string name_status = 3;
 }

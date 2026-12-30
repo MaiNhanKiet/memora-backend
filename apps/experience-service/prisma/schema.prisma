@@ -1,7 +1,5 @@
-// The V3 tables are memory_templates and memories (`memory`, prisma/migrations-v3-memory) and, at the end of
-// this file, assets, notifications, audit_events, settings (`platform`, prisma/migrations-v3).
-// Every other model still describes the old database `memora` (prisma/migrations). They keep the chat and
-// knowledge code compiling until their own V3 step and match no table of the V3 database.
+// memory_templates and memories (`memory`) come from prisma/migrations-v3-memory, the tables of `platform`
+// from prisma/migrations-v3. prisma/migrations belongs to the old database `memora` and is kept read-only.
 // Ids of users point to iam.users; the foreign keys are in the migration only, IAM owns that table.
 
 generator client {
@@ -51,98 +49,22 @@ model memories {
   @@schema("memory")
 }
 
-/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
-model ai_conversations {
-  id               String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  user_id          String?       @db.Uuid
-  guest_session_id String?       @db.VarChar(120)
-  title            String?       @db.VarChar(200)
-  status           String        @default("ACTIVE") @db.VarChar(20)
-  context_json     Json?         @default("{}")
-  started_at       DateTime      @default(now()) @db.Timestamptz(6)
-  last_message_at  DateTime?     @db.Timestamptz(6)
-  ended_at         DateTime?     @db.Timestamptz(6)
-  ai_messages      ai_messages[]
-
-  @@schema("platform")
-}
-
-/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
-model ai_messages {
-  id                      String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  conversation_id         String           @db.Uuid
-  role                    String           @db.VarChar(15)
-  content                 String
-  structured_context_json Json?            @default("{}")
-  trace_id                String?          @db.VarChar(120)
-  retrieval_query         String?
-  retrieval_trace_json    Json?            @default("{}")
-  model_name              String?          @db.VarChar(100)
-  created_at              DateTime         @default(now()) @db.Timestamptz(6)
-  ai_conversations        ai_conversations @relation(fields: [conversation_id], references: [id], onUpdate: Restrict, map: "platform_ai_messages_conversation_id_fk")
-
-  @@schema("platform")
-}
-
-/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
-/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
-/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
-model lightrag_knowledge_documents {
-  id                                 String                         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  document_key                       String                         @db.VarChar(100)
-  title                              String                         @db.VarChar(250)
-  document_type                      String?                        @db.VarChar(80)
-  source_asset_key                   String
-  version_no                         Int                            @default(1)
-  supersedes_document_id             String?                        @db.Uuid
-  status                             String                         @default("DRAFT") @db.VarChar(20)
-  checksum                           String                         @db.VarChar(128)
-  qdrant_collection                  String?                        @db.VarChar(120)
-  index_version                      String?                        @db.VarChar(80)
-  uploaded_by_user_id                String                         @db.Uuid
-  reviewed_by_user_id                String?                        @db.Uuid
-  activated_at                       DateTime?                      @db.Timestamptz(6)
-  deactivated_at                     DateTime?                      @db.Timestamptz(6)
-  created_at                         DateTime                       @default(now()) @db.Timestamptz(6)
-  lightrag_doc_id                    String?                        @db.VarChar(160)
-  ingestion_status                   String                         @default("NOT_STARTED") @db.VarChar(24)
-  indexed_at                         DateTime?                      @db.Timestamptz(6)
-  lightrag_workspace                 String                         @default("memora_consultation") @db.VarChar(100)
-  normalized_asset_key               String?
-  last_ingestion_error               String?
-  reviewed_at                        DateTime?                      @db.Timestamptz(6)
-  index_config_json                  Json?                          @default("{}")
-  lightrag_knowledge_documents       lightrag_knowledge_documents?  @relation("lightrag_knowledge_documentsTolightrag_knowledge_documents", fields: [supersedes_document_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "platform_lightrag_knowledge_documents_supersedes_doc_2a6e2e80")
-  other_lightrag_knowledge_documents lightrag_knowledge_documents[] @relation("lightrag_knowledge_documentsTolightrag_knowledge_documents")
-
-  @@unique([document_key, version_no], map: "platform_lightrag_knowledge_documents_document_key_v_a2b3d73f")
-  @@unique([lightrag_workspace, lightrag_doc_id], map: "platform_lightrag_knowledge_documents_lightrag_works_5f568d67", where: raw("(lightrag_doc_id IS NOT NULL)"))
-  @@schema("platform")
-}
-
-/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
-/// One send attempt series per channel of a notification (EMAIL now; PUSH per device later).
-/// Mobile installations that receive push (phase 3). One row per installation.
-/// Transactional outbox of notification side effects (phase 4 dispatcher).
-/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
-/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
-/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
-
 /// CHECK in SQL: the six asset types, size_bytes > 0, AUDIO and FINGERPRINT always private.
 model assets {
-  id                  String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id                  String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   asset_type          String
-  storage_key         String             @unique
+  storage_key         String                @unique
   file_name           String
   mime_type           String
   size_bytes          BigInt
-  is_private          Boolean            @default(true)
+  is_private          Boolean               @default(true)
   /// NULL = created by the system.
-  uploaded_by_user_id String?            @db.Uuid
-  created_at          DateTime           @default(now()) @db.Timestamptz(6)
+  uploaded_by_user_id String?               @db.Uuid
+  created_at          DateTime              @default(now()) @db.Timestamptz(6)
   /// Set when the file itself is gone.
-  deleted_at          DateTime?          @db.Timestamptz(6)
+  deleted_at          DateTime?             @db.Timestamptz(6)
   memory_templates    memory_templates[]
+  knowledge_documents knowledge_documents[]
 
   @@schema("platform")
 }
@@ -192,6 +114,42 @@ model settings {
   description        String?
   updated_by_user_id String?  @db.Uuid
   updated_at         DateTime @default(now()) @db.Timestamptz(6)
+
+  @@schema("platform")
+}
+
+/// A conversation is the rows with one conversation_id.
+model chat_messages {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  conversation_id String   @db.Uuid
+  /// NULL = an anonymous guest: Redis knows the session.
+  user_id         String?  @db.Uuid
+  /// CHECK in SQL: USER or ASSISTANT.
+  role            String
+  /// CHECK in SQL: not empty.
+  content         String
+  /// Snake_case keys: consultation/domain/message-metadata.ts.
+  metadata        Json?
+  created_at      DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([conversation_id, created_at], map: "chat_messages_conversation_idx")
+  @@index([user_id, created_at], map: "chat_messages_user_idx")
+  @@schema("platform")
+}
+
+/// CHECK in SQL: ACTIVE has a lightrag_doc_id.
+model knowledge_documents {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title               String
+  asset_id            String   @db.Uuid
+  /// CHECK in SQL: PROCESSING, ACTIVE, FAILED or INACTIVE.
+  status              String   @default("PROCESSING")
+  /// Set as long as the index has the document.
+  lightrag_doc_id     String?  @unique
+  uploaded_by_user_id String   @db.Uuid
+  created_at          DateTime @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime @default(now()) @db.Timestamptz(6)
+  assets              assets   @relation(fields: [asset_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@schema("platform")
 }

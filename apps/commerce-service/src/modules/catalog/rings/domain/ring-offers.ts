@@ -23,6 +23,15 @@ export type OfferedStone = Pick<
   'gemstoneId' | 'gemstoneType' | 'shape' | 'lengthMm' | 'widthMm'
 >;
 
+/** Codes of gemstone types: at least one stone of the ring has one of them. Empty: any ring. */
+export type AskedStones = ReadonlySet<string>;
+const ANY_STONE: AskedStones = new Set();
+
+type Filling = readonly {
+  readonly stones: readonly OfferedStone[];
+  readonly slots: number;
+}[];
+
 /** Prices and stock of complete rings: one blank with a stone in every slot. */
 export class RingOffers {
   /** Blanks without an override share the rule objects of their template. */
@@ -44,37 +53,72 @@ export class RingOffers {
     return found;
   }
 
-  /** The cheapest ring of these blanks. One without all its prices is skipped (PRI-17). */
-  priceFrom(blanks: readonly OfferedBlank[]): bigint | null {
-    return lowest(blanks.map((blank) => this.priceOf(blank)));
+  /**
+   * The cheapest ring of these blanks, with a stone of an asked type when there is one. A ring
+   * without all its prices is skipped (PRI-17).
+   */
+  priceFrom(
+    blanks: readonly OfferedBlank[],
+    asked: AskedStones = ANY_STONE,
+  ): bigint | null {
+    return lowest(blanks.map((blank) => this.priceOf(blank, asked)));
   }
 
-  inStock(blanks: readonly OfferedBlank[]): boolean {
+  inStock(
+    blanks: readonly OfferedBlank[],
+    asked: AskedStones = ANY_STONE,
+  ): boolean {
     return blanks.some(
       (blank) =>
         (this.stock.variants.get(blank.variantId) ?? 0) > 0 &&
-        stoneSlots(blank).every(({ rule, slots }) =>
-          this.stonesFor(rule).some(
-            ({ gemstoneId }) =>
-              (this.stock.gemstones.get(gemstoneId) ?? 0) >= slots,
+        this.fillings(blank, asked).some((filling) =>
+          filling.every(({ stones, slots }) =>
+            stones.some(
+              ({ gemstoneId }) =>
+                (this.stock.gemstones.get(gemstoneId) ?? 0) >= slots,
+            ),
           ),
         ),
     );
   }
 
-  private priceOf(blank: OfferedBlank): bigint | null {
-    let total = this.prices.blankPrice(blank);
-    for (const { rule, slots } of stoneSlots(blank)) {
-      const stone = lowest(
-        this.stonesFor(rule).map(
-          ({ gemstoneId }) =>
-            this.prices.gemstone(gemstoneId)?.amountVnd ?? null,
-        ),
-      );
-      if (total === null || stone === null) return null;
-      total += stone * BigInt(slots);
-    }
-    return total;
+  private priceOf(blank: OfferedBlank, asked: AskedStones): bigint | null {
+    const bare = this.prices.blankPrice(blank);
+    if (bare === null) return null;
+    return lowest(
+      this.fillings(blank, asked).map((filling) => {
+        let total = bare;
+        for (const { stones, slots } of filling) {
+          const stone = lowest(
+            stones.map(
+              ({ gemstoneId }) =>
+                this.prices.gemstone(gemstoneId)?.amountVnd ?? null,
+            ),
+          );
+          if (stone === null) return null;
+          total += stone * BigInt(slots);
+        }
+        return total;
+      }),
+    );
+  }
+
+  /** The ways to fill the slots: any stone, or in turn each group with a stone of an asked type. */
+  private fillings(blank: OfferedBlank, asked: AskedStones): Filling[] {
+    const groups = stoneSlots(blank).map(({ rule, slots }) => ({
+      stones: this.stonesFor(rule),
+      slots,
+    }));
+    if (asked.size === 0) return [groups];
+    return groups.map((_, chosen) =>
+      groups.map(({ stones, slots }, index) => ({
+        stones:
+          index === chosen
+            ? stones.filter(({ gemstoneType }) => asked.has(gemstoneType))
+            : stones,
+        slots,
+      })),
+    );
   }
 }
 

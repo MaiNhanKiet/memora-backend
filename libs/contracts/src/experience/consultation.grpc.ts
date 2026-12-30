@@ -54,9 +54,10 @@ export interface AiAction {
   label: string;
 }
 
+/** A knowledge document the answer cites. */
 export interface AiReference {
+  documentId: string;
   title: string;
-  documentType: string;
 }
 
 export interface SendAiMessageResponse {
@@ -68,11 +69,14 @@ export interface SendAiMessageResponse {
   clarifyingQuestion?: string;
   actions: AiAction[];
   references: AiReference[];
-  /** recommend_ring only (D-AI-02 phase 2); may be absent when empty. */
+  /** Rings from the catalog; may be absent when empty. */
   productCandidates?: ProductCandidate[];
 }
 
-/** Estimated "price from" (BR09), not a quote. */
+export const RING_AVAILABILITIES = ['READY', 'OUT_OF_STOCK'] as const;
+export type RingAvailability = (typeof RING_AVAILABILITIES)[number];
+
+/** The "price from" of the catalog page, not a quote. */
 export interface ProductCandidate {
   templateId: string;
   code: string;
@@ -82,9 +86,10 @@ export interface ProductCandidate {
   priceFromVariantId: string;
   priceFromMaterial: string;
   materials?: string[];
+  /** TEXT, SOUNDWAVE, FINGERPRINT. */
   personalizationPackages?: string[];
-  /** READY | MADE_TO_ORDER; empty or absent = unknown. Snapshot, nothing is held. */
-  availability?: string;
+  /** A snapshot, nothing is held. A ring that is sold out is only here when it was named. */
+  availability: RingAvailability;
   /** Matching materials with their own "price from", cheapest first. */
   materialPrices?: ProductMaterialPrice[];
   /** Stone types offered with this template (uppercase). */
@@ -111,6 +116,8 @@ export interface AiMessageItem {
   /** ASSISTANT only: follow-up question asked with this answer; empty when none. */
   clarifyingQuestion?: string;
   references: AiReference[];
+  /** ASSISTANT only: the rings that were suggested. */
+  ringTemplateIds?: string[];
   createdAt: string;
 }
 
@@ -127,10 +134,9 @@ export interface ListAiConversationsRequest {
 
 export interface AiConversationItem {
   id: string;
-  title?: string;
-  status: string;
+  title: string;
   startedAt: string;
-  lastMessageAt?: string;
+  lastMessageAt: string;
 }
 
 export interface ListAiConversationsResponse {
