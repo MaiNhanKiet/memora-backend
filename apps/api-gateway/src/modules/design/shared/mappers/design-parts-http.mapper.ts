@@ -28,7 +28,7 @@ export function toStonePlacementDto({
   return { position, rotation };
 }
 
-function toEngravingPlacementDto(
+export function toEngravingPlacementDto(
   placement: EngravingPlacement,
 ): EngravingPlacementDto {
   return { ...toStonePlacementDto(placement), widthMm: placement.widthMm };

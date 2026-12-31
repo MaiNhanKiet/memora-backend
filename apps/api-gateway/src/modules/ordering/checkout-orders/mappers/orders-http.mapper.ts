@@ -19,6 +19,10 @@ import {
   toFileDto,
   toIssueDto,
 } from '../../../catalog/shared/mappers/catalog-http.mapper';
+import {
+  toEngravingPlacementDto,
+  toStonePlacementDto,
+} from '../../../design/shared/mappers/design-parts-http.mapper';
 import { toPriceEstimateLineDto } from '../../../pricing/estimates/mappers/price-estimate-http.mapper';
 import {
   toDepositDto,
@@ -209,12 +213,17 @@ export function toOrderRingDto(ring: OrderRing): OrderRingDto {
     ringSizeCode: ring.ringSizeCode,
     weightG: ring.weightG ?? null,
     model: ring.model ? toFileDto(ring.model) : null,
+    templateId: ring.templateId ?? null,
+    materialId: ring.materialId ?? null,
+    materialColorHex: ring.materialColorHex ?? null,
+    glbScale: ring.glbScale ?? null,
     stones: (ring.stones ?? []).map((stone) => ({
       positionCode: stone.positionCode,
       gemstoneId: stone.gemstoneId,
       quantity: stone.quantity,
       sku: stone.sku,
       name: stone.name,
+      placements: (stone.placements ?? []).map(toStonePlacementDto),
     })),
     engravings: (ring.engravings ?? []).map(toOrderEngravingDto),
     priceVnd: toSafeInt64(ring.priceVnd),
@@ -293,6 +302,9 @@ function toOrderEngravingDto(engraving: OrderEngraving): OrderEngravingDto {
     status: engraving.status,
     artwork: engraving.artwork ? toFileDto(engraving.artwork) : null,
     confirmedAt: engraving.confirmedAt ?? null,
+    placement: engraving.placement
+      ? toEngravingPlacementDto(engraving.placement)
+      : null,
   };
 }
 

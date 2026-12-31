@@ -6,16 +6,13 @@ import {
   type RingSignature,
   type RingSignatureType,
   type ScannedEngraving,
-  type ScannedPlacement,
   type ScannedRing,
 } from '@app/contracts';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { readSnapshot } from '../../../shared/orders/design-snapshot';
-import type {
-  DesignConfig,
-  Placement,
-} from '../../../shared/ring-designs/design-config';
+import type { DesignConfig } from '../../../shared/ring-designs/design-config';
 import { readStoredConfig } from '../../../shared/ring-designs/design-config-json';
+import { toWirePlacement } from '../../../shared/ring-designs/wire-placement';
 import type {
   MemoryRingReader,
   ScannableRing,
@@ -132,7 +129,7 @@ export class PrismaMemoryRingReader implements MemoryRingReader {
                   .find(
                     ({ positionCode }) => positionCode === part.position_code,
                   )
-                  ?.placements.map(toWire),
+                  ?.placements.map(toWirePlacement),
               },
             ]
           : [],
@@ -201,11 +198,7 @@ function engravingOf(
     zoneCode,
     style: designed?.engravingType === 'SOUNDWAVE' ? designed.style : undefined,
     artwork: { assetId: artworkAssetId },
-    placement: placement && toWire(placement),
+    placement: placement && toWirePlacement(placement),
     widthMm: placement?.widthMm,
   };
-}
-
-function toWire({ position, rotation }: Placement): ScannedPlacement {
-  return { position: [...position], rotation: [...rotation] };
 }

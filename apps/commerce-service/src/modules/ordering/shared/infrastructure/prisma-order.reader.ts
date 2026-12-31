@@ -33,10 +33,12 @@ import type {
   StoredEngraving,
   StoredOrder,
   StoredPayment,
+  RingLook,
   StoredRing,
 } from '../domain/stored-order';
 import { claimOfFee, extraOfFee } from './claim-fees';
 import { findSubstitutes, PART_OF_RING } from './find-substitutes';
+import { readRingLooks } from './ring-looks';
 import { toStoredShortage } from './shortage-row';
 import { deliveriesOf } from './stored-deliveries';
 import { readAddress, readSnapshot } from './stored-order-json';
@@ -53,6 +55,13 @@ const RING_PARTS = {
 
 const COMPONENT_PARTS = {
   ...PART_NAMES,
+  ring_variants: {
+    select: {
+      ...PART_NAMES.ring_variants.select,
+      template_id: true,
+      material_id: true,
+    },
+  },
   stock_allocations: {
     where: { status: { in: ['RESERVED', 'ISSUED'] } },
     include: { stock_lots: { select: { lot_code: true } } },
@@ -166,7 +175,8 @@ export class PrismaOrderReader implements OrderReader {
         : [],
     ]);
     const claimIds = claims.map(({ id }: ClaimRow) => id);
-    const [paidFees, feesBack] = await Promise.all([
+    const [looks, paidFees, feesBack] = await Promise.all([
+      readRingLooks(this.prisma, row.ring_items, components),
       readPaidFees(this.prisma, claimIds),
       claimIds.length > 0
         ? readFeesBack(this.prisma, orderId)
@@ -197,6 +207,7 @@ export class PrismaOrderReader implements OrderReader {
         toRing(
           ring,
           components,
+          looks.get(ring.id),
           works.find(({ ring_item_id }) => ring_item_id === ring.id)?.due_date,
         ),
       ),
@@ -300,6 +311,7 @@ function toStoredPayment(
 function toRing(
   row: RingRow,
   components: readonly ComponentRow[],
+  look: RingLook | undefined,
   dueDate: Date | null | undefined,
 ): StoredRing {
   return {
@@ -307,6 +319,7 @@ function toRing(
     itemNo: row.item_no,
     status: row.status as RingItemStatus,
     design: readSnapshot(row.design_snapshot),
+    look,
     priceVnd: row.price_vnd,
     priceLines: readStoredLines(
       (row.price_snapshot as { lines?: unknown }).lines,

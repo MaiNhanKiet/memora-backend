@@ -13,6 +13,10 @@ import { arrivalWindow } from '../../../shared/deliveries/arrival-window';
 import { cutoffOf } from '../../../shared/deliveries/delivery-days';
 import { settledTimes } from '../../../shared/deliveries/lost-parcels';
 import type { AssetLinks } from '../../../shared/experience-grpc/asset-links';
+import {
+  toWireEngravingPlacement,
+  toWirePlacement,
+} from '../../../shared/ring-designs/wire-placement';
 import type { ReworkNote } from '../../../shared/ring-production/rework-notes';
 import { customerActions, type OrderTodo } from '../domain/customer-actions';
 import {
@@ -30,6 +34,7 @@ import {
   needsStoreVisit,
   paidOf,
   returnedOf,
+  type RingLook,
   type StoredDelivery,
   type StoredEngraving,
   type StoredOrder,
@@ -149,7 +154,7 @@ export function toOrderRing(
   ring: StoredRing,
   { links, isStaff }: OrderViewer,
 ): OrderRing {
-  const { design, components } = ring;
+  const { design, components, look } = ring;
   return {
     ringItemId: ring.id,
     itemNo: ring.itemNo,
@@ -161,6 +166,10 @@ export function toOrderRing(
     ringSizeCode: design.ringSizeCode,
     weightG: design.weightG,
     model: design.glbAssetId ? links.to(design.glbAssetId) : undefined,
+    templateId: look?.templateId,
+    materialId: look?.materialId,
+    materialColorHex: look?.materialColorHex,
+    glbScale: look?.glbScale,
     stones: components.flatMap(({ item, positionCode, quantity }) =>
       item && positionCode !== undefined
         ? [
@@ -170,11 +179,14 @@ export function toOrderRing(
               quantity,
               sku: item.sku,
               name: item.name,
+              placements: look?.stones
+                .find((stone) => stone.positionCode === positionCode)
+                ?.placements.map(toWirePlacement),
             },
           ]
         : [],
     ),
-    engravings: ring.engravings.map((item) => toEngraving(item, links)),
+    engravings: ring.engravings.map((item) => toEngraving(item, look, links)),
     priceVnd: String(ring.priceVnd),
     priceLines: [...ring.priceLines],
     quoteId: ring.quoteId,
@@ -307,13 +319,17 @@ function nextStepOf(
 
 function toEngraving(
   engraving: StoredEngraving,
+  look: RingLook | undefined,
   links: AssetLinks,
 ): OrderEngraving {
-  const { artworkAssetId } = engraving;
+  const { artworkAssetId, zoneCode } = engraving;
+  const placement = look?.engravings.find(
+    (designed) => designed.zoneCode === zoneCode,
+  )?.placement;
   return {
     engravingId: engraving.id,
     engravingType: engraving.engravingType,
-    zoneCode: engraving.zoneCode,
+    zoneCode,
     status: engraving.status,
     text: engraving.text,
     font: engraving.font,
@@ -324,6 +340,7 @@ function toEngraving(
     needsStoreVisit: needsStoreVisit(engraving),
     artwork: artworkAssetId ? links.to(artworkAssetId) : undefined,
     confirmedAt: engraving.confirmedAt?.toISOString(),
+    placement: placement && toWireEngravingPlacement(placement),
   };
 }
 

@@ -10,7 +10,11 @@ import type {
   PaginatedGrpcResult,
 } from '../common/pagination';
 import type { CartItemStone } from '../design/cart.grpc';
-import type { DesignType } from '../design/design.grpc';
+import type {
+  DesignType,
+  EngravingPlacement,
+  StonePlacement,
+} from '../design/design.grpc';
 import type {
   DeliveryRequest,
   DeliveryShift,
@@ -360,6 +364,8 @@ export interface OrderEngraving extends EngravingContent {
   status: RingEngravingStatus;
   artwork?: CatalogAssetLink;
   confirmedAt?: string;
+  /** Custom only: a Preset has it in the zone of its template. */
+  placement?: EngravingPlacement;
 }
 
 export interface OrderAllocation {
@@ -387,6 +393,8 @@ export interface OrderStone {
   quantity: number;
   sku: string;
   name: string;
+  /** Custom only, one per stone. */
+  placements?: StonePlacement[];
 }
 
 export interface OrderRing {
@@ -400,6 +408,13 @@ export interface OrderRing {
   ringSizeCode: string;
   weightG?: number;
   model?: CatalogAssetLink;
+  /** This and the next three are for a 3D picture. Of a Preset; a Custom ring has only its model. */
+  templateId?: string;
+  materialId?: string;
+  /** `#RRGGBB`, of the catalog as it is now. */
+  materialColorHex?: string;
+  /** Custom only. */
+  glbScale?: number;
   stones?: OrderStone[];
   engravings?: OrderEngraving[];
   priceVnd: string;

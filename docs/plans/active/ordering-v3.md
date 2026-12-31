@@ -34,7 +34,7 @@ All paths are under `/api/v1`. "Buyer" is a signed-in customer or a guest with a
 | O1 | `POST /orders/preview` | Buyer | New. Prices, delivery fee, deposit, problems and the engraving exactly as it will be engraved. Writes nothing |
 | O2 | `POST /orders` | Buyer | 201. Order, rings, components, engravings and a PENDING deposit, then the QR |
 | O3 | `GET /orders` | Buyer | `status`, `page`, `limit`. Newest first |
-| O4 | `GET /orders/:orderId` | Buyer | Rings, engravings, amounts, payments, what the customer has to do |
+| O4 | `GET /orders/:orderId` | Buyer | Rings, engravings, amounts, payments, what the customer has to do. For a 3D picture each ring has `materialId`, `materialColorHex`, a Preset its `templateId` (its zones say where stones are), a Custom ring its `glbScale` and the `placements` of stones and engravings |
 | O5 | `GET /orders/:orderId/timeline` | Buyer | From timestamps and the audit log |
 | O6 | `GET /orders/:orderId/items/:ringItemId` | Buyer | One ring. A GET writes nothing |
 | O7 | `POST /orders/:orderId/cancel` | Buyer | Only PENDING_DEPOSIT |
