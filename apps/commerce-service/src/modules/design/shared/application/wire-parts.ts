@@ -1,19 +1,19 @@
 import type {
   DesignEngraving as WireEngraving,
   DesignStone as WireStone,
-  EngravingPlacement as WireEngravingPlacement,
-  StonePlacement as WirePlacement,
 } from '@app/contracts';
 import type { OwnEngravingSource } from '../../../shared/engraving-sources/own-engraving-sources';
 import type { ConfiguredGemstone } from '../../../shared/ring-configuration';
 import type {
   DesignStone,
   Engraving,
-  EngravingPlacement,
   FingerprintEngraving,
-  Placement,
   SoundwaveEngraving,
 } from '../../../shared/ring-designs/design-config';
+import {
+  toWireEngravingPlacement,
+  toWirePlacement,
+} from '../../../shared/ring-designs/wire-placement';
 
 /** A stone of an answer, with the name of its gemstone. */
 export function toWireStone(
@@ -80,14 +80,4 @@ function toWireSource(
     style,
     sourceName: source?.isDeleted ? undefined : source?.name,
   };
-}
-
-function toWirePlacement({ position, rotation }: Placement): WirePlacement {
-  return { position: [...position], rotation: [...rotation] };
-}
-
-function toWireEngravingPlacement(
-  placement: EngravingPlacement,
-): WireEngravingPlacement {
-  return { ...toWirePlacement(placement), widthMm: placement.widthMm };
 }

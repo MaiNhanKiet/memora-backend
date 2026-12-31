@@ -6,6 +6,7 @@ import "catalog/v1/catalog.proto";
 import "common/v1/actor.proto";
 import "common/v1/pagination.proto";
 import "design/v1/cart.proto";
+import "design/v1/design.proto";
 import "fulfillment/v1/order-delivery.proto";
 import "pricing/v1/pricing.proto";
 
@@ -211,6 +212,8 @@ message OrderEngraving {
   // The file that is engraved; its link ends after ten minutes.
   optional memora.catalog.v1.CatalogAssetLink artwork = 12;
   optional string confirmed_at = 13;
+  // Custom only: a Preset has it in the zone of its template.
+  optional memora.design.v1.EngravingPlacement placement = 14;
 }
 
 message OrderAllocation {
@@ -242,6 +245,8 @@ message OrderStone {
   int32 quantity = 3;
   string sku = 4;
   string name = 5;
+  // Custom only, one per stone.
+  repeated memora.design.v1.StonePlacement placements = 6;
 }
 
 message OrderRing {
@@ -272,6 +277,13 @@ message OrderRing {
   optional string warranty_expires_at = 20;
   // Staff only. The last time it had to be made again.
   optional OrderRingRework rework = 21;
+  // For a 3D picture. The template of a Preset; a Custom ring has only its model.
+  optional string template_id = 22;
+  optional string material_id = 23;
+  // #RRGGBB, of the catalog as it is now.
+  optional string material_color_hex = 24;
+  // Custom only.
+  optional double glb_scale = 25;
 }
 
 message OrderRingRework {

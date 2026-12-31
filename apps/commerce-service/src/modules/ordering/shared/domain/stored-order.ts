@@ -12,6 +12,7 @@ import type {
   RingItemStatus,
 } from '@app/contracts';
 import type { OrderedDesign } from '../../../shared/orders/design-snapshot';
+import type { DesignConfig } from '../../../shared/ring-designs/design-config';
 import type { OpenBalance } from '../../../shared/orders/open-balances.port';
 import type { DeliveryTry } from './delivery-progress';
 import { ofOrder } from './refundable';
@@ -103,11 +104,24 @@ export interface StoredComponent {
   }[];
 }
 
+/** For a 3D picture. A Preset has no placements: the zones of its template say where things are. */
+export interface RingLook extends Pick<
+  DesignConfig,
+  'glbScale' | 'stones' | 'engravings'
+> {
+  /** Preset only. */
+  readonly templateId?: string;
+  readonly materialId?: string;
+  /** Of the catalog as it is now. */
+  readonly materialColorHex?: string;
+}
+
 export interface StoredRing {
   readonly id: string;
   readonly itemNo: number;
   readonly status: RingItemStatus;
   readonly design: OrderedDesign;
+  readonly look?: RingLook;
   readonly priceVnd: bigint;
   readonly priceLines: readonly PriceEstimateLine[];
   readonly quoteId?: string;

@@ -31,6 +31,10 @@ import {
   CatalogIssueDto,
 } from '../../../catalog/shared/dto/catalog.response.dto';
 import { CartItemStoneDto } from '../../../design/cart/dto/cart.response.dto';
+import {
+  EngravingPlacementDto,
+  StonePlacementDto,
+} from '../../../design/shared/dto/design-parts.response.dto';
 import { PriceEstimateLineDto } from '../../../pricing/estimates/dto/price-estimate.dto';
 import {
   DepositDto,
@@ -245,6 +249,13 @@ export class OrderEngravingDto extends EngravingContentDto {
 
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   confirmedAt!: string | null;
+
+  @ApiProperty({
+    type: EngravingPlacementDto,
+    nullable: true,
+    description: 'CUSTOM only: a PRESET has it in the zone of its template',
+  })
+  placement!: EngravingPlacementDto | null;
 }
 
 export class OrderStoneDto {
@@ -262,6 +273,13 @@ export class OrderStoneDto {
 
   @ApiProperty({ example: 'CZ tròn 5 mm' })
   name!: string;
+
+  @ApiProperty({
+    type: [StonePlacementDto],
+    description:
+      'CUSTOM: one per stone. Empty for a PRESET: the zones of its template say where they are',
+  })
+  placements!: StonePlacementDto[];
 }
 
 export class OrderRingDto {
@@ -297,6 +315,33 @@ export class OrderRingDto {
 
   @ApiProperty({ type: CatalogFileDto, nullable: true, description: 'GLB' })
   model!: CatalogFileDto | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description: 'Of a PRESET, for its zones; null for a CUSTOM ring',
+  })
+  templateId!: string | null;
+
+  @ApiProperty({ type: String, format: 'uuid', nullable: true })
+  materialId!: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '#E5C76B',
+    description: 'The colour of the metal in 3D, as the catalog has it now',
+  })
+  materialColorHex!: string | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    example: 1,
+    description: 'CUSTOM: how much larger the model is drawn. Null: as it is',
+  })
+  glbScale!: number | null;
 
   @ApiProperty({ type: [OrderStoneDto] })
   stones!: OrderStoneDto[];
