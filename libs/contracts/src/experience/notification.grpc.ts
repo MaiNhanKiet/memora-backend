@@ -115,6 +115,8 @@ export interface EnqueueNotificationRequest {
   /** Every ACTIVE user of this role, for example MANAGER. */
   roleCode?: string;
   variables: Record<string, string>;
+  /** `platform.assets.id` of a DOCUMENT that goes with the email. */
+  attachmentAssetId?: string;
 }
 
 export interface EnqueueNotificationResponse {

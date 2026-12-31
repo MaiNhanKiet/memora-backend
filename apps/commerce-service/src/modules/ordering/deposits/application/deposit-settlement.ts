@@ -3,6 +3,7 @@ import { AssetFiles } from '../../../shared/experience-grpc/asset-files';
 import { RingMemories } from '../../../shared/experience-grpc/ring-memories';
 import { ReadyRings } from '../../../shared/ring-readiness/ready-rings';
 import { ShortageNotices } from '../../../shared/stock-levels/shortage-notices';
+import { OrderDocuments } from '../../order-documents/application/order-documents';
 import { PaymentQrs } from '../../shared/application/payment-qrs';
 import type { ReceivedMoney } from '../../shared/application/received-money';
 import { DepositNotices } from './deposit-notices';
@@ -31,12 +32,18 @@ export class DepositSettlement {
     private readonly shortages: ShortageNotices,
     private readonly memories: RingMemories,
     private readonly readyRings: ReadyRings,
+    private readonly documents: OrderDocuments,
   ) {}
 
   async receive(money: ReceivedMoney, now: Date): Promise<Receipt> {
     const receipt = await this.deposits.receive(money, now);
     if (receipt.kind === 'APPLIED') {
-      this.notices.paid(receipt.order, money.amountVnd, receipt.remainingVnd);
+      this.notices.paid(
+        receipt.order,
+        money.amountVnd,
+        receipt.remainingVnd,
+        this.documents.issue(receipt.order.orderId, receipt.paymentId),
+      );
       if (receipt.engravingTask) {
         this.notices.engravingRequired(receipt.order, receipt.engravingTask);
       }

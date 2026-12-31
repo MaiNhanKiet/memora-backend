@@ -46,6 +46,8 @@ export const REFUND_LIMITS = {
 } as const;
 
 export const REFUND_REASONS = {
+  /** 503: a file cannot be made or opened now. */
+  DOCUMENTS_UNAVAILABLE: 'ORDER_DOCUMENTS_UNAVAILABLE',
   /** 503: PayOS payouts are not configured, switched off, or do not answer. */
   PAYOUT_UNAVAILABLE: 'PAYOUT_UNAVAILABLE',
   /** 409: it was money that came in. */
@@ -289,6 +291,28 @@ export interface OrderInvoice {
   }[];
 }
 
+export const ORDER_DOCUMENT_TYPES = ['RECEIPT', 'INVOICE'] as const;
+export type OrderDocumentType = (typeof ORDER_DOCUMENT_TYPES)[number];
+
+/** A PDF, made once when the money came. */
+export interface OrderDocumentFile {
+  documentId: string;
+  paymentId: string;
+  /** INVOICE: of the payment that left nothing to pay. */
+  documentType: OrderDocumentType;
+  issuedAt: string;
+  fileName: string;
+  sizeBytes: string;
+  /** A credential until it expires: never log it. */
+  url: string;
+  urlExpiresAt: string;
+}
+
+export interface OrderDocumentList {
+  /** Oldest first. */
+  items?: OrderDocumentFile[];
+}
+
 type Call<Request, Response> = (
   request: Request,
   metadata?: Metadata,
@@ -305,9 +329,11 @@ export interface PaymentStaffServiceClient {
   confirmManualRefund: Call<ManualRefundRequest, StaffPayment>;
   markPayoutFailed: Call<PayoutFailedRequest, StaffPayment>;
   getPayoutAccount: Call<Record<string, never>, PayoutAccount>;
+  listStaffOrderDocuments: Call<OrderStaffRequest, OrderDocumentList>;
 }
 
 export interface OrderDocumentServiceClient {
   getPaymentReceipt: Call<OrderPaymentRequest, PaymentReceipt>;
   getOrderInvoice: Call<OrderRequest, OrderInvoice>;
+  listOrderDocuments: Call<OrderRequest, OrderDocumentList>;
 }

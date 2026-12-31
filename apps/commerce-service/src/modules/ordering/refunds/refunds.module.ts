@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { BalancesModule } from '../balances/balances.module';
 import { ClaimFeesModule } from '../claim-fees/claim-fees.module';
 import { DepositsModule } from '../deposits/deposits.module';
+import { OrderDocumentsModule } from '../order-documents/order-documents.module';
 import { OrderingSharedModule } from '../shared/ordering-shared.module';
 import { AskPayoutsUseCase } from './application/ask-payouts.use-case';
 import {
@@ -32,6 +33,7 @@ import { RefundGrpcController } from './presentation/refund.grpc.controller';
 @Module({
   imports: [
     OrderingSharedModule,
+    OrderDocumentsModule,
     DepositsModule,
     BalancesModule,
     ClaimFeesModule,

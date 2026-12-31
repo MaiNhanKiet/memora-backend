@@ -106,6 +106,12 @@ export class CommerceEnvironment extends OperationsSettingsEnvironment {
   @EnvHttpUrl()
   CATALOG_CDN_BASE_URL!: string;
 
+  /** Optional: the web shop. A printed invoice shows a QR code to its order there. */
+  @Expose()
+  @IsOptional()
+  @EnvHttpUrl()
+  COMMERCE_WEB_BASE_URL?: string;
+
   @Expose()
   @IsOptional()
   @EnvSecret(1)
@@ -275,6 +281,7 @@ export interface CommerceEnv extends OperationsSettings {
   EXPERIENCE_GRPC_URL?: string;
   EXPERIENCE_INTERNAL_GRPC_SECRET?: string;
   CATALOG_CDN_BASE_URL: string;
+  COMMERCE_WEB_BASE_URL?: string;
   PAYOS_CLIENT_ID?: string;
   PAYOS_API_KEY?: string;
   PAYOS_CHECKSUM_KEY?: string;
@@ -312,6 +319,7 @@ export function validateCommerceEnv(
     COMMERCE_GRPC_PORT: defaultText(source.COMMERCE_GRPC_PORT, '50052'),
     COMMERCE_HEALTH_HOST: defaultText(source.COMMERCE_HEALTH_HOST, '127.0.0.1'),
     COMMERCE_HEALTH_PORT: defaultText(source.COMMERCE_HEALTH_PORT, '5052'),
+    COMMERCE_WEB_BASE_URL: optionalText(source.COMMERCE_WEB_BASE_URL),
     CATALOG_CDN_BASE_URL: defaultText(
       source.CATALOG_CDN_BASE_URL,
       'https://cdn.memora.style',
@@ -435,6 +443,7 @@ export function validateCommerceEnv(
     EXPERIENCE_GRPC_URL: validated.EXPERIENCE_GRPC_URL,
     EXPERIENCE_INTERNAL_GRPC_SECRET: validated.EXPERIENCE_INTERNAL_GRPC_SECRET,
     CATALOG_CDN_BASE_URL: validated.CATALOG_CDN_BASE_URL,
+    COMMERCE_WEB_BASE_URL: validated.COMMERCE_WEB_BASE_URL?.replace(/\/+$/, ''),
     PAYOS_CLIENT_ID: validated.PAYOS_CLIENT_ID,
     PAYOS_API_KEY: validated.PAYOS_API_KEY,
     PAYOS_CHECKSUM_KEY: validated.PAYOS_CHECKSUM_KEY,
@@ -550,6 +559,7 @@ export const commerceConfig = registerAs('commerce', () => {
           }
         : undefined,
     catalogCdnBaseUrl: env.CATALOG_CDN_BASE_URL,
+    webBaseUrl: env.COMMERCE_WEB_BASE_URL,
     catalogCache: env.catalogCache,
     aiBlanks: env.aiBlanks,
     salesStorage:

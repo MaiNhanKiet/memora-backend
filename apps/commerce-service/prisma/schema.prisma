@@ -580,6 +580,19 @@ model material_shortages {
   @@schema("ordering")
 }
 
+/// CHECK in SQL: document_type RECEIPT or INVOICE. Written once, never changed.
+model order_documents {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  payment_id    String   @unique @db.Uuid
+  document_type String
+  asset_id      String   @unique @db.Uuid
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+  payments      payments @relation(fields: [payment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  assets        assets   @relation(fields: [asset_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@schema("ordering")
+}
+
 model orders {
   id                 String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   order_code         String             @unique
@@ -630,6 +643,7 @@ model payments {
   orders             orders     @relation(fields: [order_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   payments           payments?  @relation("paymentsTopayments", fields: [source_payment_id, order_id], references: [id, order_id], onDelete: NoAction, onUpdate: NoAction, map: "payments_source_fk")
   other_payments     payments[] @relation("paymentsTopayments")
+  order_documents    order_documents?
 
   @@unique([id, order_id], map: "payments_id_order_uq")
   @@index([order_id, created_at], map: "payments_order_idx")
@@ -747,6 +761,7 @@ model assets {
   ring_engravings                                                ring_engravings[]
   users                                                          users?                @relation(fields: [uploaded_by_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   knowledge_documents                                            knowledge_documents[]
+  order_documents order_documents?
 
   @@schema("platform")
 }

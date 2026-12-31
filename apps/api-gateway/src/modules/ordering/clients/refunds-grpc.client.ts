@@ -11,6 +11,7 @@ import {
   SETTING_REASONS,
   type ManualRefundRequest,
   type OrderDocumentServiceClient,
+  type OrderDocumentList,
   type OrderInvoice,
   type OrderPaymentRequest,
   type OrderRequest,
@@ -39,6 +40,8 @@ const REFUNDS_GRPC_CLIENT = 'REFUNDS_GRPC_CLIENT';
 
 /** Who paid, the name of the account, the fee, the balance and then the payout, one after the other. */
 const PAYOS_TIMEOUT_MS = 60_000;
+/** A missing file is made and stored first. */
+const FILES_TIMEOUT_MS = 20_000;
 
 export function refundsGrpcClientOptions() {
   return domainGrpcClientOptions({
@@ -147,6 +150,22 @@ export class RefundsGrpcClient
     return this.unary(
       (metadata) => this.payments.getPayoutAccount({}, metadata),
       PAYOS_TIMEOUT_MS,
+    );
+  }
+
+  listStaffOrderDocuments(
+    request: OrderStaffRequest,
+  ): Promise<OrderDocumentList> {
+    return this.unary(
+      (metadata) => this.payments.listStaffOrderDocuments(request, metadata),
+      FILES_TIMEOUT_MS,
+    );
+  }
+
+  listOrderDocuments(request: OrderRequest): Promise<OrderDocumentList> {
+    return this.unary(
+      (metadata) => this.documents.listOrderDocuments(request, metadata),
+      FILES_TIMEOUT_MS,
     );
   }
 

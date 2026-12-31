@@ -2,7 +2,7 @@
 
 > File này được SINH TỰ ĐỘNG từ code, không sửa tay.
 > Lệnh: `npm run docs:api-by-role` (kiểm tra lỗi thời: `npm run docs:api-by-role -- --check`)
-> Ngày sinh: 2026-12-30
+> Ngày sinh: 2026-12-31
 
 ## Cách tính quyền
 
@@ -17,13 +17,13 @@
 
 | Đối tượng | Số route |
 |---|---|
-| Tổng route phân biệt | 306 |
+| Tổng route phân biệt | 308 |
 | Public | 37 |
-| Khách vãng lai | 48 |
+| Khách vãng lai | 49 |
 | Mọi user đã đăng nhập | 39 |
 | CUSTOMER (chỉ route có quyền riêng) | 14 |
-| STORE_STAFF (chỉ route có quyền riêng) | 39 |
-| MANAGER (chỉ route có quyền riêng) | 123 |
+| STORE_STAFF (chỉ route có quyền riêng) | 40 |
+| MANAGER (chỉ route có quyền riêng) | 124 |
 | JEWELER (chỉ route có quyền riêng) | 9 |
 | DELIVERY_STAFF (chỉ route có quyền riêng) | 7 |
 | ADMIN (chỉ route có quyền riêng) | 27 |
@@ -108,6 +108,7 @@
 | POST | `/api/v1/orders/:orderId/delivery-requests/:requestId/cancel` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/delivery-requests/controllers/own-delivery-requests.controller.ts` |
 | POST | `/api/v1/orders/:orderId/delivery-requests/:requestId/respond` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/delivery-requests/controllers/own-delivery-requests.controller.ts` |
 | GET | `/api/v1/orders/:orderId/delivery-slots` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/delivery-booking/controllers/delivery-booking.controller.ts` |
+| GET | `/api/v1/orders/:orderId/documents` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/receipts-invoices/controllers/receipts-invoices.controller.ts` |
 | PUT | `/api/v1/orders/:orderId/fulfillment-method` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/checkout-orders/controllers/checkout-orders.controller.ts` |
 | GET | `/api/v1/orders/:orderId/handover` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/fulfillment/handover-code/controllers/handover-code.controller.ts` |
 | GET | `/api/v1/orders/:orderId/invoice` | khách (verified) hoặc đã đăng nhập (chủ sở hữu) | `apps/api-gateway/src/modules/ordering/receipts-invoices/controllers/receipts-invoices.controller.ts` |
@@ -210,6 +211,7 @@
 | GET | `/api/v1/admin/claims/stage-counts` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
 | GET | `/api/v1/admin/orders` | order.read | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | GET | `/api/v1/admin/orders/:orderId` | order.read | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
+| GET | `/api/v1/admin/orders/:orderId/documents` | order.read | `apps/api-gateway/src/modules/ordering/receipts-invoices/controllers/admin-order-documents.controller.ts` |
 | GET | `/api/v1/admin/orders/:orderId/events` | order.read | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/handover` | store.handover | `apps/api-gateway/src/modules/ordering/order-handover/controllers/order-handover.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/payments` | store.handover | `apps/api-gateway/src/modules/ordering/order-handover/controllers/order-handover.controller.ts` |
@@ -320,6 +322,7 @@
 | GET | `/api/v1/admin/orders/:orderId` | order.read | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/cancel` | order.manage | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/delivery-failure/resolve` | order.manage | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
+| GET | `/api/v1/admin/orders/:orderId/documents` | order.read | `apps/api-gateway/src/modules/ordering/receipts-invoices/controllers/admin-order-documents.controller.ts` |
 | GET | `/api/v1/admin/orders/:orderId/events` | order.read | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/handover/refuse` | order.manage | `apps/api-gateway/src/modules/ordering/order-handover/controllers/order-handover.controller.ts` |
 | POST | `/api/v1/admin/orders/:orderId/items/:ringItemId/engravings/:zoneCode/drop` | order.manage | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |

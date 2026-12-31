@@ -16,6 +16,7 @@ export interface StoredNotification {
   readonly body: string;
   readonly actionPath?: string;
   readonly facts?: NotificationFacts;
+  readonly attachmentAssetId?: string;
   readonly emailStatus: NotificationEmailStatus;
   readonly readAt?: Date;
   readonly createdAt: Date;

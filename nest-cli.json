@@ -74,7 +74,8 @@
         "webpackConfigPath": "apps/commerce-service/webpack.config.js",
         "tsConfigPath": "apps/commerce-service/tsconfig.app.json",
         "assets": [
-          "modules/shared/engraving-text/fonts/*"
+          "modules/shared/engraving-text/fonts/*",
+          "modules/ordering/order-documents/assets/*"
         ]
       }
     },

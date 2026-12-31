@@ -33,12 +33,16 @@ service PaymentStaffService {
   rpc MarkPayoutFailed (PayoutFailedRequest) returns (StaffPayment);
   // The account the payouts are paid from.
   rpc GetPayoutAccount (PayoutAccountRequest) returns (PayoutAccount);
+  // As OrderDocumentService, for any order.
+  rpc ListStaffOrderDocuments (OrderStaffRequest) returns (OrderDocumentList);
 }
 
 // A buyer as in OrderService.
 service OrderDocumentService {
   rpc GetPaymentReceipt (OrderPaymentRequest) returns (PaymentReceipt);
   rpc GetOrderInvoice (OrderRequest) returns (OrderInvoice);
+  // The PDF files. One that is missing is made now. ORDER_DOCUMENTS_UNAVAILABLE.
+  rpc ListOrderDocuments (OrderRequest) returns (OrderDocumentList);
 }
 
 message StaffPayment {
@@ -236,6 +240,25 @@ message PaymentReceipt {
   // Of a REFUND through PayOS.
   optional string bank_name = 9;
   optional string account_last4 = 10;
+}
+
+message OrderDocumentList {
+  // Oldest first.
+  repeated OrderDocumentFile items = 1;
+}
+
+// Made once, when the money came, and never changed.
+message OrderDocumentFile {
+  string document_id = 1;
+  string payment_id = 2;
+  // RECEIPT, or INVOICE of the payment that left nothing to pay.
+  string document_type = 3;
+  string issued_at = 4;
+  string file_name = 5;
+  uint64 size_bytes = 6;
+  // A credential until it expires: never log it.
+  string url = 7;
+  string url_expires_at = 8;
 }
 
 message OrderInvoice {

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { DeliveryNotices } from '../../shared/deliveries/delivery-notices';
+import { OrderDocumentsModule } from '../order-documents/order-documents.module';
 import { OrderingSharedModule } from '../shared/ordering-shared.module';
 import { BalanceNotices } from './application/balance-notices';
 import { BalanceSettlement } from './application/balance-settlement';
@@ -12,7 +13,7 @@ import { BalanceGrpcController } from './presentation/balance.grpc.controller';
 
 /** What is left to pay when the rings are ready, and the delivery day that is held until then. */
 @Module({
-  imports: [OrderingSharedModule],
+  imports: [OrderingSharedModule, OrderDocumentsModule],
   controllers: [BalanceGrpcController],
   providers: [
     BalanceUseCases,

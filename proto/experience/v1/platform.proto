@@ -120,6 +120,8 @@ message CreateAssetUploadRequest {
   uint64 size_bytes = 5;
   // Absent: private.
   optional bool is_private = 6;
+  // A private DOCUMENT about one customer, not one of the store: it lies apart and without its name.
+  bool is_personal = 7;
 }
 
 message CreateAssetUploadResponse {

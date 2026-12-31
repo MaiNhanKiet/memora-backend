@@ -6,7 +6,9 @@ import {
 import { decodeInboxCursor, encodeInboxCursor } from './inbox-cursor';
 import {
   NOTIFICATION_CATALOG,
-  parseNotificationFacts,
+  parseStoredExtras,
+  toStoredExtras,
+  type NotificationFacts,
 } from './notification-catalog';
 import {
   NOTIFICATION_REASONS,
@@ -113,13 +115,19 @@ describe('notification catalog', () => {
   });
 
   it('reads stored facts back, and nothing else', () => {
-    const facts = [
+    const facts: NotificationFacts = [
       { label: 'Giá báo', value: '3.850.000đ' },
       { label: 'Giữ giá đến', value: '31/12/2026' },
     ];
-    expect(parseNotificationFacts(facts)).toEqual(facts);
+    expect(parseStoredExtras(facts)).toEqual({ facts });
+    for (const extras of [
+      { facts, attachmentAssetId: USER },
+      { facts: undefined, attachmentAssetId: USER },
+    ]) {
+      expect(parseStoredExtras(toStoredExtras(extras))).toEqual(extras);
+    }
     for (const stored of [null, {}, [], [facts[0]], [facts[0], { label: 1 }]]) {
-      expect(parseNotificationFacts(stored)).toBeUndefined();
+      expect(parseStoredExtras(stored)).toEqual({ facts: undefined });
     }
   });
 

@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import type { EmailAttachments } from './email-attachments';
 import type {
   NotificationEmailQueue,
   PendingEmailResult,
@@ -72,6 +73,7 @@ function setup(
   const emailOf = jest.fn((userId: string) =>
     Promise.resolve<string | undefined>(`${userId}@example.test`),
   );
+  const read = jest.fn();
   const useCase = new SendPendingEmailsUseCase(
     queue,
     { configured: configured.sender, send },
@@ -80,11 +82,13 @@ function setup(
       activeUserIdsByRole: jest.fn(),
       emailOf,
     },
+    { read } as unknown as EmailAttachments,
   );
   return {
     queue,
     send,
     emailOf,
+    read,
     run: (at: number) => useCase.run(() => at),
   };
 }
@@ -110,6 +114,23 @@ describe('SendPendingEmailsUseCase', () => {
       idempotencyKey: 'a',
     });
     expect([...t.queue.status.values()]).toEqual(['SENT', 'SENT']);
+  });
+
+  it('sends the file that goes with a notice, and waits when it is not there', async () => {
+    const t = setup([{ ...notice('a'), attachmentAssetId: 'file' }]);
+    t.read.mockRejectedValueOnce(new EmailSendError('REJECTED', 'X'));
+    await t.run(START);
+    expect(t.send).not.toHaveBeenCalled();
+    expect(t.queue.status.get('a')).toBe('PENDING');
+
+    const attachment = { fileName: 'a.pdf', mimeType: 'application/pdf' };
+    t.read.mockResolvedValue(attachment);
+    await t.run(START + MINUTE);
+    expect(t.read).toHaveBeenLastCalledWith('file');
+    expect(t.send).toHaveBeenCalledWith(
+      expect.objectContaining({ attachment }),
+    );
+    expect(t.queue.status.get('a')).toBe('SENT');
   });
 
   it('marks a person without a verified email NONE', async () => {

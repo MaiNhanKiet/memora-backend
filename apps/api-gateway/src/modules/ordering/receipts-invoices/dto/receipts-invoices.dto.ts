@@ -1,14 +1,45 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
   FULFILLMENT_METHODS,
+  ORDER_DOCUMENT_TYPES,
   ORDER_PAYMENT_TYPES,
   ORDER_STATUSES,
   type FulfillmentMethod,
+  type OrderDocumentType,
   type OrderPaymentType,
   type OrderStatus,
 } from '@app/contracts';
 import { PriceEstimateLineDto } from '../../../pricing/estimates/dto/price-estimate.dto';
 import { OrderAmountsDto } from '../../checkout-orders/dto/orders.response.dto';
+
+export class OrderDocumentDto {
+  @ApiProperty({ format: 'uuid' })
+  documentId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  paymentId!: string;
+
+  @ApiProperty({
+    enum: ORDER_DOCUMENT_TYPES,
+    description: 'INVOICE: of the payment that left nothing to pay',
+  })
+  documentType!: OrderDocumentType;
+
+  @ApiProperty({ format: 'date-time' })
+  issuedAt!: string;
+
+  @ApiProperty({ example: 'MEMORA-hoa-don-MEM7K2M9PAB.pdf' })
+  fileName!: string;
+
+  @ApiProperty({ example: 98304 })
+  sizeBytes!: number;
+
+  @ApiProperty({ description: 'Opens the PDF until `urlExpiresAt`' })
+  url!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  urlExpiresAt!: string;
+}
 
 export class InvoicePaymentDto {
   @ApiProperty({ format: 'uuid' })

@@ -10,7 +10,34 @@ export interface NotificationFact {
 /** The email has exactly two places for them. */
 export type NotificationFacts = readonly [NotificationFact, NotificationFact];
 
-/** From the stored JSON. Anything else than two facts is no facts: the email still goes out. */
+/** What only the email has. */
+export interface EmailExtras {
+  readonly facts?: NotificationFacts;
+  /** `assets.id` of the file that goes with it. */
+  readonly attachmentAssetId?: string;
+}
+
+/** For `notifications.email_facts`: the two facts alone, or an object when a file goes with them. */
+export function toStoredExtras({ facts, attachmentAssetId }: EmailExtras) {
+  const plain = facts?.map(({ label, value }) => ({ label, value }));
+  return attachmentAssetId
+    ? { ...(plain && { facts: plain }), attachmentAssetId }
+    : plain;
+}
+
+export function parseStoredExtras(stored: unknown): EmailExtras {
+  if (Array.isArray(stored)) return { facts: parseNotificationFacts(stored) };
+  const { facts, attachmentAssetId } = (stored ?? {}) as Record<
+    string,
+    unknown
+  >;
+  return {
+    facts: parseNotificationFacts(facts),
+    ...(typeof attachmentAssetId === 'string' && { attachmentAssetId }),
+  };
+}
+
+/** Anything else than two facts is no facts: the email still goes out. */
 export function parseNotificationFacts(
   stored: unknown,
 ): NotificationFacts | undefined {
@@ -40,6 +67,8 @@ export interface NotificationDefinition {
 }
 
 const REMINDER_DAYS = { reminderDay: ['3', '7', '14'] } as const;
+const DOCUMENTS = ['RECEIPT', 'INVOICE'];
+
 const SESSIONS = {
   deliverySession: ['sáng', 'chiều', 'sáng hoặc chiều'],
 } as const;
@@ -63,6 +92,12 @@ function capitalized(value: string): string {
 /** Money and a pickup belong to an order, or to a claim: then no order is named. */
 function subject(v: Variables): string {
   return v.orderCode ? `đơn ${v.orderCode}` : `yêu cầu ${v.claimNo}`;
+}
+
+/** The email brings it. */
+function documentLine({ document }: Variables): string {
+  if (!document) return '';
+  return `${document === 'INVOICE' ? 'Hóa đơn' : 'Biên nhận'} đã được gửi kèm email.`;
 }
 
 function subjectFact(v: Variables): readonly [string, string] {
@@ -171,7 +206,7 @@ export const NOTIFICATION_CATALOG: Readonly<
   PAYMENT_SUCCEEDED: {
     required: ['paymentLabel', 'actionPath'],
     requiredFor: orderUnlessClaim,
-    choices: { nextStep: ['PAY_REST', 'CHOOSE_DATE'] },
+    choices: { nextStep: ['PAY_REST', 'CHOOSE_DATE'], document: DOCUMENTS },
     email: true,
     title: (v) =>
       v.amount
@@ -188,6 +223,7 @@ export const NOTIFICATION_CATALOG: Readonly<
       v.nextStep === 'CHOOSE_DATE'
         ? 'Thời gian giữ ngày giao đã hết, bạn mở đơn hàng để chọn lại ngày giao nhé.'
         : '',
+      documentLine(v),
     ],
     facts: (v) =>
       v.amount && v.remainingAmount
@@ -323,7 +359,7 @@ export const NOTIFICATION_CATALOG: Readonly<
   // The old flow books before the payment and may send `holdDeadline`.
   DELIVERY_DATE_CONFIRMED: {
     required: ['orderCode', 'deliveryDate', 'actionPath'],
-    choices: SESSIONS,
+    choices: { ...SESSIONS, document: DOCUMENTS },
     email: true,
     title: (v) =>
       v.deliverySession
@@ -334,6 +370,7 @@ export const NOTIFICATION_CATALOG: Readonly<
         ? [
             `MEMORA đã nhận ${v.paidAmount ? `${v.paidAmount}, đủ tiền của đơn,` : 'đủ tiền'} và chốt lịch giao vào buổi ${v.deliverySession} ${v.deliveryDate}.`,
             'Chúng tôi sẽ báo giờ dự kiến sau khi xếp chuyến.',
+            documentLine(v),
           ]
         : [
             `Đơn ${v.orderCode} đã được giữ lịch giao vào ngày ${v.deliveryDate}.`,

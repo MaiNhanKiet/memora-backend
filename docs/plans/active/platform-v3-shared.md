@@ -101,6 +101,7 @@ The 13 old keys are gone. Operations keeps the ones V3 has no key for as constan
   - 26 more types belong to the old flows, whose code still sends them. Each is removed by the step that replaces its flow.
   - 16 of the 44 names already existed. Their old callers keep working with the variables they send today; `amount`, `remainingAmount`, `paidAmount`, `deliverySession`, `feeAmount` and `claimNo` are optional for them until their step. `DELIVERY_DEPARTED`, `DELIVERY_ETA_NEAR`, `DELIVERY_FAILED` and an unpaid `ORDER_CANCELLED` are no longer emails, for the old callers too.
   - Each of the 16 email types has two facts (label and value) that the email shows large, for example "Giá báo" and "Giữ giá đến". They are stored in `platform.notifications.email_facts` (migration `20261228150000_platform_v3_email_facts`); a row without them gets the default values of the template.
+  - A notice can bring one file (`attachmentAssetId` of `EnqueueNotification`, `assets.id`). It is kept in the same column, as `{ facts?, attachmentAssetId }`, and read from the storage when the email is sent. A file that cannot be read counts as a failed try. The app shows no file: the page of the order has it.
 - `POST /admin/notifications/test` body `{ notificationType }`, `201` with the notification plus `emailStatus` and `emailReason?`. It goes only to the caller, with made-up values, a title that starts with `[Thử]` and a link to the home page. The email is sent before the answer instead of through the job, so the Admin sees at once why it failed: `APP_ONLY_TYPE`, `EMAIL_NOT_CONFIGURED`, `NO_VERIFIED_EMAIL`, `IAM_UNAVAILABLE` or the error code of Resend (`RESEND_not_found`: no such template).
 - Email: the row is inserted with `email_status = PENDING`; a background job sends it.
   - The table is the queue. A worker locks the row with `FOR UPDATE SKIP LOCKED` while it sends, so two workers never send the same email. The notification id is the Resend idempotency key, for a crash between sending and saving.
@@ -122,6 +123,7 @@ The 13 old keys are gone. Operations keeps the ones V3 has no key for as constan
 | `DOCUMENT` | `knowledge.manage` | pdf, docx, txt, md | 20 MB |
 
 - `FINGERPRINT` comes only from the store device (PER-03) and `ARTWORK` only from the system, so both are `400` here.
+- `isPersonal` (gRPC only) is for a `DOCUMENT` the system makes for one customer: it goes to `private/documents/<year>/<id>.pdf`.
 - `isPrivate` defaults to `true`. `false` is allowed for `IMAGE` and `MODEL_3D` with `catalog.manage`.
 - `GET /assets/:assetId/url` returns `{ url, expiresAt, fileName, mimeType, sizeBytes }`, valid 10 minutes, for a public file or for the person who uploaded it. Everyone else gets `404 ASSET_NOT_FOUND`, and so does any request for a fingerprint. Other people reach a private file through the API of its order, claim or memory, which checks its own rule and asks Experience for the link.
 - `409 ASSET_NOT_UPLOADED`: the row exists, the file does not. `503 ASSET_STORAGE_UNAVAILABLE`: storage is not configured or does not answer; this code reaches the client, unlike other 5xx.
