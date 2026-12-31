@@ -59,6 +59,8 @@ export interface OrderDetailViewer extends OrderViewer {
   readonly sameDayUntil?: Date;
   /** The last decision first. None for the customer. */
   readonly reworkNotes: readonly ReworkNote[];
+  /** Not for the customer. */
+  readonly depositKeepableFrom?: Date;
 }
 
 export function toOrderDetail(
@@ -114,6 +116,7 @@ export function toOrderDetail(
     expectedCompletionDate: lastCompletionDay(
       order.rings.map(({ promisedDay }) => promisedDay),
     ),
+    depositKeepableFrom: viewer.depositKeepableFrom?.toISOString(),
   };
 }
 

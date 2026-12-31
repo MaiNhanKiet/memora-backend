@@ -171,6 +171,15 @@ export class AdminOrderDto extends OrderFieldsDto {
   @ApiProperty({ type: OrderCustomerDto, nullable: true })
   customer!: OrderCustomerDto | null;
 
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description:
+      'The rings are ready and nobody takes them: from then on the order can be cancelled without `customerAgreed` as long as only the deposit is kept. Whatever happens to the order or its delivery moves it. Null: the customer did not agree to it, or the order does not wait for them.',
+  })
+  depositKeepableFrom!: string | null;
+
   @ApiProperty({ type: [AdminOrderRingDto] })
   rings!: AdminOrderRingDto[];
 

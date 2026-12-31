@@ -12,6 +12,7 @@ import { sourceIdsOf } from '../../../shared/ring-designs/design-config';
 import { lockDesigns } from '../../../shared/ring-designs/lock-design';
 import { newOrderCode, newRequestCode } from '../../shared/domain/order-codes';
 import { toJson } from '../../shared/infrastructure/stored-order-json';
+import { recordTerms } from '../../shared/infrastructure/unclaimed-order';
 import type {
   CheckoutRepository,
   PlacedDeposit,
@@ -96,6 +97,11 @@ export class PrismaCheckoutRepository implements CheckoutRepository {
       await tx.ring_items.createMany({ data: rows.rings });
       await tx.ring_item_components.createMany({ data: rows.components });
       await tx.ring_engravings.createMany({ data: rows.engravings });
+      await recordTerms(tx, {
+        orderId,
+        customerId,
+        unclaimedDays: order.unclaimedDays,
+      });
       const requestCode = newRequestCode(placedAt);
       const { id: paymentId } = await tx.payments.create({
         data: {

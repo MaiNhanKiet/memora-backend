@@ -171,6 +171,8 @@ export const ORDER_REASONS = {
   ENGRAVING_CHANGED: 'ORDER_ENGRAVING_CHANGED',
   /** 412: the customer has to agree to come to the store for the fingerprint. */
   STORE_VISIT_NOT_ACCEPTED: 'ORDER_STORE_VISIT_NOT_ACCEPTED',
+  /** 412: the customer has to agree to `unclaimedOrderDays` as the preview gives it now. */
+  TERMS_NOT_ACCEPTED: 'ORDER_TERMS_NOT_ACCEPTED',
   /** 409: the deposit is paid; with rings that are ready, everything is. */
   ALREADY_PAID: 'ORDER_ALREADY_PAID',
   /** 409: the order waits for no deposit any more. */
@@ -274,6 +276,8 @@ export interface OrderPlaceRequest extends OrderPreviewRequest {
   engravingToken?: string;
   engravingConfirmed?: boolean;
   storeVisitAccepted?: boolean;
+  /** `unclaimedOrderDays` of the preview. */
+  acceptedUnclaimedDays?: number;
   returnUrl: string;
   cancelUrl: string;
 }
@@ -333,6 +337,8 @@ export interface OrderPreview {
   pricedAt: string;
   /** `YYYY-MM-DD`, if the deposit is paid today. Absent with a fingerprint or without a quote. */
   expectedCompletionDate?: string;
+  /** After so many days the store may cancel an order nobody comes for and keep the deposit. */
+  unclaimedOrderDays: number;
 }
 
 export interface OrderPayment {
@@ -482,6 +488,8 @@ export interface OrderDetail {
   feeBackAtPickupVnd?: string;
   /** `YYYY-MM-DD`, of the ring that is finished last. Absent while one of them has no day. */
   expectedCompletionDate?: string;
+  /** Staff only: from then on the order can be cancelled without giving the deposit back. */
+  depositKeepableFrom?: string;
 }
 
 export interface OrderListRequest {

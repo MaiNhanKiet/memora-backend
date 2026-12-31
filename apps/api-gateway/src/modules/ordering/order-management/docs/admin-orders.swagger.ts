@@ -126,7 +126,7 @@ export function ApiCancelAdminOrderDocs() {
     }),
     ApiPreconditionFailedResponse({
       description:
-        '`CANCEL_NEEDS_CUSTOMER_AGREEMENT`: less than everything goes back; send `customerAgreed`. `CANCEL_NEEDS_PARTS_DECISION`: `issuedParts` is not exactly what the Jewelers have; the `field` of each detail `PART_ISSUED` is an `allocationId`, and `PART_NOT_ISSUED` is one that was sent and is not one of them. `PART_LOST`: the parcel is lost, so the part can only be `SCRAP`.',
+        '`CANCEL_NEEDS_CUSTOMER_AGREEMENT`: less than everything goes back; send `customerAgreed`. After `depositKeepableFrom` the deposit, and nothing else, can be kept without it. `CANCEL_NEEDS_PARTS_DECISION`: `issuedParts` is not exactly what the Jewelers have; the `field` of each detail `PART_ISSUED` is an `allocationId`, and `PART_NOT_ISSUED` is one that was sent and is not one of them. `PART_LOST`: the parcel is lost, so the part can only be `SCRAP`.',
     }),
   );
 }

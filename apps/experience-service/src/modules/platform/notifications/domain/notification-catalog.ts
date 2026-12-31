@@ -218,17 +218,25 @@ export const NOTIFICATION_CATALOG: Readonly<
         : facts(...subjectFact(v), 'Hoàn tiền', 'Đã chuyển'),
   },
   // An email only when the customer has paid: `paidAmount` is absent for an unpaid order.
+  // `keptAmount`: nobody came for the rings, and the store keeps this much of the deposit.
   ORDER_CANCELLED: {
     required: ['orderCode', 'actionPath'],
     email: (v) => Boolean(v.paidAmount),
     title: (v) => `Đơn ${v.orderCode} đã bị hủy`,
-    body: (v) =>
-      v.paidAmount
+    body: (v) => {
+      if (v.keptAmount) {
+        return [
+          `Nhẫn của đơn ${v.orderCode} đã xong nhưng không được nhận trong thời hạn bạn đồng ý lúc đặt hàng, nên cửa hàng hủy đơn và giữ ${v.keptAmount} tiền cọc.`,
+          'Mở đơn hàng để xem lý do. Nếu bạn đã trả nhiều hơn, phần còn lại sẽ được hoàn.',
+        ];
+      }
+      return v.paidAmount
         ? [
             `Cửa hàng rất tiếc phải hủy đơn ${v.orderCode}.`,
             'Mở đơn hàng để xem lý do và khoản tiền bạn được hoàn.',
           ]
-        : [`Đơn ${v.orderCode} đã bị hủy.`, 'Mở đơn hàng để xem lý do.'],
+        : [`Đơn ${v.orderCode} đã bị hủy.`, 'Mở đơn hàng để xem lý do.'];
+    },
     facts: (v) =>
       facts('Đơn hàng', v.orderCode, 'Bạn đã thanh toán', v.paidAmount),
   },
@@ -426,7 +434,7 @@ export const NOTIFICATION_CATALOG: Readonly<
           ),
   },
   // `nextStep`: the order is delivered, and no day is chosen yet.
-  // `feeAmount`: only of a claim, when its fee is not paid yet.
+  // `feeAmount`: only of a claim, when its fee is not paid yet. `remainingAmount`: of an order.
   PICKUP_REMINDER: {
     required: ['reminderDay', 'actionPath'],
     requiredFor: orderUnlessClaim,
@@ -436,12 +444,19 @@ export const NOTIFICATION_CATALOG: Readonly<
     body: (v) => [
       `Nhẫn đã sẵn sàng tại cửa hàng được ${v.reminderDay} ngày.`,
       v.nextStep === 'CHOOSE_DATE'
-        ? 'Bạn mở đơn hàng để chọn ngày giao nhé.'
-        : !v.orderCode && v.feeAmount
-          ? `Bạn mở yêu cầu để thanh toán ${v.feeAmount}, rồi đến nhận trong giờ mở cửa nhé.`
-          : 'Bạn đến nhận trong giờ mở cửa nhé.',
+        ? v.remainingAmount
+          ? `Bạn mở đơn hàng để chọn ngày giao và trả nốt ${v.remainingAmount} nhé.`
+          : 'Bạn mở đơn hàng để chọn ngày giao nhé.'
+        : v.remainingAmount
+          ? `Bạn còn phải trả ${v.remainingAmount}: trả trong đơn hàng hoặc tại cửa hàng, rồi nhận nhẫn trong giờ mở cửa nhé.`
+          : !v.orderCode && v.feeAmount
+            ? `Bạn mở yêu cầu để thanh toán ${v.feeAmount}, rồi đến nhận trong giờ mở cửa nhé.`
+            : 'Bạn đến nhận trong giờ mở cửa nhé.',
     ],
-    facts: (v) => facts(...subjectFact(v), 'Đã chờ', `${v.reminderDay} ngày`),
+    facts: (v) =>
+      v.remainingAmount
+        ? facts('Còn phải trả', v.remainingAmount, ...subjectFact(v))
+        : facts(...subjectFact(v), 'Đã chờ', `${v.reminderDay} ngày`),
   },
   CLAIM_ACTION_NEEDED: {
     required: ['claimNo', 'task', 'actionPath'],

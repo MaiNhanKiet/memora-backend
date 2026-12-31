@@ -42,6 +42,7 @@ import { readRingLooks } from './ring-looks';
 import { toStoredShortage } from './shortage-row';
 import { deliveriesOf } from './stored-deliveries';
 import { readAddress, readSnapshot } from './stored-order-json';
+import { depositKeepableFrom } from './unclaimed-order';
 
 const RING_PARTS = {
   quotes: { select: { expected_completion_date: true } },
@@ -93,6 +94,10 @@ export class PrismaOrderReader implements OrderReader {
 
   reworkNotes(orderId: string): Promise<ReworkNote[]> {
     return readReworkNotes(this.prisma, [orderId]);
+  }
+
+  depositKeepableFrom(orderId: string): Promise<Date | undefined> {
+    return depositKeepableFrom(this.prisma, orderId);
   }
 
   async find(

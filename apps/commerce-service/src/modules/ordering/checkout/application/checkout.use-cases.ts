@@ -96,8 +96,9 @@ export class CheckoutUseCases {
         drawn.find(({ line }) => line === item.line)?.engravings,
       ),
     );
-    const [rules] = await Promise.all([
+    const [rules, unclaimedOrderDays] = await Promise.all([
       completionRules(this.settings),
+      this.settings.get('unclaimed_order_days'),
       this.market.attachUrls(links.all),
     ]);
     return {
@@ -116,6 +117,7 @@ export class CheckoutUseCases {
         catalog.at,
         rules,
       ),
+      unclaimedOrderDays,
     };
   }
 
@@ -156,6 +158,10 @@ export class CheckoutUseCases {
       );
     }
     const drawn = await this.agreedEngravings(customerId, lines, request);
+    const unclaimedDays = await this.settings.get('unclaimed_order_days');
+    if (request.acceptedUnclaimedDays !== unclaimedDays) {
+      throw refusal(ORDER_REASONS.TERMS_NOT_ACCEPTED);
+    }
     const minutes = await this.settings.get('deposit_payment_minutes');
     const placed = await this.save(customerId, drawn, (assetIds) => ({
       customerId,
@@ -168,6 +174,7 @@ export class CheckoutUseCases {
       deliveryFeeVnd: BigInt(amounts.deliveryFeeVnd),
       depositVnd: BigInt(amounts.depositVnd),
       placedAt: now,
+      unclaimedDays,
       depositExpiresAt: new Date(now.getTime() + minutes * MINUTE_MS),
     }));
 

@@ -21,6 +21,8 @@ export interface PaidOrders {
   cancel(input: StaffCancel): Promise<
     | {
         readonly paidVnd: bigint;
+        /** Nobody came for the rings, so this much of the deposit stays with the store. */
+        readonly keptDepositVnd?: bigint;
         readonly shortOrders: readonly ShortOrder[];
         readonly endedWork: readonly EndedWork[];
         /** Its shipper hears of it. */

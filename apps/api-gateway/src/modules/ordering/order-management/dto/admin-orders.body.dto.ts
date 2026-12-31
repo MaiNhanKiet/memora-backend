@@ -61,7 +61,7 @@ export class CancelAdminOrderBodyDto {
 
   @ApiPropertyOptional({
     description:
-      'The customer agreed to get less than everything that can go back. Required then, and kept in the events of the order.',
+      'The customer agreed to get less than everything that can go back. Required then, and kept in the events of the order. Not needed to keep the deposit after `depositKeepableFrom`.',
   })
   @IsOptional()
   @IsBoolean()

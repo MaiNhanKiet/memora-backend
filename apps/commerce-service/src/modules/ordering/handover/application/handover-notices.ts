@@ -31,7 +31,7 @@ export class HandoverNotices {
   }
 
   remind(order: WaitingOrder, days: number): void {
-    const { orderId, orderCode, customerId, isCollected } = order;
+    const { orderId, orderCode, customerId, isCollected, remainingVnd } = order;
     void this.notices.send({
       eventKey: keyOf(order, days),
       notificationType: 'PICKUP_REMINDER',
@@ -40,6 +40,7 @@ export class HandoverNotices {
         orderCode,
         reminderDay: String(days),
         ...(!isCollected && { nextStep: 'CHOOSE_DATE' }),
+        ...(remainingVnd > 0n && { remainingAmount: vnd(remainingVnd) }),
         actionPath: `/orders/${orderId}`,
       },
     });
