@@ -108,6 +108,21 @@ failed deploy. To go back over this change, put the kept settings files back, th
 `memora-deploy restore-current` (the first V3 deploy failed) or `memora-deploy rollback` (it had succeeded). What was
 written in `memora_v3` stays there and is not copied to `memora`.
 
+## First data of an empty V3 system (once)
+
+After the deploy, with the services running. The data is in an Excel workbook that is not in the repository.
+
+1. Create the first Admin: `node scripts/data/create-first-admin.mjs --email=... --name="..."`, with
+   `IAM_DATABASE_URL` and `FIRST_ADMIN_PASSWORD` in the environment. It refuses when an Admin exists.
+2. Check the workbook, nothing is written: `node scripts/data/load-workbook.mjs <file.xlsx>`.
+3. Load it from the computer that has the 3D files, with `LOAD_ADMIN_EMAIL` and `LOAD_ADMIN_PASSWORD` in the
+   environment: `... <file.xlsx> --apply --api=https://<host>/api/v1 --allow-host=<host>`. It takes about 10 minutes,
+   because the Gateway accepts 120 calls a minute on one route.
+
+Only rows with the status "Đã chốt" are loaded, always through the public API. A second run adds what is missing;
+values that differ from the workbook are listed and left alone. Passwords of new staff are written to
+`MEMORA_Mat_Khau_Nhan_Vien.txt` beside the workbook: hand them over, then delete that file.
+
 ## What it does
 
 1. Preflight (Docker, disk, helper ownership).
