@@ -9,6 +9,7 @@
 //
 // Environment: LOAD_ADMIN_EMAIL, LOAD_ADMIN_PASSWORD, and LOAD_MANAGER_EMAIL, LOAD_MANAGER_PASSWORD when the
 // Manager exists already. New staff get a password from IAM; it is written to a text file beside the workbook.
+// With LOAD_STAFF_PASSWORD every new account except an Admin gets that one instead (demo only).
 //
 // It only adds what is missing. A value that differs from the workbook is reported and left alone, so running it
 // again is safe and nobody's later change is lost. The person who runs it needs no database or storage key.
@@ -93,9 +94,14 @@ class Loader {
   async staff() {
     const { base } = this.admin;
     const passwords = join(this.folder, PASSWORD_FILE);
+    const { LOAD_STAFF_PASSWORD: shared } = process.env;
     this.staffIds = new Map();
     let added = 0;
+    let generated = 0;
     for (const person of this.data.staff) {
+      const password = person.roleCode === 'ADMIN' ? undefined : shared;
+      if (password && person.roleCode === 'MANAGER')
+        this.newManager ??= new Api(base, person.email, password);
       const found = (
         await this.admin.all('/admin/users', { q: person.email })
       ).find((user) => user.email?.toLowerCase() === person.email);
@@ -103,23 +109,26 @@ class Loader {
         this.staffIds.set(person.place, found.userId ?? found.id);
         continue;
       }
-      appendFileSync(passwords, '', { mode: 0o600 }); // Fails here, not after the account exists.
+      if (!password) appendFileSync(passwords, '', { mode: 0o600 }); // Fails here, not after the account exists.
       const { data } = await this.admin.call('POST', '/admin/users', {
         email: person.email,
         fullName: person.fullName,
         roleCode: person.roleCode,
+        ...(password && { password }),
       });
+      this.staffIds.set(person.place, data.userId);
+      added += 1;
+      if (password) continue;
+      generated += 1;
       appendFileSync(
         passwords,
         `${person.roleCode}\t${person.email}\t${data.initialPassword}\t${base}\n`,
       );
-      this.staffIds.set(person.place, data.userId);
       if (person.roleCode === 'MANAGER')
         this.newManager ??= new Api(base, person.email, data.initialPassword);
-      added += 1;
     }
     this.done('tài khoản', added, this.data.staff.length);
-    if (added > 0)
+    if (generated > 0)
       console.log(
         `  mật khẩu đầu tiên nằm ở ${passwords}. Gửi cho từng người rồi xóa file này.`,
       );

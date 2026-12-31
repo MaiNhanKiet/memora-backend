@@ -118,6 +118,7 @@ After the deploy, with the services running. The data is in an Excel workbook th
 Only rows with the status "Đã chốt" are loaded, always through the public API. A second run adds what is missing;
 values that differ from the workbook are listed and left alone. Passwords of new staff are written to
 `MEMORA_Mat_Khau_Nhan_Vien.txt` beside the workbook: hand them over, then delete that file.
+For a demo, `LOAD_STAFF_PASSWORD` gives all new staff, never an Admin, the same password instead.
 
 ## What it does
 
