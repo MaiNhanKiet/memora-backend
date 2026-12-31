@@ -11,10 +11,8 @@ INFRA_COMPOSE="${INFRA_COMPOSE:-${MEMORA_ROOT}/infra/compose.yaml}"
 BACKEND_COMPOSE="${BACKEND_COMPOSE:-${MEMORA_ROOT}/backend/compose.yaml}"
 RELEASE_ENV="${RELEASE_ENV:-${MEMORA_ROOT}/backend/release.env}"
 BACKUP_RETAIN_DAYS="${MEMORA_BACKUP_RETAIN_DAYS:-7}"
-# Database of this release and all later ones. The releases before V3 used OLD_DATABASE: this script
-# only backs it up, as long as it exists.
-MEMORA_DATABASE="memora_v3"
-OLD_DATABASE="memora"
+# Database of V3. The old system used the same name; its database was removed from the server on 2026-12-31.
+MEMORA_DATABASE="memora"
 
 RESERVED_CONTAINERS=(memora-postgres memora-redis memora-api-gateway memora-iam-service)
 DOMAIN_CONTAINERS=(memora-commerce-service memora-experience-service)
@@ -192,7 +190,7 @@ database_of_url() {
 }
 
 # Every service of a release must open the database that release was built for. The settings files are
-# changed by hand, so a rollback over the change to V3 would start old code on the new database.
+# changed by hand.
 # Reads in a subshell: nothing of the settings files stays in this script.
 assert_secrets_database() {
   local expected="$1"

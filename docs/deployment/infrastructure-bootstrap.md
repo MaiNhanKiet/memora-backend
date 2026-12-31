@@ -59,7 +59,7 @@ Idempotent: existing managed containers are not recreated; volumes are never `-v
 
 Runtime Gateway/IAM images **do not** include Prisma CLI. Migrations run in `ghcr.io/mainhankiet/memora-iam-migrate@digest`.
 
-IAM uses the V3 migrations in `apps/iam-service/prisma/migrations-v3` on the database `memora_v3`. They refuse to run on the old `memora` database, and so do the seed and the service itself.
+IAM uses the V3 migrations in `apps/iam-service/prisma/migrations-v3` on the database `memora`. They refuse to run on a database of the system before V3, and so do the seed and the service itself.
 
 ## GHCR
 

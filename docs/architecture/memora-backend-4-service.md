@@ -4,7 +4,7 @@
 > **Decision date:** 2026-10-17  
 > **Scope:** NestJS backend monorepo, API Gateway, PostgreSQL domain schemas, microservice boundaries, integration and deployment  
 > **Target:** **3 business microservices + 1 API Gateway** (4 until 2026-12-28)  
-> **Amendment 2026-12-28 (V3):** `operations-service` was merged into `commerce-service`, so orders, production and delivery can commit in one database transaction on `memora_v3`. `commerce-service` keeps its name, port and image and owns nine domains. The four former Operations domains keep their RPC names, proto packages and `OPERATIONS_*` settings. Until each domain is rewritten for V3, calls between the two former halves still go over gRPC, from the service to itself.  
+> **Amendment 2026-12-28 (V3):** `operations-service` was merged into `commerce-service`, so orders, production and delivery can commit in one database transaction. `commerce-service` keeps its name, port and image and owns nine domains. The four former Operations domains keep their RPC names, proto packages and `OPERATIONS_*` settings. Until each domain is rewritten for V3, calls between the two former halves still go over gRPC, from the service to itself.  
 > **Implementation status:** ADR-001 is accepted. Source now contains all three business services plus the Gateway. Business behavior, database roles, and production rollout are not at the same stage. See [Current source and rollout](#11-current-source-and-rollout) and [business-service-structure.md](business-service-structure.md).
 
 ## 1. Architectural decision
@@ -108,7 +108,7 @@ Key tables: `users` (accounts and guests, `account_type` REGISTERED or GUEST), `
 
 - **Memory:** Memory Card, Memory Content and Access Grants; enforce activation, PIN and verified-owner policy.
 - **AI / LightRAG:** knowledge documents and the messages of the advice chat. The index itself is in `memora-lightrag`; suggested rings come from `CatalogAdviceService` of Commerce ([plan](../plans/active/consultation-v3.md)).
-- **Platform:** files (`assets`), notifications, audit events and settings. The table below uses the V3 names (`memora_v3`, 2026-12-27).
+- **Platform:** files (`assets`), notifications, audit events and settings. The table below uses the V3 names (2026-12-27).
 
 Platform table ownership is **explicit**, not an invitation for all services to write shared tables:
 
@@ -323,8 +323,8 @@ Labels mean different things. **Accepted** is still section 9. **Implemented** m
 
 | Area | State |
 |---|---|
-| IAM business behavior | **Implemented.** Auth, guest identity, RBAC, and admin gRPC/HTTP exist. Prisma migrations exist. The V3 schema has 5 models (`prisma/migrations-v3`); `prisma/migrations` is the history of the old `memora` database. |
-| Commerce | **Implemented** on the V3 tables (`memora_v3`, `prisma/schema.prisma`). Nine domain modules. The code of the old `memora` tables was deleted on 2026-12-30. `prisma/legacy/schema.prisma` (71 models) and the two old migration histories next to it are never migrated again. |
+| IAM business behavior | **Implemented.** Auth, guest identity, RBAC, and admin gRPC/HTTP exist. Prisma migrations exist. The V3 schema has 5 models (`prisma/migrations-v3`); `prisma/migrations` is the history of the database before V3. |
+| Commerce | **Implemented** on the V3 tables (database `memora`, `prisma/schema.prisma`). Nine domain modules. The code of the tables before V3 was deleted on 2026-12-30. `prisma/legacy/schema.prisma` (71 models) and the two old migration histories next to it are never migrated again. |
 | Experience | **Implemented.** Two domain modules (`memory`, `platform`) and **11** Prisma models. Platform is this domain, not a separate service. Both domains have business RPCs. |
 | Health | **Implemented** on Gateway and all three business services. |
 | Business gRPC for Commerce and Experience | **Implemented.** One proto per domain under `proto/`. |

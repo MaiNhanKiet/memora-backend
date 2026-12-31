@@ -810,7 +810,7 @@ Các route sau có trên `dev` nhưng chưa được cấp mã API trong bảng 
 
 ### Thay đổi hợp đồng ngày 27/12 · Platform V3 (nhánh `refactor/platform-v3-shared`, chưa release, kế hoạch [platform-v3-shared.md](../plans/active/platform-v3-shared.md))
 
-Chỉ dùng với database mới `memora_v3`. Web, portal và mobile phải sửa trước khi dùng bản này.
+Chỉ dùng với database mới `memora`. Web, portal và mobile phải sửa trước khi dùng bản này.
 
 - **Cài đặt:** `GET /admin/system-configurations` → `GET /admin/settings`; `PUT /admin/system-configurations/{key}` → `PUT /admin/settings/{key}` `{ value, expectedUpdatedAt? }`. 14 khoá mới của V3 thay 13 khoá cũ; `value` có thể là số, chuỗi, object hoặc mảng. Mỗi mục là `{ key, value, default, description, updatedAt?, updatedByUserId? }`. Lỗi: 404 `SETTING_NOT_FOUND`, 400 `SETTING_INVALID_VALUE`, 409 `SETTING_CHANGED`. Quyền đọc `setting.manage` hoặc `delivery.manage`, quyền sửa `setting.manage`.
 - **Lịch sử cài đặt:** bỏ `GET /admin/system-configurations/{key}/history`. Dùng `GET /admin/audit-logs?entityType=settings&field={key}`.
@@ -824,11 +824,11 @@ Chỉ dùng với database mới `memora_v3`. Web, portal và mobile phải sử
 - **Bỏ yêu cầu quyền dữ liệu:** `POST /data-rights/requests` và ba route `/admin/data-rights/requests*`. Khách liên hệ cửa hàng, Admin chuyển tài khoản sang `INACTIVE`.
 - **Mời xem Memory** không còn gửi email; chủ Memory tự gửi link mà API trả về.
 - **Giờ chốt đặt lịch giao** mặc định 16:00 (trước là 15:00), theo `delivery_cutoff_time`.
-- **Cần làm trước khi dùng:** Resend có template `memora-notification` đã publish, biến `TITLE`, `BODY`, `LINK_URL`. Experience cần `IAM_GRPC_URL`, `IAM_INTERNAL_GRPC_SECRET` và database `memora_v3`. Bỏ `API_GATEWAY_WEB_PUBLIC_BASE_URL`, `OPERATIONS_PICKUP_MANAGER_EMAIL`, `PUSH_ENABLED`, `FIREBASE_SERVICE_ACCOUNT_FILE`.
+- **Cần làm trước khi dùng:** Resend có template `memora-notification` đã publish, biến `TITLE`, `BODY`, `LINK_URL`. Experience cần `IAM_GRPC_URL`, `IAM_INTERNAL_GRPC_SECRET` và database `memora`. Bỏ `API_GATEWAY_WEB_PUBLIC_BASE_URL`, `OPERATIONS_PICKUP_MANAGER_EMAIL`, `PUSH_ENABLED`, `FIREBASE_SERVICE_ACCOUNT_FILE`.
 
 ### Thay đổi hợp đồng ngày 27/12 · IAM V3 (nhánh `refactor/iam-v3-auth`, chưa release, kế hoạch [iam-v3-auth.md](../plans/active/iam-v3-auth.md))
 
-Chỉ dùng với database mới `memora_v3`. Web, portal và mobile phải sửa trước khi dùng bản này.
+Chỉ dùng với database mới `memora`. Web, portal và mobile phải sửa trước khi dùng bản này.
 
 - **Đăng ký:** `POST /auth/register` trả 202 `{ registrationId, expiresInSeconds }`, chưa tạo user. `POST /auth/register/confirm` và `POST /auth/register/resend` nhận `registrationId` thay cho email. Mã sai hoặc hết hạn → 400 `REGISTRATION_CODE_INVALID`. Khách đã xác minh SĐT gửi kèm `X-Guest-Access` thì giữ nguyên hồ sơ và id.
 - **Số điện thoại:** chỉ là thông tin liên hệ, tùy chọn ở mọi nơi, không xác minh, không có SMS. Khách không có tài khoản xác minh email: `POST /guest/email/code` `{ email }`, rồi `POST /guest/email/verify` `{ challengeId, code, fullName? }` trả `outcome: GUEST_VERIFIED | ACCOUNT_EXISTS`. `PATCH /me` nhận `fullName`, `phone` (gửi `null` để xóa).

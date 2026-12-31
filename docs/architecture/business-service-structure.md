@@ -103,7 +103,7 @@ The feature module binds the interface token to the Prisma implementation. Tests
 
 ### 6.1 Calling another service (outbound port and adapter)
 
-`commerce-service` hosts nine domains in `src/modules/<domain>`, on `PrismaService` (`prisma/schema.prisma`, database `memora_v3`). A domain imports itself and `modules/shared/`, never another domain. What must commit together does so in one transaction, with a direct call.
+`commerce-service` hosts nine domains in `src/modules/<domain>`, on `PrismaService` (`prisma/schema.prisma`, V3 database `memora`). A domain imports itself and `modules/shared/`, never another domain. What must commit together does so in one transaction, with a direct call.
 
 A use case that needs another service depends on a **port**, never on a gRPC client class. The adapter that makes the call lives in `infrastructure/`, next to the port.
 

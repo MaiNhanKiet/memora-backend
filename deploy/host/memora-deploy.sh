@@ -266,17 +266,9 @@ backup_database() {
 cmd_backup() {
   [[ -f "${MEMORA_STATE_DIR}/infra-ready" ]] || die "infra not bootstrapped"
   load_env_file "${MEMORA_SECRETS_DIR}/infra.env"
-  local stamp databases database found=0
+  local stamp
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
-  databases="$(docker exec -e PGPASSWORD="${POSTGRES_PASSWORD}" memora-postgres \
-    psql -X -q -At -U "${POSTGRES_USER}" -d postgres -c 'SELECT datname FROM pg_database')" \
-    || die "cannot list the databases of memora-postgres"
-  for database in "${MEMORA_DATABASE}" "${OLD_DATABASE}"; do
-    grep -qx "${database}" <<<"${databases}" || continue
-    backup_database "${database}" "${stamp}"
-    found=1
-  done
-  [[ "$found" == "1" ]] || die "memora-postgres has neither ${MEMORA_DATABASE} nor ${OLD_DATABASE}; nothing was backed up"
+  backup_database "${MEMORA_DATABASE}" "${stamp}"
   docker exec memora-redis redis-cli -a "${REDIS_PASSWORD}" --no-auth-warning BGSAVE >/dev/null
   sleep 2
   docker cp memora-redis:/data/dump.rdb "${MEMORA_BACKUP_DIR}/redis/memora-${stamp}.rdb"
@@ -301,8 +293,7 @@ stop_domain_services_if_present() {
 restore_recorded_release() {
   local file="$1"
   local backup status
-  # A release recorded before V3 has no database line.
-  local database="${OLD_DATABASE}"
+  local database=""
   [[ -f "$file" ]] || die "recorded release ${file} is missing"
   # shellcheck disable=SC1090
   source "$file"
@@ -314,6 +305,9 @@ restore_recorded_release() {
     validate_digest "${commerce}" commerce
     validate_digest "${experience}" experience
   fi
+  # A release recorded before V3 has no database line. Its database had the same name, so the settings
+  # files cannot tell them apart: the old code would write into the V3 tables.
+  [[ -n "$database" ]] || die "release ${sha} was not started: it is from before V3 and its database is gone. No container was changed by this step."
   if ! (MEMORA_DOMAIN_SERVICES="${domain_services:-0}"; assert_secrets_database "$database"); then
     die "release ${sha} was not started: it works on database '${database}'. Put the settings files of that database back in ${MEMORA_SECRETS_DIR}, then run restore-current (last recorded release) or rollback (the one before it). No container was changed by this step."
   fi
