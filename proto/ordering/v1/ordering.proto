@@ -164,6 +164,9 @@ message OrderPreview {
   optional string engraving_token = 6;
   bool needs_store_visit = 7;
   string priced_at = 8;
+  // YYYY-MM-DD. When every ring is finished if the deposit is paid today. Absent with a fingerprint, which
+  // is engraved after the customer confirmed it, and with a Custom ring without a quote.
+  optional string expected_completion_date = 9;
 }
 
 message PlacedOrder {
@@ -271,7 +274,8 @@ message OrderRing {
   // Staff only.
   repeated OrderComponent components = 17;
   bool waiting_for_stock = 18;
-  // YYYY-MM-DD. The day the customer was told: of the quote, or a later one that was announced.
+  // YYYY-MM-DD. Custom: the day of the quote, or a later one that was announced. Preset: working days after
+  // the deposit, or after the fingerprint was confirmed; absent before that.
   optional string expected_completion_date = 19;
   // From the day the customer has the ring.
   optional string warranty_expires_at = 20;
@@ -330,6 +334,8 @@ message OrderDetail {
   optional string day_cancelled_by_store = 22;
   // With COLLECT_AT_STORE: the delivery fee that goes back when the customer comes for the rings.
   optional int64 fee_back_at_pickup_vnd = 23;
+  // YYYY-MM-DD. Of the ring that is finished last. Absent while one of them has no day.
+  optional string expected_completion_date = 24;
 }
 
 message OrderShortage {

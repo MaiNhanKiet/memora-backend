@@ -56,6 +56,9 @@ async function acceptedQuotes(
           (row.price_snapshot as { lines?: unknown }).lines,
         ),
         approvedVariantId: row.quote_requests.approved_variant_id ?? undefined,
+        expectedCompletionDate: row.expected_completion_date
+          .toISOString()
+          .slice(0, 10),
       },
     ]),
   );

@@ -331,6 +331,7 @@ function toRing(
       quotedDate: dayOf(row.quotes?.expected_completion_date),
       dueDate: dayOf(dueDate),
     }),
+    dueDay: dayOf(dueDate),
     components: components
       .filter(({ ring_item_id }) => ring_item_id === row.id)
       .map(toComponent),

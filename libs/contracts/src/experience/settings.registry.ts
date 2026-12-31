@@ -1,5 +1,5 @@
 /**
- * The 23 keys of `platform.settings` (V3): default, meaning and rule. This list is the only
+ * The 24 keys of `platform.settings` (V3): default, meaning and rule. This list is the only
  * place that knows them; a key that was never saved has its default. Never a secret here.
  */
 export interface CustomEstimateSetting {
@@ -18,6 +18,12 @@ export interface ClaimSlaSetting {
   readonly inspection: number;
 }
 
+/** Working days until a Preset ring is finished. */
+export interface PresetCompletionSetting {
+  readonly plain: number;
+  readonly engraved: number;
+}
+
 /** What a customer needs to reach the store. */
 export interface StoreContactSetting {
   readonly name: string;
@@ -29,6 +35,7 @@ export interface StoreContactSetting {
 export interface SettingValues {
   deposit_percent: number;
   deposit_payment_minutes: number;
+  preset_completion_days: PresetCompletionSetting;
   quote_valid_days: number;
   quote_request_daily_limit: number;
   ai_generation_daily_limit: number;
@@ -98,6 +105,13 @@ export const SETTINGS: {
 } = {
   deposit_percent: integer(50, 1, 100, 'Phần trăm cọc trên tiền nhẫn'),
   deposit_payment_minutes: integer(15, 5, 1440, 'Hạn của mã QR cọc (phút)'),
+  preset_completion_days: {
+    defaultValue: { plain: 3, engraved: 5 },
+    description:
+      'Số ngày làm việc để làm xong nhẫn có sẵn: không khắc và có khắc',
+    rule: '{ plain, engraved }: integers from 1 to 60',
+    parse: parsePresetCompletion,
+  },
   quote_valid_days: integer(3, 1, 90, 'Số ngày báo giá còn hiệu lực'),
   quote_request_daily_limit: integer(
     5,
@@ -268,6 +282,17 @@ function parseClaimSla(value: unknown): ClaimSlaSetting | undefined {
   const { decision, inspection } = input;
   return isInteger(decision, 1, 60) && isInteger(inspection, 1, 60)
     ? { decision, inspection }
+    : undefined;
+}
+
+function parsePresetCompletion(
+  value: unknown,
+): PresetCompletionSetting | undefined {
+  const input = record(value, ['plain', 'engraved']);
+  if (input === undefined) return undefined;
+  const { plain, engraved } = input;
+  return isInteger(plain, 1, 60) && isInteger(engraved, 1, 60)
+    ? { plain, engraved }
     : undefined;
 }
 

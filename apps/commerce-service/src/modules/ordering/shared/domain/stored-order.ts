@@ -127,8 +127,10 @@ export interface StoredRing {
   readonly quoteId?: string;
   readonly serialNo?: string;
   readonly warrantyExpiresAt?: Date;
-  /** `YYYY-MM-DD`. The day the customer was told; a ring without a quote has none. */
+  /** `YYYY-MM-DD`. The day the customer was told. Of a Preset only after `withCompletionDays`. */
   readonly promisedDay?: string;
+  /** `YYYY-MM-DD`, of its work in the workshop. */
+  readonly dueDay?: string;
   readonly components: readonly StoredComponent[];
   readonly engravings: readonly StoredEngraving[];
 }

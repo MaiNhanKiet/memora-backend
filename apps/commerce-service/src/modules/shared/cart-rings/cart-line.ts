@@ -31,6 +31,8 @@ export interface LineQuote {
   readonly lines: readonly PriceEstimateLine[];
   /** Absent: a workshop makes the blank. */
   readonly approvedVariantId?: string;
+  /** `YYYY-MM-DD` */
+  readonly expectedCompletionDate: string;
 }
 
 type CustomParts = Pick<ChosenRing, 'stones'> &
