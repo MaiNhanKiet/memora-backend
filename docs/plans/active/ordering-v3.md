@@ -274,8 +274,19 @@ Approved 2026-12-31. Branch `feat/ordering-order-papers`. Code in `ordering/orde
 
 - Every DEPOSIT and BALANCE payment that succeeded has one PDF: an `INVOICE` when it leaves nothing to pay, else a `RECEIPT`. It says what the order was right after that payment, also when it is made later. Refunds and service fees have none.
 - One row in `ordering.order_documents` per payment (migration `20261231150000_order_documents`). The file is a private `DOCUMENT` asset in `private/documents/<year>/`, never written again.
-- It is made after the commit of the payment, twice at most, and never stops the payment. The notice `PAYMENT_SUCCEEDED` or `DELIVERY_BOOKED` of the customer waits for it and its email brings the file. No email is added. When the file cannot be made, the email goes without it.
+- It is made after the commit of the payment, twice at most, and never stops the payment. The notice `PAYMENT_SUCCEEDED` or `DELIVERY_DATE_CONFIRMED` of the customer waits for it and its email brings the file. No email is added. When the file cannot be made, the email goes without it.
 - A file that is missing is made when somebody opens R13 or R14. Nothing scans for them.
 - R13 and R14 answer `[{ documentId, paymentId, documentType, issuedAt, fileName, sizeBytes, url, urlExpiresAt }]`, oldest first. The link lives 10 minutes. `503 ORDER_DOCUMENTS_UNAVAILABLE` when the storage does not answer.
 - `COMMERCE_WEB_BASE_URL` (optional) puts a QR code to `/orders/:orderId` on the paper.
 - It is a paper of the shop, not the electronic invoice of the tax office, and it says so.
+
+Checks of 2026-12-31:
+
+| Check | Result |
+|---|---|
+| Typecheck, eslint, jest, `proto:check`, boundaries, guardrails, build of Commerce, Experience and Gateway | PASS |
+| Layout: receipt, invoice, guest without a name, 3 rings, 14 rings over several pages, Vietnamese letters | PASS |
+| Made once when asked twice at the same time, none after two failures, made later from the list, storage down | PASS |
+| Live on the V3 database: deposit, work, quality check, balance; both files in the storage, both emails with the file; another customer 404, no login 401, staff 200, file without a signed link 403 | PASS |
+| Real Resend with a template and an attachment | NOT RUN |
+| The email of a home delivery that was booked with the last payment | NOT RUN live |
