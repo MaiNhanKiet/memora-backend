@@ -107,7 +107,8 @@ export async function recordWork(
   tx: Transaction,
   work: WorkOrderRow,
   action: string,
-  actorUserId: string,
+  /** Undefined: the system. */
+  actorUserId: string | undefined,
   changes: Prisma.InputJsonObject = {},
 ): Promise<void> {
   await recordAudit(tx, {

@@ -26,7 +26,7 @@ import { codeOf } from '../../../shared/experience-grpc/asset-files';
 import { AssetLinks } from '../../../shared/experience-grpc/asset-links';
 import { PlatformSettings } from '../../../shared/experience-grpc/platform-settings';
 import { requireBuyer } from '../../../shared/buyer';
-import { completionRules } from '../../shared/application/completion-rules';
+import { completionRules } from '../../../shared/ring-production/preset-completion';
 import { readRecipient } from '../../shared/application/fulfillment-choice';
 import { refusal } from '../../shared/application/order-errors';
 import { toOrderPayment } from '../../shared/application/order-view';

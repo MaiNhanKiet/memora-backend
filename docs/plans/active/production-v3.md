@@ -104,6 +104,7 @@ Confirmation (E1 to E5):
 | J5 | `POST /production/work-orders/:id/complete` | `production.execute` | Own check done, sent to the Manager |
 
 - W3 (PRO-01): order PROCESSING, all parts held or the workshop blank QC_PASSED, all engravings CONFIRMED, no open work order. 412 with everything that is missing. Ring and work order ASSIGNED in one transaction. `WORK_ORDER_ASSIGNED`.
+- Decided 31/12/2026: the system gives out new rings by itself while the setting `auto_assign_work` is on (default). See 3.2. W3 stays for the rest.
 - J3: RESERVED becomes ISSUED with one ISSUE movement per allocation and the workshop blank ISSUED, in the same transaction as IN_PROGRESS and the ring IN_PRODUCTION. Pressed again: same answer, nothing taken twice. Refused while there is an issue or parts are missing. `ORDER_IN_PRODUCTION` to the customer once per order.
 - J4: ASSIGNED or IN_PROGRESS. `PRODUCTION_ISSUE_REPORTED`. J5 is refused while an issue is open (PRO-06).
 - A part broken while making: the Manager scraps it (B6); the new one is held at once and issued by J3 pressed again for the missing parts (`POST …/start` also issues later parts while IN_PROGRESS).
@@ -140,6 +141,14 @@ Cancelling and shortages:
 - A customer cannot cancel after the deposit, except for a shortage (5b), also while the ring is made. That cancel does not wait for the Manager: held parts are free at once, issued ones stay ISSUED until the Manager settles each with B6 or B7.
 - Another stone for a shortage (5b) is offered for a ring in work only when nothing of the first one is in it any more.
 - `POST /admin/claims/:claimId/qc` stays on the old proto until step 8. It has no service behind it now, as the other claim routes.
+
+### 3.2. New rings without a Manager (31/12/2026)
+
+- Every 10 seconds each Commerce instance looks for rings of PROCESSING orders that have everything (the rule of `ringBlocks`) and never had a work order, the earliest deposit first. So it does not matter what came last: the deposit, the confirmed engraving, the missing stones or the blank from the workshop. The checks of W3 are repeated under the locks of W3, so two instances or a Manager at the same moment make one work order.
+- Jeweler: of a Custom ring the one who reviewed the design, while they are active; else the fewest open work orders, then the longest without new work. The only Manager comes last, because nobody checks their own work (`chooseJeweler`, also used by repairs).
+- `dueDate`: the day of the quote, or for a Preset ring the day the order page shows. `assigned_by_user_id` is empty, which means the system. `WORK_ORDER_ASSIGNED` as in W3. A Manager changes Jeweler, date and instructions with W6.
+- A ring that is made again is left to W3: a Manager looks at the reason first.
+- No active Jeweler: the ring stays PREPARING and the Managers get "ready to give out" once per ring. While the setting is on they do not get it when a customer confirms an engraving. IAM or Experience away: the next run tries again.
 
 ## 4. Checks
 

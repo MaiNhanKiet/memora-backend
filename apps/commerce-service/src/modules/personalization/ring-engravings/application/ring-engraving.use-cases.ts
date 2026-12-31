@@ -12,6 +12,7 @@ import {
 } from '@app/contracts';
 import { AssetFiles } from '../../../shared/experience-grpc/asset-files';
 import { AssetLinks } from '../../../shared/experience-grpc/asset-links';
+import { PlatformSettings } from '../../../shared/experience-grpc/platform-settings';
 import { requireSignedInCustomer } from '../../../shared/signed-in-customer';
 import { refusal } from '../../shared/application/engraving-errors';
 import { EngravingNotices } from '../../shared/application/engraving-notices';
@@ -37,6 +38,7 @@ export class RingEngravingUseCases {
     private readonly artworks: PrintArtworks,
     private readonly links: AssetFiles,
     private readonly notices: EngravingNotices,
+    private readonly settings: PlatformSettings,
   ) {}
 
   async get(request: RingEngravingsRequest): Promise<RingEngravings> {
@@ -103,8 +105,15 @@ export class RingEngravingUseCases {
       ...ring,
       token: request.engravingToken,
     });
-    if (becameReady) this.notices.readyToAssign(order, ring.ringItemId);
+    if (becameReady && !(await this.isGivenOutAlone())) {
+      this.notices.readyToAssign(order, ring.ringItemId);
+    }
     return this.show(ring);
+  }
+
+  /** Then a Manager only hears of a ring for which nobody was found. */
+  private isGivenOutAlone(): Promise<boolean> {
+    return this.settings.get('auto_assign_work').catch(() => false);
   }
 
   async retake(request: RingEngravingRetakeRequest): Promise<RingEngravings> {

@@ -72,6 +72,7 @@ Answers of 2026-12-27: a customer marks notifications read and never deletes the
 | `claim_sla_days` | `{decision: 2, inspection: 3}` | working days, integers 1 to 60 |
 | `claim_pickup_qr_days` | 7 | integer 1 to 30 |
 | `preset_completion_days` | `{plain: 3, engraved: 5}` | working days, integers 1 to 60 |
+| `auto_assign_work` | `true` | true or false |
 | `unclaimed_order_days` | 60 | integer 31 to 365 |
 | `store_holidays` | `[]` | at most 366 different real dates `YYYY-MM-DD`, saved in order |
 | `store_contact` | `{name, address, phone: null}` | name 1 to 100, address 1 to 300 characters, phone 10 digits from 0, or null |

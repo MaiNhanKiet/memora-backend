@@ -3,10 +3,10 @@ import {
   type CartLine,
 } from '../../../shared/cart-rings/cart-line';
 import {
-  lastCompletionDay,
   presetCompletionDay,
   type CompletionRules,
-} from '../../shared/domain/completion-day';
+} from '../../../shared/ring-production/preset-completion';
+import { lastCompletionDay } from '../../shared/domain/completion-day';
 
 /** When all of them are finished if the deposit is paid now. Undefined while one has no day yet. */
 export function expectedCompletionDay(

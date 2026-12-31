@@ -1,5 +1,7 @@
+import type { WorkshopStaff } from '../../../shared/ring-production/choose-jeweler';
 import type { EndedWork } from '../../../shared/ring-production/end-production';
 import type { OrderedDesign } from '../../../shared/orders/design-snapshot';
+import type { CompletionRules } from '../../../shared/ring-production/preset-completion';
 import type {
   ChangedWork,
   RepairedClaim,
@@ -35,6 +37,16 @@ export interface WorkOrderRepository {
         readonly jewelerUserId: string;
       },
   ): Promise<{ readonly work: ChangedWork; readonly tellDelayTo?: string }>;
+  /**
+   * For a ring that nobody worked on yet: the Jeweler who reviewed its design, or who has the least to do,
+   * until the day the customer was told.
+   */
+  assignAlone(input: {
+    readonly ringItemId: string;
+    readonly staff: WorkshopStaff;
+    readonly rules: CompletionRules;
+    readonly now: Date;
+  }): Promise<ChangedWork>;
   /** Only what is given changes. Empty instructions remove them. */
   change(
     input: Change &
@@ -80,7 +92,15 @@ export interface OpenWorkCounts {
   readonly pendingQc: number;
 }
 
+export interface ReadyRing {
+  readonly ringItemId: string;
+  readonly orderId: string;
+  readonly orderCode: string;
+}
+
 export interface ProductionQueries {
+  /** Rings that can be given out for the first time, the earliest deposit first. */
+  newReadyRings(): Promise<ReadyRing[]>;
   /** Rings of PROCESSING orders without a work order, the earliest deposit first. */
   waitingRings(): Promise<WaitingRing[]>;
   /** The names of these people, whether they have work or not. */

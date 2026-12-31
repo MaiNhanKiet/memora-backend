@@ -2,17 +2,24 @@ import { Injectable } from '@nestjs/common';
 import {
   PROMISED_DATE,
   WORK_ORDER_REASONS,
+  type PricedEngravingType,
   type RingWorkType,
 } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import { readSnapshot } from '../../../shared/orders/design-snapshot';
 import { lockOrder } from '../../../shared/orders/lock-order';
 import { readableCode } from '../../../shared/readable-code';
 import { Refusal } from '../../../shared/refusal';
+import { chooseJeweler } from '../../../shared/ring-production/choose-jeweler';
 import {
   OPEN_WORK,
   type EndedWork,
 } from '../../../shared/ring-production/end-production';
+import {
+  orderedPresetDay,
+  type CompletionRules,
+} from '../../../shared/ring-production/preset-completion';
 import { lockStock } from '../../../shared/stock-levels/hold-stock';
 import type { ChangedWork } from '../../shared/application/production-notices';
 import { ringBlocks } from '../../shared/domain/ring-blocks';
@@ -32,7 +39,10 @@ import {
   dayOf,
   WITH_RING,
 } from '../../shared/infrastructure/work-order-row';
-import type { WorkOrderRepository } from '../application/work-order.repository';
+import type {
+  WorkOrderRepository,
+  WorkOrderTerms,
+} from '../application/work-order.repository';
 
 type Input<K extends keyof WorkOrderRepository> = Parameters<
   WorkOrderRepository[K]
@@ -41,39 +51,102 @@ type Output<K extends keyof WorkOrderRepository> = ReturnType<
   WorkOrderRepository[K]
 >;
 
+const WITH_QUOTE = {
+  quotes: {
+    select: {
+      expected_completion_date: true,
+      quote_requests: { select: { reviewed_by_user_id: true } },
+    },
+  },
+} satisfies Prisma.ring_itemsInclude;
+
+type LockedRing = Prisma.ring_itemsGetPayload<{ include: typeof WITH_QUOTE }>;
+
+interface RingToGive {
+  readonly ringItemId: string;
+  /** Undefined: the system. */
+  readonly actorUserId?: string;
+  readonly now: Date;
+}
+
 @Injectable()
 export class PrismaWorkOrderRepository implements WorkOrderRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  async assign(input: Input<'assign'>): Output<'assign'> {
-    // The order of a ring never changes, so it can be read before the lock.
-    const ring = await this.prisma.ring_items.findUnique({
-      where: { id: input.ringItemId },
-      select: { order_id: true },
-    });
-    if (!ring) throw new Refusal(WORK_ORDER_REASONS.RING_NOT_FOUND);
-    return withNewCode(() => this.assignAs(newCode(), ring.order_id, input));
+  assign({
+    ringItemId,
+    actorUserId,
+    now,
+    ...terms
+  }: Input<'assign'>): Output<'assign'> {
+    return this.giveOut({ ringItemId, actorUserId, now }, () =>
+      Promise.resolve(terms),
+    );
   }
 
-  private assignAs(
+  async assignAlone({
+    ringItemId,
+    staff,
+    rules,
+    now,
+  }: Input<'assignAlone'>): Output<'assignAlone'> {
+    const { work } = await this.giveOut(
+      { ringItemId, now },
+      async (tx, ring) => {
+        // Taken back once, or made again: a Manager looks at it first.
+        const before = await tx.work_orders.count({
+          where: { ring_item_id: ringItemId },
+        });
+        if (before > 0) throw new Refusal(WORK_ORDER_REASONS.ALREADY_OPEN);
+        const jeweler = await chooseJeweler(
+          tx,
+          staff,
+          ring.quotes?.quote_requests.reviewed_by_user_id,
+        );
+        if (!jeweler) {
+          throw new Refusal(WORK_ORDER_REASONS.JEWELER_NOT_AVAILABLE);
+        }
+        return {
+          jewelerUserId: jeweler.id,
+          dueDate:
+            dayOf(ring.quotes?.expected_completion_date) ??
+            (await presetDay(tx, ring, rules)),
+        };
+      },
+    );
+    return work;
+  }
+
+  private async giveOut(
+    ring: RingToGive,
+    decide: (
+      tx: Prisma.TransactionClient,
+      ring: LockedRing,
+    ) => Promise<WorkOrderTerms & { readonly jewelerUserId: string }>,
+  ): Output<'assign'> {
+    // The order of a ring never changes, so it can be read before the lock.
+    const found = await this.prisma.ring_items.findUnique({
+      where: { id: ring.ringItemId },
+      select: { order_id: true },
+    });
+    if (!found) throw new Refusal(WORK_ORDER_REASONS.RING_NOT_FOUND);
+    return withNewCode(() =>
+      this.giveOutAs(newCode(), found.order_id, ring, decide),
+    );
+  }
+
+  private giveOutAs(
     code: string,
     orderId: string,
-    {
-      ringItemId,
-      jewelerUserId,
-      dueDate,
-      instructions,
-      delayReason,
-      actorUserId,
-      now,
-    }: Input<'assign'>,
+    { ringItemId, actorUserId, now }: RingToGive,
+    decide: Parameters<PrismaWorkOrderRepository['giveOut']>[1],
   ): Output<'assign'> {
     return this.prisma.$transaction(async (tx) => {
       const { order } = await lockOrder(tx, orderId);
       await lockStock(tx);
       const ring = await tx.ring_items.findUniqueOrThrow({
         where: { id: ringItemId },
-        include: { quotes: { select: { expected_completion_date: true } } },
+        include: WITH_QUOTE,
       });
       const open = await tx.work_orders.findFirst({
         where: { ring_item_id: ringItemId, status: { in: [...OPEN_WORK] } },
@@ -87,6 +160,8 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
       if (blocks.length > 0) {
         throw new Refusal(WORK_ORDER_REASONS.RING_NOT_READY, blocks);
       }
+      const { jewelerUserId, dueDate, instructions, delayReason } =
+        await decide(tx, ring);
       const workType: RingWorkType =
         (await madeRings(tx, [ringItemId])).size > 0 ? 'REWORK' : 'PRODUCTION';
       const tellDelayTo = checkDelay({
@@ -241,6 +316,38 @@ export class PrismaWorkOrderRepository implements WorkOrderRepository {
 
 function newCode(): string {
   return readableCode('WO-');
+}
+
+/** What the page of the order says too. A ring with a quote has the day of the quote. */
+async function presetDay(
+  tx: Prisma.TransactionClient,
+  ring: LockedRing,
+  rules: CompletionRules,
+): Promise<string | undefined> {
+  if (readSnapshot(ring.design_snapshot).designType !== 'PRESET') {
+    return undefined;
+  }
+  const deposit = await tx.payments.findFirst({
+    where: {
+      order_id: ring.order_id,
+      payment_type: 'DEPOSIT',
+      status: 'SUCCEEDED',
+    },
+    select: { paid_at: true },
+  });
+  if (!deposit?.paid_at) return undefined;
+  const engravings = await tx.ring_engravings.findMany({
+    where: { ring_item_id: ring.id },
+    select: { engraving_type: true, confirmed_at: true },
+  });
+  return orderedPresetDay(
+    engravings.map((row) => ({
+      engravingType: row.engraving_type as PricedEngravingType,
+      confirmedAt: row.confirmed_at ?? undefined,
+    })),
+    deposit.paid_at,
+    rules,
+  );
 }
 
 /** Gives the day to announce. */
