@@ -305,7 +305,7 @@ export function validateExperienceEnv(
     ),
     EXPERIENCE_OBJECT_STORAGE_BUCKET: defaultText(
       source.EXPERIENCE_OBJECT_STORAGE_BUCKET,
-      'memora-memory',
+      'memora-files',
     ),
   });
   assertPairsTogether(validated);
@@ -428,7 +428,7 @@ export const experienceConfig = registerAs('experience', () => {
       endpoint: env.EXPERIENCE_OBJECT_STORAGE_ENDPOINT,
       publicEndpoint: env.EXPERIENCE_OBJECT_STORAGE_PUBLIC_ENDPOINT,
       region: env.EXPERIENCE_OBJECT_STORAGE_REGION ?? 'garage',
-      bucket: env.EXPERIENCE_OBJECT_STORAGE_BUCKET ?? 'memora-memory',
+      bucket: env.EXPERIENCE_OBJECT_STORAGE_BUCKET ?? 'memora-files',
       accessKeyId: env.EXPERIENCE_OBJECT_STORAGE_ACCESS_KEY_ID,
       secretAccessKey: env.EXPERIENCE_OBJECT_STORAGE_SECRET_ACCESS_KEY,
     },

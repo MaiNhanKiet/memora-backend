@@ -36,6 +36,7 @@ import {
   type AssetRepository,
 } from './asset.repository';
 import { ASSET_STORAGE, type AssetStorage } from './asset-storage.port';
+import { assetStorageKey } from './asset-storage-key';
 import { readGlbNodeNames } from './glb-structure';
 
 const UPLOAD_LINK_SECONDS = 15 * 60;
@@ -82,9 +83,14 @@ export class AssetUseCases {
     if (!this.storage.available) throw storageUnavailable();
 
     const id = randomUUID();
-    const extension = SERVICE_UPLOAD_RULES[assetType]?.mimeTypes[mimeType];
-    // Never the name the user gave: it may say something about them.
-    const storageKey = `assets/${assetType.toLowerCase()}/${new Date().getUTCFullYear()}/${id}.${extension}`;
+    const storageKey = assetStorageKey({
+      id,
+      assetType,
+      isPrivate,
+      fileName,
+      extension: SERVICE_UPLOAD_RULES[assetType]?.mimeTypes[mimeType] ?? 'bin',
+      createdAt: new Date(),
+    });
     await this.assets.create({
       id,
       assetType,

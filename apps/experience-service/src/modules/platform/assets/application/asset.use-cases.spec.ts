@@ -38,7 +38,7 @@ const PHOTO: CreateAssetUploadRequest = {
 const STORED: Asset = {
   id: ID,
   assetType: 'IMAGE',
-  storageKey: `assets/image/2026/${ID}.jpg`,
+  storageKey: `private/images/2026/${ID}.jpg`,
   fileName: 'ring.jpg',
   mimeType: 'image/jpeg',
   sizeBytes: 1000,
@@ -84,7 +84,7 @@ describe('AssetUseCases', () => {
       uploadedByUserId: OWNER,
     });
     expect(saved.storageKey).toMatch(
-      /^assets\/image\/\d{4}\/[0-9a-f-]{36}\.jpg$/,
+      /^private\/images\/\d{4}\/[0-9a-f-]{36}\.jpg$/,
     );
     expect(storage.presignUpload).toHaveBeenCalledWith(
       saved.storageKey,
@@ -127,6 +127,43 @@ describe('AssetUseCases', () => {
     await useCases.createUpload({ ...PHOTO, isPrivate: false });
     expect(assets.create).toHaveBeenCalledWith(
       expect.objectContaining({ isPrivate: false }),
+    );
+  });
+
+  it.each([
+    [
+      { isPrivate: false, fileName: 'SOLI_001_1-bìa.jpg' },
+      'shop/images/SOLI_001_1-bia',
+    ],
+    [
+      { isPrivate: false, fileName: 'Đá đỏ (mới).v2.jpg' },
+      'shop/images/Da-do-moi-v2',
+    ],
+    [{ isPrivate: false, fileName: '!!!.jpg' }, 'shop/images/file'],
+    [
+      {
+        assetType: 'MODEL_3D',
+        mimeType: 'model/gltf-binary',
+        isPrivate: false,
+        fileName: 'RUBY_ROUND.glb',
+      },
+      'shop/models/RUBY_ROUND',
+    ],
+    [
+      {
+        assetType: 'DOCUMENT',
+        mimeType: 'text/markdown',
+        fileName: '3-do-size.md',
+      },
+      'documents/3-do-size',
+    ],
+  ] as const)('names a file of the store after %j', async (change, path) => {
+    const { assets, useCases } = setup();
+    await useCases.createUpload({ ...PHOTO, ...change });
+    const [[saved]] = assets.create.mock.calls as [[Asset]];
+    const extension = saved.storageKey.split('.').pop();
+    expect(saved.storageKey).toBe(
+      `${path}--${saved.id.slice(0, 8)}.${extension}`,
     );
   });
 
