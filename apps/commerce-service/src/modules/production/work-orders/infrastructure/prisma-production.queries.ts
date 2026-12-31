@@ -20,7 +20,9 @@ import type {
 export class PrismaProductionQueries implements ProductionQueries {
   constructor(private readonly prisma: PrismaService) {}
 
-  newReadyRings(): Promise<ReadyRing[]> {
+  newReadyRings(
+    of?: Parameters<ProductionQueries['newReadyRings']>[0],
+  ): Promise<ReadyRing[]> {
     return this.prisma.$queryRaw<ReadyRing[]>`
       SELECT r.id AS "ringItemId", o.id AS "orderId", o.order_code AS "orderCode"
       FROM ordering.ring_items r
@@ -30,6 +32,8 @@ export class PrismaProductionQueries implements ProductionQueries {
       WHERE o.status = 'PROCESSING' AND ${RING_IS_READY}
         AND NOT EXISTS (
           SELECT 1 FROM production.work_orders w WHERE w.ring_item_id = r.id)
+        AND (${of?.orderId ?? null}::uuid IS NULL OR o.id = ${of?.orderId ?? null}::uuid)
+        AND (${of?.ringItemId ?? null}::uuid IS NULL OR r.id = ${of?.ringItemId ?? null}::uuid)
       ORDER BY p.paid_at, o.order_code, r.item_no`;
   }
 
@@ -40,7 +44,12 @@ export class PrismaProductionQueries implements ProductionQueries {
       where: { status: 'PREPARING', orders: { status: 'PROCESSING' } },
       include: {
         orders: { select: { order_code: true } },
-        quotes: { select: { expected_completion_date: true } },
+        quotes: {
+          select: {
+            expected_completion_date: true,
+            quote_requests: { select: { reviewed_by_user_id: true } },
+          },
+        },
       },
     });
     const [contents, deposits, made] = await Promise.all([
@@ -79,6 +88,8 @@ export class PrismaProductionQueries implements ProductionQueries {
           quotedDate: isRework(ring)
             ? undefined
             : dayOf(ring.quotes?.expected_completion_date),
+          reviewerId:
+            ring.quotes?.quote_requests.reviewed_by_user_id ?? undefined,
           isRework: isRework(ring),
           reworkNote: reworkNotes.find(({ ringItemIds }) =>
             ringItemIds.includes(ring.id),

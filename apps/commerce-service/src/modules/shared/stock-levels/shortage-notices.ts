@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { NOTIFICATION_MAX_VARIABLE_LENGTH } from '@app/contracts';
 import { Notices } from '../experience-grpc/notices';
+import { ReadyRings } from '../ring-readiness/ready-rings';
 import type { ShortOrder } from './write-shortages';
 
 /** More of them only make the notice hard to read; the order shows all. */
@@ -9,10 +10,17 @@ const PARTS_SHOWN = 3;
 /** Call it after the commit with what `serveWaitingRings` gave. Nobody waits for a notice. */
 @Injectable()
 export class ShortageNotices {
-  constructor(private readonly notices: Notices) {}
+  constructor(
+    private readonly notices: Notices,
+    private readonly readyRings: ReadyRings,
+  ) {}
 
-  /** The Manager hears of every new shortage, the customer only of the first one of the order. */
+  /**
+   * The Manager hears of every new shortage, the customer only of the first one of the order. Other rings
+   * may have got what they waited for.
+   */
   opened(orders: readonly ShortOrder[]): void {
+    this.readyRings.partsCame();
     for (const order of orders) {
       const { orderId, orderCode, shortageId, parts, exchange } = order;
       void this.notices.send({

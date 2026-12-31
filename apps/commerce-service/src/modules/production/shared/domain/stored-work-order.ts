@@ -53,6 +53,7 @@ export interface RingEngraving {
   readonly engravingType: PricedEngravingType;
   readonly zoneCode: string;
   readonly status: RingEngravingStatus;
+  readonly confirmedAt?: Date;
   readonly text?: string;
   readonly font?: string;
   readonly heightMm?: number;

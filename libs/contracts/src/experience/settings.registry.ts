@@ -116,7 +116,8 @@ export const SETTINGS: {
   },
   auto_assign_work: {
     defaultValue: true,
-    description: 'Tự giao nhẫn đủ điều kiện cho thợ đang ít việc nhất',
+    description:
+      'Tự giao nhẫn cho thợ khi khách cọc xong hoặc xác nhận hình khắc',
     rule: 'true or false',
     parse: (value) => (typeof value === 'boolean' ? value : undefined),
   },

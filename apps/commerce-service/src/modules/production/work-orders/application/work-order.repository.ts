@@ -78,6 +78,8 @@ export interface WaitingRing {
   readonly depositPaidAt: Date;
   readonly design: OrderedDesign;
   readonly quotedDate?: string;
+  /** Who looked at the design before its quote. */
+  readonly reviewerId?: string;
   /** It was finished once. */
   readonly isRework: boolean;
   /** What the Manager wrote when it came back. */
@@ -100,7 +102,10 @@ export interface ReadyRing {
 
 export interface ProductionQueries {
   /** Rings that can be given out for the first time, the earliest deposit first. */
-  newReadyRings(): Promise<ReadyRing[]>;
+  newReadyRings(of?: {
+    readonly orderId: string;
+    readonly ringItemId?: string;
+  }): Promise<ReadyRing[]>;
   /** Rings of PROCESSING orders without a work order, the earliest deposit first. */
   waitingRings(): Promise<WaitingRing[]>;
   /** The names of these people, whether they have work or not. */

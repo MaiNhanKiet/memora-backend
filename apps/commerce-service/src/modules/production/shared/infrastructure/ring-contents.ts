@@ -112,6 +112,7 @@ function toEngraving(
     engravingType: row.engraving_type as PricedEngravingType,
     zoneCode: row.zone_code,
     status: row.status as RingEngravingStatus,
+    confirmedAt: row.confirmed_at ?? undefined,
     text: row.text_content ?? undefined,
     font: config.font,
     heightMm: config.height_mm,

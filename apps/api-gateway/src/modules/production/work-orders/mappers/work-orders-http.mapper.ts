@@ -41,6 +41,8 @@ export function toRingToMakeDto(ring: RingToMake): RingToMakeDto {
     ready: ring.ready ?? false,
     blocks: (ring.blocks ?? []).map(toIssueDto),
     isRework: ring.isRework ?? false,
+    suggestedJewelerUserId: ring.suggestedJewelerUserId ?? null,
+    suggestedDueDate: ring.suggestedDueDate ?? null,
     reworkNote: ring.reworkNote ?? null,
   };
 }

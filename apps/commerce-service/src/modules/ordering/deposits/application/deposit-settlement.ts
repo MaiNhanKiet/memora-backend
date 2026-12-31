@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { AssetFiles } from '../../../shared/experience-grpc/asset-files';
 import { RingMemories } from '../../../shared/experience-grpc/ring-memories';
+import { ReadyRings } from '../../../shared/ring-readiness/ready-rings';
 import { ShortageNotices } from '../../../shared/stock-levels/shortage-notices';
 import { PaymentQrs } from '../../shared/application/payment-qrs';
 import type { ReceivedMoney } from '../../shared/application/received-money';
@@ -29,6 +30,7 @@ export class DepositSettlement {
     private readonly notices: DepositNotices,
     private readonly shortages: ShortageNotices,
     private readonly memories: RingMemories,
+    private readonly readyRings: ReadyRings,
   ) {}
 
   async receive(money: ReceivedMoney, now: Date): Promise<Receipt> {
@@ -38,6 +40,8 @@ export class DepositSettlement {
       if (receipt.engravingTask) {
         this.notices.engravingRequired(receipt.order, receipt.engravingTask);
       }
+      // Before the stock is told of: these rings need no Manager.
+      this.readyRings.customerDone(receipt.order.orderId);
       this.shortages.opened(receipt.shortOrders);
       void this.memories.follow(receipt.order.orderId);
     } else if (receipt.kind === 'LATE' || receipt.kind === 'OTHER_AMOUNT') {

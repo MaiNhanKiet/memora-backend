@@ -31,6 +31,7 @@ import {
   Refusal,
   type RefusalTexts,
 } from '../../../shared/refusal';
+import { ReadyRings } from '../../../shared/ring-readiness/ready-rings';
 import {
   readChanges,
   readReason,
@@ -83,6 +84,7 @@ export class WorkshopBlanksUseCases {
     @Inject(WORKSHOP_BLANK_REPOSITORY)
     private readonly blanks: WorkshopBlankRepository,
     private readonly files: AssetFiles,
+    private readonly readyRings: ReadyRings,
   ) {}
 
   async list({
@@ -136,8 +138,8 @@ export class WorkshopBlanksUseCases {
     );
   }
 
-  check(request: WorkshopBlankCheckRequest): Promise<WorkshopBlank> {
-    return this.change(request.actor, new Date(), (by) => {
+  async check(request: WorkshopBlankCheckRequest): Promise<WorkshopBlank> {
+    const blank = await this.change(request.actor, new Date(), (by) => {
       const { result, reason } = request;
       if (!WORKSHOP_BLANK_CHECKS.includes(result)) {
         throw refused('result', 'phải là PASSED hoặc FAILED');
@@ -150,6 +152,8 @@ export class WorkshopBlanksUseCases {
         reason: result === 'FAILED' ? readReason(reason) : undefined,
       });
     });
+    if (request.result === 'PASSED') this.readyRings.partsCame();
+    return blank;
   }
 
   /** Of a blank that a Jeweler has: it broke, and another one can be ordered. */
