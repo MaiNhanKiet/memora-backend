@@ -25,6 +25,7 @@ import { OrderPaymentsController } from './payments/controllers/order-payments.c
 import { PaymentsWebhookController } from './payments/controllers/payments-webhook.controller';
 import { FoundDepositsService } from './payments/services/found-deposits.service';
 import { PaymentEventsService } from './payments/services/payment-events.service';
+import { AdminOrderDocumentsController } from './receipts-invoices/controllers/admin-order-documents.controller';
 import { ReceiptsInvoicesController } from './receipts-invoices/controllers/receipts-invoices.controller';
 import { OrderBuyers } from './shared/order-buyers';
 import { AdminShortagesController } from './shortages/controllers/admin-shortages.controller';
@@ -53,6 +54,7 @@ import { OrderShortagesController } from './shortages/controllers/order-shortage
     AdminRefundsController,
     PaymentsWebhookController,
     ReceiptsInvoicesController,
+    AdminOrderDocumentsController,
   ],
   providers: [
     OrdersGrpcClient,

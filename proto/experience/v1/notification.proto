@@ -91,6 +91,8 @@ message EnqueueNotificationRequest {
   string role_code = 4;
   // Values for the text (at most 20 entries, up to 500 chars each).
   map<string, string> variables = 5;
+  // platform.assets.id of a DOCUMENT that goes with the email. Nothing for a type without an email.
+  optional string attachment_asset_id = 6;
 }
 
 message EnqueueNotificationResponse {

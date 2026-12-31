@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { DeliveryShift } from '@app/contracts';
+import type { DeliveryShift, OrderDocumentType } from '@app/contracts';
 import { dayMonthYear, vnd } from '../experience-grpc/notice-text';
 import { Notices } from '../experience-grpc/notices';
 import type { ShortenedTrip } from './close-gap';
@@ -18,6 +18,15 @@ export interface DeliveredOrder {
   readonly customerId: string;
 }
 
+/** The balance, when it was paid in the same step. */
+export interface PaidWithBooking {
+  readonly amountVnd: bigint;
+  readonly document?: {
+    readonly type: OrderDocumentType;
+    readonly assetId: string;
+  };
+}
+
 /** The own trips of a shipper. */
 export const SHIPPER_TRIPS_PATH = '/shipper/trips';
 
@@ -26,11 +35,10 @@ export const SHIPPER_TRIPS_PATH = '/shipper/trips';
 export class DeliveryNotices {
   constructor(private readonly notices: Notices) {}
 
-  /** `paidVnd`: the balance, when it was paid in the same step. */
   booked(
     { orderId, orderCode, customerId }: DeliveredOrder,
     { deliveryId, deliveryDate, shift }: BookedDay,
-    paidVnd?: bigint,
+    paid?: PaidWithBooking,
   ): void {
     void this.notices.send({
       eventKey: `delivery:${deliveryId}:booked`,
@@ -40,9 +48,11 @@ export class DeliveryNotices {
         orderCode,
         deliveryDate: dayMonthYear(deliveryDate),
         deliverySession: SESSIONS[shift],
-        ...(paidVnd !== undefined && { paidAmount: vnd(paidVnd) }),
+        ...(paid && { paidAmount: vnd(paid.amountVnd) }),
+        ...(paid?.document && { document: paid.document.type }),
         actionPath: `/orders/${orderId}`,
       },
+      attachmentAssetId: paid?.document?.assetId,
     });
   }
 

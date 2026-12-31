@@ -2,25 +2,40 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   ORDER_REASONS,
   REFUND_REASONS,
+  type OrderDocumentList,
   type OrderInvoice,
   type OrderPaymentRequest,
   type OrderRequest,
   type PaymentReceipt,
 } from '@app/contracts';
 import { requireBuyer } from '../../../shared/buyer';
+import { OrderDocuments } from '../../order-documents/application/order-documents';
 import { refusal } from '../../shared/application/order-errors';
 import { amountsOf } from '../../shared/application/order-view';
 import { OrderViews } from '../../shared/application/order-views';
 import type { StoredPayment } from '../../shared/domain/stored-order';
 import { PAYMENT_RECORDS, type PaymentRecords } from './payment-records.port';
 
-/** Built from the data every time: nothing about them is stored. */
+/**
+ * What the pages show is built from the data every time. The PDF files are made once, when the money
+ * comes.
+ */
 @Injectable()
 export class DocumentUseCases {
   constructor(
     private readonly orders: OrderViews,
     @Inject(PAYMENT_RECORDS) private readonly payments: PaymentRecords,
+    private readonly documents: OrderDocuments,
   ) {}
+
+  async files({ actor, orderId }: OrderRequest): Promise<OrderDocumentList> {
+    const { customerId } = requireBuyer(actor);
+    return this.documents.list(await this.orders.require(orderId, customerId));
+  }
+
+  async filesForStaff(orderId: string): Promise<OrderDocumentList> {
+    return this.documents.list(await this.orders.require(orderId));
+  }
 
   async receipt({
     actor,

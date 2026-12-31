@@ -31,6 +31,7 @@ export const NOTIFICATION_REASONS = {
   INVALID_RECIPIENT: 'NOTIFICATION_INVALID_RECIPIENT',
   INVALID_VARIABLES: 'NOTIFICATION_INVALID_VARIABLES',
   MISSING_VARIABLE: 'NOTIFICATION_MISSING_VARIABLE',
+  INVALID_ATTACHMENT: 'NOTIFICATION_INVALID_ATTACHMENT',
   INVALID_ACTION_PATH: 'NOTIFICATION_INVALID_ACTION_PATH',
   /** The event key was already used for another type. */
   EVENT_KEY_CONFLICT: 'NOTIFICATION_EVENT_KEY_CONFLICT',
@@ -58,6 +59,8 @@ export interface NotificationDraft {
   readonly actionPath: string | undefined;
   /** For the email only; undefined when it has none. */
   readonly facts?: NotificationFacts;
+  /** `assets.id` of the file that goes with the email. */
+  readonly attachmentAssetId?: string;
   /** PENDING: the email job sends it. */
   readonly emailStatus: NotificationEmailStatus;
 }
@@ -84,6 +87,11 @@ export function parseNotificationRequest(request: EnqueueNotificationRequest): {
       NOTIFICATION_REASONS.INVALID_ACTION_PATH,
     );
   }
+  const attachmentAssetId = request.attachmentAssetId?.toLowerCase();
+  if (attachmentAssetId && !UUID_PATTERN.test(attachmentAssetId)) {
+    throw new InvalidNotificationError(NOTIFICATION_REASONS.INVALID_ATTACHMENT);
+  }
+  const hasEmail = sendsEmail(type, variables);
   return {
     recipient,
     draft: {
@@ -91,7 +99,8 @@ export function parseNotificationRequest(request: EnqueueNotificationRequest): {
       notificationType: type,
       ...noticeText(type, variables),
       actionPath,
-      emailStatus: sendsEmail(type, variables) ? 'PENDING' : 'NONE',
+      ...(hasEmail && attachmentAssetId && { attachmentAssetId }),
+      emailStatus: hasEmail ? 'PENDING' : 'NONE',
     },
   };
 }

@@ -138,6 +138,8 @@ export interface CreateAssetUploadRequest {
   sizeBytes: number;
   /** Absent: private. */
   isPrivate?: boolean;
+  /** A private DOCUMENT about one customer, not one of the store. */
+  isPersonal?: boolean;
 }
 
 export interface CreateAssetUploadResponse {

@@ -10,12 +10,15 @@ import { RefundsGrpcClient } from '../../clients/refunds-grpc.client';
 import {
   ApiGetOrderInvoiceDocs,
   ApiGetPaymentReceiptDocs,
+  ApiListOrderDocumentsDocs,
 } from '../docs/receipts-invoices.swagger';
 import type {
+  OrderDocumentDto,
   OrderInvoiceDto,
   PaymentReceiptDto,
 } from '../dto/receipts-invoices.dto';
 import {
+  toOrderDocumentDtos,
   toOrderInvoiceDto,
   toPaymentReceiptDto,
 } from '../mappers/receipts-invoices-http.mapper';
@@ -38,6 +41,20 @@ export class ReceiptsInvoicesController {
     const actor = toActorFromUserOrGuest(user, guest);
     return toPaymentReceiptDto(
       await this.documents.getPaymentReceipt({ actor, orderId, paymentId }),
+    );
+  }
+
+  @Get('documents')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiListOrderDocumentsDocs()
+  async files(
+    @CurrentUser() user: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+  ): Promise<OrderDocumentDto[]> {
+    const actor = toActorFromUserOrGuest(user, guest);
+    return toOrderDocumentDtos(
+      await this.documents.listOrderDocuments({ actor, orderId }),
     );
   }
 

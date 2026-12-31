@@ -1,10 +1,16 @@
 import { toSafeInt64 } from '@app/common';
-import type { InvoiceRing, OrderInvoice, PaymentReceipt } from '@app/contracts';
+import type {
+  InvoiceRing,
+  OrderDocumentList,
+  OrderInvoice,
+  PaymentReceipt,
+} from '@app/contracts';
 import { toPriceEstimateLineDto } from '../../../pricing/estimates/mappers/price-estimate-http.mapper';
 import { toAmountsDto } from '../../checkout-orders/mappers/orders-http.mapper';
 import type {
   InvoicePaymentDto,
   InvoiceRingDto,
+  OrderDocumentDto,
   OrderInvoiceDto,
   PaymentReceiptDto,
 } from '../dto/receipts-invoices.dto';
@@ -21,6 +27,21 @@ export function toPaymentReceiptDto(
     bankName: receipt.bankName ?? null,
     accountLast4: receipt.accountLast4 ?? null,
   };
+}
+
+export function toOrderDocumentDtos({
+  items = [],
+}: OrderDocumentList): OrderDocumentDto[] {
+  return items.map((item) => ({
+    documentId: item.documentId,
+    paymentId: item.paymentId,
+    documentType: item.documentType,
+    issuedAt: item.issuedAt,
+    fileName: item.fileName,
+    sizeBytes: toSafeInt64(item.sizeBytes),
+    url: item.url,
+    urlExpiresAt: item.urlExpiresAt,
+  }));
 }
 
 export function toOrderInvoiceDto(invoice: OrderInvoice): OrderInvoiceDto {

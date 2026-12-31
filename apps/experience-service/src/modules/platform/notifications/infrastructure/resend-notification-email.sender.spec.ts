@@ -47,6 +47,30 @@ describe('ResendNotificationEmailSender', () => {
     );
   });
 
+  it('sends a file as base64', async () => {
+    send.mockResolvedValue({ error: null });
+    await sender.send({
+      ...EMAIL,
+      attachment: {
+        fileName: 'MEMORA-hoa-don-MEM1.pdf',
+        mimeType: 'application/pdf',
+        content: Buffer.from('%PDF-'),
+      },
+    });
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        attachments: [
+          {
+            filename: 'MEMORA-hoa-don-MEM1.pdf',
+            contentType: 'application/pdf',
+            content: 'JVBERi0=',
+          },
+        ],
+      }),
+      { idempotencyKey: 'n-1' },
+    );
+  });
+
   it('sends the two facts, and leaves them out when the notice has none', async () => {
     send.mockResolvedValue({ error: null });
     await sender.send({

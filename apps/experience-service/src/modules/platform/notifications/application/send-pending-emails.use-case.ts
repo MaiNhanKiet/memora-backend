@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { EmailAttachments } from './email-attachments';
 import {
   NOTIFICATION_EMAIL_QUEUE,
   type NotificationEmailQueue,
@@ -47,6 +48,7 @@ export class SendPendingEmailsUseCase {
     private readonly sender: NotificationEmailSender,
     @Inject(NOTIFICATION_RECIPIENTS)
     private readonly recipients: NotificationRecipients,
+    private readonly attachments: EmailAttachments,
   ) {}
 
   async run(clock: () => number = Date.now): Promise<void> {
@@ -85,12 +87,16 @@ export class SendPendingEmailsUseCase {
   ): Promise<PendingEmailResult> {
     const to = await this.addressOf(notice.userId);
     if (to === undefined) return 'NONE';
+    const attachment =
+      notice.attachmentAssetId &&
+      (await this.attachments.read(notice.attachmentAssetId));
     await this.sender.send({
       to,
       title: notice.title,
       body: notice.body,
       facts: notice.facts,
       actionPath: notice.actionPath,
+      ...(attachment && { attachment }),
       idempotencyKey: notice.id,
     });
     return 'SENT';

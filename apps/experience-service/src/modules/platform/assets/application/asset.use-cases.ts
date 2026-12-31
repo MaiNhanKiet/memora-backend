@@ -67,6 +67,9 @@ export class AssetUseCases {
   ): Promise<CreateAssetUploadResponse> {
     const actor = requireUserActor(parseVerifiedActor(request.actor));
     const { assetType, mimeType, sizeBytes, isPrivate = true } = request;
+    if (request.isPersonal && !isPrivate) {
+      throw new BadRequestException('A personal file is private');
+    }
     const problem = assetUploadProblem(
       { assetType, mimeType, sizeBytes, isPrivate },
       SERVICE_UPLOAD_RULES,
@@ -87,6 +90,7 @@ export class AssetUseCases {
       id,
       assetType,
       isPrivate,
+      isPersonal: request.isPersonal === true,
       fileName,
       extension: SERVICE_UPLOAD_RULES[assetType]?.mimeTypes[mimeType] ?? 'bin',
       createdAt: new Date(),

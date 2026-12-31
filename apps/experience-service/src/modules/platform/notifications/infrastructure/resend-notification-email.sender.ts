@@ -18,6 +18,12 @@ export interface ResendNotificationPayload {
   readonly from: string;
   readonly to: string[];
   readonly subject: string;
+  readonly attachments?: {
+    readonly filename: string;
+    readonly contentType: string;
+    /** Base64. */
+    readonly content: string;
+  }[];
   readonly template: {
     readonly id: string;
     readonly variables: {
@@ -98,6 +104,15 @@ export class ResendNotificationEmailSender implements NotificationEmailSender {
       from: this.config.from,
       to: [email.to],
       subject: `MEMORA - ${email.title}`,
+      ...(email.attachment && {
+        attachments: [
+          {
+            filename: email.attachment.fileName,
+            contentType: email.attachment.mimeType,
+            content: email.attachment.content.toString('base64'),
+          },
+        ],
+      }),
       template: {
         id: this.config.templateId,
         variables: {

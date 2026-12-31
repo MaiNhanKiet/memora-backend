@@ -252,6 +252,8 @@ Approved 2026-12-29. Branch `refactor/ordering-v3-refunds`. No table changes. Th
 | R10 | `GET /admin/payments/payout-balance` | `order.manage` | |
 | R11 | `GET /orders/:orderId/payments/:paymentId/receipt` | Buyer | Built from the data. SUCCEEDED only |
 | R12 | `GET /orders/:orderId/invoice` | Buyer | Built from the data, from the deposit on |
+| R13 | `GET /orders/:orderId/documents` | Buyer | The PDF files, section 9.1 |
+| R14 | `GET /admin/orders/:orderId/documents` | `order.read` | Same answer as R13 |
 
 Dropped: `GET /orders/:orderId/refund-destinations` and `GET /admin/payments/refund-destinations` (R3), `payouts` list (R1), `refund-limit` (R3), `settlement-evidence` (R8 with the common file upload), `refund-requests` (R4), `payouts/:id/refresh` and `reconcile` (R7).
 
@@ -265,3 +267,15 @@ Dropped: `GET /orders/:orderId/refund-destinations` and `GET /admin/payments/ref
 - Money of another amount (5a, W1) has no payment of its own yet, so nothing could be refunded. When such a deposit is closed by the sweep or by a cancel, the payment takes the amount that really came, SUCCEEDED, the order goes to REFUND_PENDING and the audit log keeps the amount that was asked for. From there it is refunded like late money.
 - `openRefund` and `refundableOf` in `ordering/shared` are the only way to make a REFUND row; 5b uses them too.
 - `PAYOS_BASE_URL` of 5a is used for payouts too; `VIETQR_BASE_URL` optional for the bank list. Tests use the local stand-ins only.
+
+### 9.1. PDF receipts and invoices
+
+Approved 2026-12-31. Branch `feat/ordering-order-papers`. Code in `ordering/order-documents`.
+
+- Every DEPOSIT and BALANCE payment that succeeded has one PDF: an `INVOICE` when it leaves nothing to pay, else a `RECEIPT`. It says what the order was right after that payment, also when it is made later. Refunds and service fees have none.
+- One row in `ordering.order_documents` per payment (migration `20261231150000_order_documents`). The file is a private `DOCUMENT` asset in `private/documents/<year>/`, never written again.
+- It is made after the commit of the payment, twice at most, and never stops the payment. The notice `PAYMENT_SUCCEEDED` or `DELIVERY_BOOKED` of the customer waits for it and its email brings the file. No email is added. When the file cannot be made, the email goes without it.
+- A file that is missing is made when somebody opens R13 or R14. Nothing scans for them.
+- R13 and R14 answer `[{ documentId, paymentId, documentType, issuedAt, fileName, sizeBytes, url, urlExpiresAt }]`, oldest first. The link lives 10 minutes. `503 ORDER_DOCUMENTS_UNAVAILABLE` when the storage does not answer.
+- `COMMERCE_WEB_BASE_URL` (optional) puts a QR code to `/orders/:orderId` on the paper.
+- It is a paper of the shop, not the electronic invoice of the tax office, and it says so.

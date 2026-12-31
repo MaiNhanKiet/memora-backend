@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { PlatformSettings } from '../../../shared/experience-grpc/platform-settings';
+import { OrderDocuments } from '../../order-documents/application/order-documents';
 import {
   PAYMENT_LINKS,
   type PaymentLinks,
@@ -23,6 +24,7 @@ export class BalanceSettlement {
     private readonly qrs: PaymentQrs,
     private readonly settings: PlatformSettings,
     private readonly notices: BalanceNotices,
+    private readonly documents: OrderDocuments,
   ) {}
 
   /** `isFinal`: PayOS takes no more money for this code. The webhook does not say it. */
@@ -37,8 +39,13 @@ export class BalanceSettlement {
       cutoffTime,
       now,
     });
-    if (receipt.kind === 'APPLIED') this.notices.paid(receipt, money.amountVnd);
-    else if (receipt.kind === 'LATE') {
+    if (receipt.kind === 'APPLIED') {
+      this.notices.paid(
+        receipt,
+        money.amountVnd,
+        this.documents.issue(receipt.order.orderId, receipt.paymentId),
+      );
+    } else if (receipt.kind === 'LATE') {
       const { order, paymentId } = receipt;
       this.notices.refundNeeded(
         order,

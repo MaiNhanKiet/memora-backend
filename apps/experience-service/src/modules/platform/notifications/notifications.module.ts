@@ -2,6 +2,8 @@ import { Logger, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { QueueRedisEnv } from '@app/config';
 import { IamGrpcModule } from '../../shared/iam-grpc/iam-grpc.module';
+import { AssetsModule } from '../assets/assets.module';
+import { EmailAttachments } from './application/email-attachments';
 import {
   InboxSignals,
   NOTIFICATION_REALTIME_PUBLISHER,
@@ -67,7 +69,7 @@ function createRealtimePublisher(
 
 /** `platform.notifications`: the inbox, sending a notice, and its email. */
 @Module({
-  imports: [IamGrpcModule],
+  imports: [IamGrpcModule, AssetsModule],
   controllers: [NotificationGrpcController],
   providers: [
     PrismaNotificationRepository,
@@ -95,6 +97,7 @@ function createRealtimePublisher(
       provide: NOTIFICATION_EMAIL_WAKEUP,
       useExisting: NotificationEmailScheduler,
     },
+    EmailAttachments,
     InboxSignals,
     InboxUseCases,
     SendNotificationUseCase,

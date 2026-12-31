@@ -4,6 +4,7 @@ import {
   ORDER_DOCUMENT_SERVICE_NAME,
   PAYMENT_STAFF_SERVICE_NAME,
   type ManualRefundRequest,
+  type OrderDocumentList,
   type OrderInvoice,
   type OrderPaymentRequest,
   type OrderRequest,
@@ -98,5 +99,17 @@ export class RefundGrpcController {
   @GrpcMethod(ORDER_DOCUMENT_SERVICE_NAME, 'GetOrderInvoice')
   getOrderInvoice(request: OrderRequest): Promise<OrderInvoice> {
     return this.documents.invoice(request);
+  }
+
+  @GrpcMethod(ORDER_DOCUMENT_SERVICE_NAME, 'ListOrderDocuments')
+  listOrderDocuments(request: OrderRequest): Promise<OrderDocumentList> {
+    return this.documents.files(request);
+  }
+
+  @GrpcMethod(PAYMENT_STAFF_SERVICE_NAME, 'ListStaffOrderDocuments')
+  listStaffOrderDocuments({
+    orderId,
+  }: OrderStaffRequest): Promise<OrderDocumentList> {
+    return this.documents.filesForStaff(orderId);
   }
 }
