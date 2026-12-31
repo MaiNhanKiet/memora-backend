@@ -146,7 +146,7 @@ Cancelling and shortages:
 
 - Every 10 seconds each Commerce instance looks for rings of PROCESSING orders that have everything (the rule of `ringBlocks`) and never had a work order, the earliest deposit first. So it does not matter what came last: the deposit, the confirmed engraving, the missing stones or the blank from the workshop. The checks of W3 are repeated under the locks of W3, so two instances or a Manager at the same moment make one work order.
 - Jeweler: of a Custom ring the one who reviewed the design, while they are active; else the fewest open work orders, then the longest without new work. The only Manager comes last, because nobody checks their own work (`chooseJeweler`, also used by repairs).
-- `dueDate`: the day of the quote, or for a Preset ring the day the order page shows. `assigned_by_user_id` is empty, which means the system. `WORK_ORDER_ASSIGNED` as in W3. A Manager changes Jeweler, date and instructions with W6.
+- `dueDate`: the day of the quote, or for a Preset ring the day the order page shows. `assigned_by_user_id` is empty, which means the system. Migration `20261231130000_work_order_given_by_system` allows that for new rings; without it the database refuses every one of them. `WORK_ORDER_ASSIGNED` as in W3. A Manager changes Jeweler, date and instructions with W6.
 - A ring that is made again is left to W3: a Manager looks at the reason first.
 - No active Jeweler: the ring stays PREPARING and the Managers get "ready to give out" once per ring. While the setting is on they do not get it when a customer confirms an engraving. IAM or Experience away: the next run tries again.
 
