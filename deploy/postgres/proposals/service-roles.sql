@@ -1,8 +1,7 @@
 -- REVIEW ONLY. CI/CD step 4 does not execute this file.
 -- For the V3 database: run it after the migrations of IAM, Experience and Commerce, and again after a
--- migration that adds a schema. Roles belong to the whole server, their rights to one database, so the
--- rights in the old database memora do not count here.
--- Connect to database memora_v3 as the bootstrap superuser that owns the service schemas.
+-- migration that adds a schema. Roles belong to the whole server, their rights to one database.
+-- Connect to database memora as the bootstrap superuser that owns the service schemas.
 -- deploy/infra/compose.yaml defaults that user to memora. This script stops if the
 -- live owner is different. It does not remove existing grants and does not change owners.
 -- Set passwords from the secret store after review. Do not put passwords in this file.
@@ -26,8 +25,8 @@ DECLARE
   service_schemas text[];
   wrong_owners integer;
 BEGIN
-  IF current_database() <> 'memora_v3' THEN
-    RAISE EXCEPTION 'connect to database memora_v3 before applying service roles';
+  IF current_database() <> 'memora' THEN
+    RAISE EXCEPTION 'connect to database memora before applying service roles';
   END IF;
 
   IF NOT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) THEN
@@ -105,8 +104,8 @@ BEGIN
 END
 $$;
 
-GRANT CONNECT ON DATABASE memora_v3 TO commerce_app, experience_app;
-GRANT CONNECT ON DATABASE memora_v3 TO commerce_migrate, experience_migrate;
+GRANT CONNECT ON DATABASE memora TO commerce_app, experience_app;
+GRANT CONNECT ON DATABASE memora TO commerce_migrate, experience_migrate;
 
 DO $$
 DECLARE

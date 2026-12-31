@@ -1,5 +1,5 @@
 -- Read-only review. CI/CD step 4 does not execute this file.
--- Do not insert, update, or delete. Run while connected to database memora_v3.
+-- Do not insert, update, or delete. Run while connected to database memora.
 -- Section A can run before any role is created. Section B runs after service-roles.sql.
 
 BEGIN;
@@ -116,7 +116,7 @@ SELECT datname,
        datname,
        COALESCE(datacl::text, '(default)')
 FROM pg_database
-WHERE datname = 'memora_v3'
+WHERE datname = 'memora'
 ORDER BY object_kind, schema_name;
 
 -- A5. Default privileges that would affect future tables.

@@ -26,15 +26,15 @@ fi
 printf 'NODE_ENV=production\n' > "$TMP/secrets/gateway.env"
 cat > "$TMP/secrets/iam.env" <<'EOF'
 NODE_ENV=production
-IAM_DATABASE_URL=postgresql://memora:not-a-real-password@postgres:5432/memora_v3?schema=iam
+IAM_DATABASE_URL=postgresql://memora:not-a-real-password@postgres:5432/memora?schema=iam
 EOF
 cat > "$TMP/secrets/commerce.env" <<'EOF'
 NODE_ENV=production
-COMMERCE_DATABASE_URL=postgresql://commerce_app:not-a-real-password@postgres:5432/memora_v3
+COMMERCE_DATABASE_URL=postgresql://commerce_app:not-a-real-password@postgres:5432/memora
 EOF
 cat > "$TMP/secrets/experience.env" <<'EOF'
 NODE_ENV=production
-EXPERIENCE_DATABASE_URL=postgresql://experience_app:not-a-real-password@postgres:5432/memora_v3
+EXPERIENCE_DATABASE_URL=postgresql://experience_app:not-a-real-password@postgres:5432/memora
 EOF
 
 cat > "$TMP/backend/release.env" <<EOF
@@ -105,29 +105,29 @@ rm -f "$TMP/secrets/commerce.env"
 expect_fail "missing secret" preflight_domain_services | grep -q 'missing'
 cat > "$TMP/secrets/commerce.env" <<'EOF'
 NODE_ENV=production
-COMMERCE_DATABASE_URL=postgresql://commerce_app:replace-with-commerce-app-password@postgres:5432/memora_v3
+COMMERCE_DATABASE_URL=postgresql://commerce_app:replace-with-commerce-app-password@postgres:5432/memora
 EOF
 expect_fail "placeholder password" preflight_domain_services | grep -q 'placeholder'
 cat > "$TMP/secrets/commerce.env" <<'EOF'
 NODE_ENV=production
-COMMERCE_DATABASE_URL=postgresql://postgres:not-a-real-password@postgres:5432/memora_v3
+COMMERCE_DATABASE_URL=postgresql://postgres:not-a-real-password@postgres:5432/memora
 EOF
 expect_fail "superuser name" preflight_domain_services | grep -q 'bootstrap superuser'
 cat > "$TMP/secrets/commerce.env" <<'EOF'
 NODE_ENV=production
-COMMERCE_DATABASE_URL=postgresql://commerce_app:not-a-real-password@postgres:5432/memora_v3
+COMMERCE_DATABASE_URL=postgresql://commerce_app:not-a-real-password@postgres:5432/memora
 EOF
 expect_fail "unverified grants" preflight_domain_services | grep -q 'BLOCKER: domain services stay disabled'
 
 # The settings files must name the database of the release.
-[[ "$(database_of_url 'postgresql://u:p%40ss@postgres:5432/memora_v3?schema=iam')" == "memora_v3" ]]
-[[ "$(database_of_url 'postgresql://u:p@postgres:5432/memora')" == "memora" ]]
-assert_secrets_database memora_v3
-MEMORA_DOMAIN_SERVICES=1 assert_secrets_database memora_v3
-expect_fail "other database" assert_secrets_database memora | grep -q "names database 'memora_v3', but this release needs 'memora'"
-expect_fail "old commerce database" assert_domain_database_url \
-  'postgresql://commerce_app:not-a-real-password@postgres:5432/memora' commerce_app commerce \
-  | grep -q 'database must be memora_v3'
+[[ "$(database_of_url 'postgresql://u:p%40ss@postgres:5432/memora?schema=iam')" == "memora" ]]
+[[ "$(database_of_url 'postgresql://u:p@postgres:5432/other')" == "other" ]]
+assert_secrets_database memora
+MEMORA_DOMAIN_SERVICES=1 assert_secrets_database memora
+expect_fail "other database" assert_secrets_database other | grep -q "names database 'memora', but this release needs 'other'"
+expect_fail "other commerce database" assert_domain_database_url \
+  'postgresql://commerce_app:not-a-real-password@postgres:5432/other' commerce_app commerce \
+  | grep -q 'database must be memora'
 
 write_release_env "$SHA_OLD" "$DIGEST_GATEWAY" "$DIGEST_IAM" "$DIGEST_MIGRATE"
 if grep -q '^COMMERCE_IMAGE=' "$RELEASE_ENV"; then
@@ -154,7 +154,7 @@ if grep -q '^commerce=' "$MEMORA_STATE_DIR/current-release"; then
   exit 1
 fi
 grep -q '^domain_services=0$' "$MEMORA_STATE_DIR/current-release"
-grep -q '^database=memora_v3$' "$MEMORA_STATE_DIR/current-release"
+grep -q '^database=memora$' "$MEMORA_STATE_DIR/current-release"
 
 touch "$TMP/state/infra-ready"
 write_release_env "$SHA_NEW" "$DIGEST_GATEWAY_NEW" "$DIGEST_IAM_NEW" "$DIGEST_MIGRATE_NEW"
@@ -263,21 +263,25 @@ write_release_env "$SHA_NEW" "$DIGEST_GATEWAY" "$DIGEST_IAM" "$DIGEST_MIGRATE" \
   "$DIGEST_COMMERCE" "$DIGEST_EXPERIENCE"
 : > "$TMP/compose.log"
 
-# A release recorded before V3 works on the old database: it never starts on the settings of V3.
+# A release recorded before V3 never starts: its database had the same name and is gone.
 cp "$RELEASE_ENV" "$TMP/before-old-database"
 expect_fail "old release on the V3 database" restore_recorded_release "$TMP/legacy-without-flag" \
-  | grep -q "it works on database 'memora'"
+  | grep -q 'it is from before V3'
 cmp -s "$TMP/before-old-database" "$RELEASE_ENV"
 if [[ -s "$TMP/compose.log" ]]; then
   echo "FAIL a refused release changed containers" >&2
   exit 1
 fi
 
-# With the settings of the old database put back it starts.
+# A V3 release starts only on the settings of its own database.
 cp "$TMP/secrets/iam.env" "$TMP/iam-v3.env"
-sed 's#/memora_v3?#/memora?#' "$TMP/iam-v3.env" > "$TMP/secrets/iam.env"
-restore_recorded_release "$TMP/legacy-without-flag"
+echo 'database=memora' >> "$TMP/legacy-without-flag"
+sed 's#/memora?#/other?#' "$TMP/iam-v3.env" > "$TMP/secrets/iam.env"
+expect_fail "settings of another database" restore_recorded_release "$TMP/legacy-without-flag" \
+  | grep -q "it works on database 'memora'"
 cp "$TMP/iam-v3.env" "$TMP/secrets/iam.env"
+cmp -s "$TMP/before-old-database" "$RELEASE_ENV"
+restore_recorded_release "$TMP/legacy-without-flag"
 if grep -q '^COMMERCE_IMAGE=' "$RELEASE_ENV"; then
   echo "FAIL legacy release without domain_services kept domain images" >&2
   exit 1

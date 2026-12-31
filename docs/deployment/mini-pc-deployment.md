@@ -31,13 +31,13 @@ migrate step for Commerce or Experience: their migration roles
 (`commerce_migrate`, `experience_migrate` in
 `deploy/postgres/proposals/service-roles.sql`) are still a proposal and no migrate image exists
 for them. Until that is decided, a developer applies them by hand **before** deploying a release
-that contains a new folder under `apps/<service>/prisma/migrations-v3*/`. The histories of the old database
-`memora` (`apps/commerce-service/prisma/legacy/`, `apps/*/prisma/migrations/`) are frozen and are never
+that contains a new folder under `apps/<service>/prisma/migrations-v3*/`. The histories of the database
+before V3 (`apps/commerce-service/prisma/legacy/`, `apps/*/prisma/migrations/`) are frozen and are never
 applied again:
 
 1. Connect to the Mini PC network (Tailscale) and use a local `.env` whose
    `COMMERCE_DATABASE_URL` and `EXPERIENCE_DATABASE_URL` point at the
-   server `memora_v3` database with a role that may run DDL on that schema.
+   server `memora` database with a role that may run DDL on that schema.
 2. Check out the release commit, then check what is pending (read-only):
 
    ```bash
@@ -70,7 +70,7 @@ change**:
   `apps/experience-service/prisma/migrations-v3`, `apps/commerce-service/prisma/migrations-v3` and
   `apps/experience-service/prisma/migrations-v3-memory`.
 - **Applied:** the finished, not rolled-back rows of `platform._prisma_migrations`,
-  `catalog._prisma_migrations` and `memory._prisma_migrations` in `memora_v3`.
+  `catalog._prisma_migrations` and `memory._prisma_migrations` in `memora`.
 
 If a shipped migration is not applied, the deploy stops with `pending business migrations` and
 lists them. Production keeps running the previous images. Apply them (steps above), then re-run
@@ -84,29 +84,25 @@ Never run `prisma migrate dev` or `prisma migrate reset` against the server data
 
 ## Moving the server to V3 (once)
 
-V3 uses a new database, `memora_v3`, beside the old `memora`. **Not done yet.** Nothing here runs by itself,
-and a push to `main` before it is finished stops at the checks of the helper, with the old release still running.
-The old database is not changed.
+The V3 database is named `memora`, like the one it replaces. **The deploy is not done yet.** Do not push to `main`
+and do not start the old containers before it: the helper on the server is still the old one, and the old code would
+write into the V3 tables.
 
-1. Reinstall the helper from a `deploy/` copy of the V3 release (`sudo bash deploy/host/install-deploy-helper.sh`).
+Done on 2026-12-31: the old containers stopped, a backup copied off the server, the old data removed, `memora` made
+again with the four V3 migration sets, the IAM seed and the rights of the services.
+
+1. Move the dumps of the old system out of `/opt/memora/backups/postgres`: the names are the same, and the backup
+   deletes `memora-*.dump` after 7 days.
+2. Reinstall the helper from a `deploy/` copy of the V3 release (`sudo bash deploy/host/install-deploy-helper.sh`).
    From here the helper only deploys V3 releases.
-2. Back up: `sudo /opt/memora/bin/memora-deploy backup`. It takes `memora_v3` and, as long as it exists, `memora`.
-3. Create the database as `memora`: `CREATE DATABASE memora_v3;`
-4. Apply the four migration steps above, in that order, as `memora`, then seed the roles and permissions of IAM
-   (`npm run prisma:iam:seed`).
-5. Run `deploy/postgres/proposals/service-roles.sql` in `memora_v3`. The roles keep their passwords: they belong
-   to the server, their rights to one database. Check with `service-roles-review.sql`.
-6. Keep a copy of the settings files, then change the database name to `memora_v3` in `iam.env`, `commerce.env` and
-   `experience.env`, and add what is new in `deploy/secrets/*.env.example`.
-7. The two systems must not share the queues: stop the old containers before the first V3 deploy, and look that
-   nothing waits in Redis DB 2.
-8. Deploy.
+3. Check the rights with `deploy/postgres/proposals/service-roles-review.sql`. After a migration that adds a schema,
+   run `service-roles.sql` again.
+4. Add what is new in `deploy/secrets/*.env.example` to the settings files. The database name does not change.
+5. Look that nothing waits in Redis DB 2, then deploy.
 
-**Going back.** A release remembers its database (`database=` in `/opt/memora/state/current-release`; no line means
-`memora`). The helper does not start a release on the settings of the other database, also not by itself after a
-failed deploy. To go back over this change, put the kept settings files back, then run
-`memora-deploy restore-current` (the first V3 deploy failed) or `memora-deploy rollback` (it had succeeded). What was
-written in `memora_v3` stays there and is not copied to `memora`.
+**Going back.** The helper refuses a release from before V3 (no `database=` line in
+`/opt/memora/state/current-release`), also after a failed deploy: its database is gone. If the first V3 deploy fails,
+correct it and deploy again. Going back to the old system means restoring its backup by hand.
 
 ## First data of an empty V3 system (once)
 
@@ -126,7 +122,7 @@ values that differ from the workbook are listed and left alone. Passwords of new
 ## What it does
 
 1. Preflight (Docker, disk, helper ownership).
-2. Backup Postgres (`pg_dump -Fc`, `memora_v3` and the old `memora` while it exists) + Redis RDB to `/opt/memora/backups`.
+2. Backup Postgres (`pg_dump -Fc`, database `memora`) + Redis RDB to `/opt/memora/backups`.
 3. GHCR login from host `ghcr.env`.
 4. Pull pinned digests (never `latest`).
 5. `docker compose … up -d --pull never` on **backend project only**.
@@ -162,7 +158,7 @@ Do not run these workflows on pull requests. Do not use `memora-cd` for CI.
 1. Confirm GHCR has the Gateway, IAM, and IAM migrate images tagged with the 40-char git SHA. Bootstrap does not require the three newer service images.
 2. Actions → **Bootstrap Mini PC** → Run workflow.
 3. Paste `release_sha` only (images resolve from `:<sha>` tags).
-4. Type `BOOTSTRAP`, and `MIGRATE` if this is an empty `memora_v3` database.
+4. Type `BOOTSTRAP`, and `MIGRATE` if this is an empty `memora` database.
 5. Enable seed/RBAC only for the first empty database.
 
 Live PASS is only after that run is green **and** `/health/ready` succeeds on the Mini PC.

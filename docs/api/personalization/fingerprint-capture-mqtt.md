@@ -2,7 +2,7 @@
 
 Contract for the capture device firmware (ESP32 + AS608). It implements PERSO-007 of `docs/plans/archive/operations-personalization.md` (decision D-P-07, revised; flow revised 2026-11-15: "the capture staff decides"). Production use stays blocked until the AS608 hardware proof (D-P-06).
 
-On `memora_v3` this side is Commerce (`apps/commerce-service/src/modules/personalization/fingerprint-capture`); "Operations" below is its old name. Nothing changed for the device.
+On V3 this side is Commerce (`apps/commerce-service/src/modules/personalization/fingerprint-capture`); "Operations" below is its old name. Nothing changed for the device.
 
 The device never calls an HTTP API. Staff start, review and finish a capture from the store tablet over HTTP (PERSO-005, 006, 026, 027, 008). The device only talks MQTT to the broker, and Operations talks to the same broker.
 

@@ -1,4 +1,4 @@
-// The V3 database (`memora_v3`), read from MEMORA_V3_SCHEMA.sql with `prisma db pull`.
+// The V3 database (`memora`), read from MEMORA_V3_SCHEMA.sql with `prisma db pull`.
 // Commerce owns nine schemas: catalog, pricing, design, ordering, inventory, personalization, production,
 // fulfillment and after_sales; their DDL is in prisma/migrations-v3. The other three are here only because
 // foreign keys point to them: read `iam`, insert into `platform.notifications` and `platform.audit_events`

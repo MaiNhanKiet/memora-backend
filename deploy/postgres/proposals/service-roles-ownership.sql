@@ -1,4 +1,4 @@
--- REVIEW ONLY. Do not apply in CI/CD step 4. For the V3 database memora_v3.
+-- REVIEW ONLY. Do not apply in CI/CD step 4. For the V3 database memora.
 -- service-roles.sql grants DML without taking ownership. ALTER and DROP of those
 -- existing objects still require the current owner, expected to be memora.
 -- Apply this file only after service-roles-review.sql shows every object in the
@@ -16,8 +16,8 @@ DECLARE
   ];
   wrong_owners integer;
 BEGIN
-  IF current_database() <> 'memora_v3' THEN
-    RAISE EXCEPTION 'connect to database memora_v3 before changing ownership';
+  IF current_database() <> 'memora' THEN
+    RAISE EXCEPTION 'connect to database memora before changing ownership';
   END IF;
 
   IF NOT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) THEN

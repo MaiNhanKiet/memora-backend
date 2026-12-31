@@ -64,7 +64,7 @@ npx jest --runInBand --testPathPatterns=live.spec.ts
 Prisma migrate against a **local throwaway** database only:
 
 ```bash
-export IAM_DATABASE_URL='postgresql://USER:PASSWORD@127.0.0.1:5432/memora_v3?schema=iam'
+export IAM_DATABASE_URL='postgresql://USER:PASSWORD@127.0.0.1:5432/memora?schema=iam'
 npm run prisma:iam:migrate:deploy
 ```
 

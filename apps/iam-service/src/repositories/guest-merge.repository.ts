@@ -19,7 +19,7 @@ export type GuestMergeCounts = {
  * one person when they register (`UserRepository.upgradeGuest`).
  *
  * The single approved exception to schema ownership (docs/plans/active/iam-v3-auth.md section 3.4): IAM
- * moves the guest's rows in the other schemas of `memora_v3`, because the move and the deletion of the
+ * moves the guest's rows in the other schemas of the database, because the move and the deletion of the
  * guest must be one transaction. Keep every cross-schema statement of IAM in this file. A new table that
  * points to a customer in `iam.users` needs a line here: until then its foreign key makes the merge fail
  * and roll back, it never loses data.
