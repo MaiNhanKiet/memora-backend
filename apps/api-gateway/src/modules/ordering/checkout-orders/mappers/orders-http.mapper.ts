@@ -107,6 +107,7 @@ export function toOrderPreviewDto(preview: OrderPreview): OrderPreviewDto {
     engravingToken: preview.engravingToken ?? null,
     needsStoreVisit: preview.needsStoreVisit ?? false,
     pricedAt: preview.pricedAt,
+    expectedCompletionDate: preview.expectedCompletionDate ?? null,
   };
 }
 
@@ -147,6 +148,7 @@ export function toOrderFieldsDto(order: OrderDetail): OrderFieldsDto {
     feeBackAtPickupVnd: order.feeBackAtPickupVnd
       ? toSafeInt64(order.feeBackAtPickupVnd)
       : null,
+    expectedCompletionDate: order.expectedCompletionDate ?? null,
     cancelReason: order.cancelReason ?? null,
     createdAt: order.createdAt,
     completedAt: order.completedAt ?? null,

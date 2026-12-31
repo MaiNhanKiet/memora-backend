@@ -227,6 +227,16 @@ export class OrderPreviewDto {
 
   @ApiProperty({ format: 'date-time' })
   pricedAt!: string;
+
+  @ApiProperty({
+    type: String,
+    format: 'date',
+    nullable: true,
+    example: '2027-01-05',
+    description:
+      'When all the rings should be finished if the deposit is paid today. The day of delivery is chosen after that. Null: the days of a fingerprint start when the customer confirms its drawing, or a Custom ring has no quote.',
+  })
+  expectedCompletionDate!: string | null;
 }
 
 export class OrderEngravingDto extends EngravingContentDto {
@@ -375,7 +385,7 @@ export class OrderRingDto {
     nullable: true,
     example: '2027-01-15',
     description:
-      'When the ring should be finished: the day of the quote, or a later one the customer was told. Null for a ring without a quote.',
+      'When the ring should be finished. Custom: the day of the quote, or a later one the customer was told. Preset: the working days of the setting `preset_completion_days` after the deposit, or after the fingerprint was confirmed. Null before that.',
   })
   expectedCompletionDate!: string | null;
 
@@ -622,6 +632,16 @@ export class OrderFieldsDto {
       'With COLLECT_AT_STORE: the delivery fee that goes back when the customer comes for the rings, because the store did not manage the delivery',
   })
   feeBackAtPickupVnd!: number | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'date',
+    nullable: true,
+    example: '2027-01-05',
+    description:
+      'When the ring that is finished last should be ready. Null while one of the rings has no day.',
+  })
+  expectedCompletionDate!: string | null;
 
   @ApiProperty({ type: String, nullable: true, example: 'Quá hạn cọc' })
   cancelReason!: string | null;

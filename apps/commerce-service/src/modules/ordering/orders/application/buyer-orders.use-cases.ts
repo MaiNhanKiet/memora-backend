@@ -75,7 +75,9 @@ export class BuyerOrdersUseCases {
     ringItemId,
   }: OrderRingRequest): Promise<OrderRing> {
     const { customerId } = requireBuyer(actor);
-    const order = await this.orders.require(orderId, customerId);
+    const order = await this.orders.withDays(
+      await this.orders.require(orderId, customerId),
+    );
     const ring = order.rings.find(({ id }) => id === ringItemId.toLowerCase());
     if (!ring) throw refusal(ORDER_REASONS.RING_NOT_FOUND);
     return this.orders.show((viewer) => toOrderRing(order, ring, viewer));

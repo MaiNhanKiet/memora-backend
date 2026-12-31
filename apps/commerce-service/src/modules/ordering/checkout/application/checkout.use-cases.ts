@@ -26,6 +26,7 @@ import { codeOf } from '../../../shared/experience-grpc/asset-files';
 import { AssetLinks } from '../../../shared/experience-grpc/asset-links';
 import { PlatformSettings } from '../../../shared/experience-grpc/platform-settings';
 import { requireBuyer } from '../../../shared/buyer';
+import { completionRules } from '../../shared/application/completion-rules';
 import { readRecipient } from '../../shared/application/fulfillment-choice';
 import { refusal } from '../../shared/application/order-errors';
 import { toOrderPayment } from '../../shared/application/order-view';
@@ -42,6 +43,7 @@ import {
   type DrawnEngraving,
   type DrawnLine,
 } from '../domain/drawn-engraving';
+import { expectedCompletionDay } from '../domain/expected-completion';
 import type { NewOrder, OrderedLine } from '../domain/new-order';
 import { ARTWORK_FILES, type ArtworkFiles } from './artwork-files.port';
 import { AssessCheckout } from './assess-checkout';
@@ -94,7 +96,10 @@ export class CheckoutUseCases {
         drawn.find(({ line }) => line === item.line)?.engravings,
       ),
     );
-    await this.market.attachUrls(links.all);
+    const [rules] = await Promise.all([
+      completionRules(this.settings),
+      this.market.attachUrls(links.all),
+    ]);
     return {
       items,
       amounts,
@@ -106,6 +111,11 @@ export class CheckoutUseCases {
         line.engravings?.some((engraving) => isTakenInStore({ engraving })),
       ),
       pricedAt: catalog.at.toISOString(),
+      expectedCompletionDate: expectedCompletionDay(
+        lines.map(({ line }) => line),
+        catalog.at,
+        rules,
+      ),
     };
   }
 

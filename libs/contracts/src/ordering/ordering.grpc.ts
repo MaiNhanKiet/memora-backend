@@ -331,6 +331,8 @@ export interface OrderPreview {
   engravingToken?: string;
   needsStoreVisit?: boolean;
   pricedAt: string;
+  /** `YYYY-MM-DD`, if the deposit is paid today. Absent with a fingerprint or without a quote. */
+  expectedCompletionDate?: string;
 }
 
 export interface OrderPayment {
@@ -421,7 +423,7 @@ export interface OrderRing {
   priceLines?: PriceEstimateLine[];
   quoteId?: string;
   serialNo?: string;
-  /** `YYYY-MM-DD`. The day the customer was told; a ring without a quote has none. */
+  /** `YYYY-MM-DD`. Of a Preset absent before the deposit and before its fingerprint is confirmed. */
   expectedCompletionDate?: string;
   /** From the day the customer has the ring. */
   warrantyExpiresAt?: string;
@@ -478,6 +480,8 @@ export interface OrderDetail {
   dayCancelledByStore?: string;
   /** With COLLECT_AT_STORE: the delivery fee that goes back when the customer comes for the rings. */
   feeBackAtPickupVnd?: string;
+  /** `YYYY-MM-DD`, of the ring that is finished last. Absent while one of them has no day. */
+  expectedCompletionDate?: string;
 }
 
 export interface OrderListRequest {

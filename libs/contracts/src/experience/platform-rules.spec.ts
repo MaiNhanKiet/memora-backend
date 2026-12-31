@@ -12,8 +12,8 @@ import {
 } from './settings.registry';
 
 describe('settings registry', () => {
-  it('has the 23 V3 keys, each with a default that follows its own rule', () => {
-    expect(SETTING_KEYS).toHaveLength(23);
+  it('has the 24 V3 keys, each with a default that follows its own rule', () => {
+    expect(SETTING_KEYS).toHaveLength(24);
     for (const key of SETTING_KEYS) {
       expect(parseSettingValue(key, SETTINGS[key].defaultValue)).toEqual(
         SETTINGS[key].defaultValue,
@@ -38,6 +38,7 @@ describe('settings registry', () => {
     ['delivery_same_day_cutoff_time', '00:00'],
     ['ai_generation_design_limit', 0],
     ['claim_sla_days', { decision: 1, inspection: 60 }],
+    ['preset_completion_days', { plain: 1, engraved: 60 }],
     ['store_holidays', ['2027-02-05', '2028-02-29']],
     ['store_contact', { name: 'Memora', address: 'A', phone: '0900000000' }],
     ['store_contact', { name: 'Memora', address: 'A', phone: null }],
@@ -62,6 +63,8 @@ describe('settings registry', () => {
     ['claim_pickup_qr_days', 0],
     ['claim_sla_days', { decision: 0, inspection: 3 }],
     ['claim_sla_days', { decision: 2 }],
+    ['preset_completion_days', { plain: 0, engraved: 5 }],
+    ['preset_completion_days', { plain: 3 }],
     ['store_holidays', '2027-02-05'],
     ['store_holidays', ['2027-02-30']],
     ['store_holidays', ['05/02/2027']],

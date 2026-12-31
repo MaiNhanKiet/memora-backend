@@ -11,8 +11,10 @@ import { AssetFiles } from '../../../shared/experience-grpc/asset-files';
 import { AssetLinks } from '../../../shared/experience-grpc/asset-links';
 import { PlatformSettings } from '../../../shared/experience-grpc/platform-settings';
 import { vietnamDate } from '../../../shared/vietnam-day';
+import { isPreset, withCompletionDays } from '../domain/completion-day';
 import { deliveryProgress } from '../domain/delivery-progress';
-import type { StoredOrder } from '../domain/stored-order';
+import { depositOfOrder, type StoredOrder } from '../domain/stored-order';
+import { completionRules } from './completion-rules';
 import { failureLimit } from './failure-limit';
 import { refusal } from './order-errors';
 import { ORDER_READER, type OrderReader } from './order-reader.port';
@@ -55,9 +57,10 @@ export class OrderViews {
     const cutoffTime = await this.cutoffTime(order);
     const sameDayUntil = await this.sameDayUntil(order, new Date());
     const reworkNotes = isStaff ? await this.orders.reworkNotes(order.id) : [];
+    const dated = await this.withDays(order);
     return this.show(
       (viewer) =>
-        toOrderDetail(order, {
+        toOrderDetail(dated, {
           ...viewer,
           maxFailures,
           cutoffTime,
@@ -66,6 +69,15 @@ export class OrderViews {
         }),
       isStaff,
     );
+  }
+
+  /** With the day each ring should be finished. */
+  async withDays(order: StoredOrder): Promise<StoredOrder> {
+    if (!depositOfOrder(order)?.paidAt || !order.rings.some(isPreset)) {
+      return order;
+    }
+    const rules = await this.orNothing(() => completionRules(this.settings));
+    return rules ? withCompletionDays(order, rules) : order;
   }
 
   /** Whether anybody drives this afternoon is said when the customer asks. */

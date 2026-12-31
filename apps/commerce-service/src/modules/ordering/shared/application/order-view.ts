@@ -18,6 +18,7 @@ import {
   toWirePlacement,
 } from '../../../shared/ring-designs/wire-placement';
 import type { ReworkNote } from '../../../shared/ring-production/rework-notes';
+import { lastCompletionDay } from '../domain/completion-day';
 import { customerActions, type OrderTodo } from '../domain/customer-actions';
 import {
   deliveryProgress,
@@ -110,6 +111,9 @@ export function toOrderDetail(
     feeBackAtPickupVnd: actions.includes('COLLECT_AT_STORE')
       ? feeBackAtPickup(order)
       : undefined,
+    expectedCompletionDate: lastCompletionDay(
+      order.rings.map(({ promisedDay }) => promisedDay),
+    ),
   };
 }
 
