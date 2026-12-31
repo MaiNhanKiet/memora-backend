@@ -30,6 +30,7 @@ import {
 import type { ShortOrder } from '../../../shared/stock-levels/write-shortages';
 import { refundableOf } from '../domain/refundable';
 import { openRefund, toStored } from './open-refund';
+import { depositKeepableFrom } from './unclaimed-order';
 
 /** The deposit is paid and the order is not received yet. */
 const CANCELLABLE: ReadonlySet<string> = new Set([
@@ -54,6 +55,8 @@ export interface CancelledPaidOrder {
   /** What the customer had paid, without what went back before. */
   readonly paidVnd: bigint;
   readonly refundVnd: bigint;
+  /** Nobody came for the rings, so this much of the deposit stays with the store. */
+  readonly keptDepositVnd?: bigint;
   /** Orders that miss a part since the stock of this one was given out. */
   readonly shortOrders: readonly ShortOrder[];
   readonly endedWork: readonly EndedWork[];
@@ -97,7 +100,13 @@ export async function cancelPaidOrder(
   if (isRefunding) return { refused: ORDER_REASONS.REFUND_OPEN };
   const paidVnd = refundableOf(stored);
   const amountVnd = refundVnd ?? paidVnd;
-  if (amountVnd < paidVnd && !customerAgreed) {
+  const keptVnd = paidVnd - amountVnd;
+  const isUnclaimed =
+    keptVnd > 0n &&
+    !customerAgreed &&
+    keptVnd <= depositOf(stored) &&
+    isPast(await depositKeepableFrom(tx, order.id), now);
+  if (keptVnd > 0n && !customerAgreed && !isUnclaimed) {
     return { refused: ORDER_REASONS.CANCEL_NEEDS_CUSTOMER_AGREEMENT };
   }
   if (amountVnd > paidVnd) return { refused: ORDER_REASONS.REFUND_TOO_MUCH };
@@ -161,7 +170,7 @@ export async function cancelPaidOrder(
       refund_vnd: [null, Number(amountVnd)],
       ...(amountVnd < paidVnd && {
         paid_vnd: [null, Number(paidVnd)],
-        customer_agreed: [null, true],
+        [isUnclaimed ? 'unclaimed' : 'customer_agreed']: [null, true],
       }),
       ...(endedDays > 0 && { ended_deliveries: [null, endedDays] }),
     },
@@ -180,10 +189,23 @@ export async function cancelPaidOrder(
   return {
     paidVnd,
     refundVnd: amountVnd,
+    ...(isUnclaimed && { keptDepositVnd: keptVnd }),
     shortOrders,
     endedWork,
     shortenedTrip,
   };
+}
+
+function depositOf(payments: ReturnType<typeof toStored>): bigint {
+  return payments.reduce(
+    (sum, { type, status, amountVnd }) =>
+      type === 'DEPOSIT' && status === 'SUCCEEDED' ? sum + amountVnd : sum,
+    0n,
+  );
+}
+
+function isPast(from: Date | undefined, now: Date): boolean {
+  return from !== undefined && from <= now;
 }
 
 /** The rings the parts are in are lost. Once they are made again the order is not DELIVERY_FAILED. */

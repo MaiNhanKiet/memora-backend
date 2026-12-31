@@ -175,6 +175,17 @@ export class PlaceOrderBodyDto extends IntersectionType(
   @IsOptional()
   @IsBoolean()
   storeVisitAccepted?: boolean;
+
+  @ApiPropertyOptional({
+    example: 60,
+    description:
+      '`unclaimedOrderDays` of the preview, once the customer agreed to it. Always required: without it, or with another number, the answer is `ORDER_TERMS_NOT_ACCEPTED`.',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(365)
+  acceptedUnclaimedDays?: number;
 }
 
 export class ChangeFulfillmentBodyDto extends IntersectionType(

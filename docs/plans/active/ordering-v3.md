@@ -228,6 +228,7 @@ Open shortages are part of `GET /orders/:orderId` and `GET /admin/orders/:orderI
 
 - From PROCESSING, READY_FOR_FULFILLMENT, DELIVERY_FAILED. PENDING_DEPOSIT: cancelled like O7, no refund. Others 409.
 - `refundAmountVnd` from 0 to what can be refunded. Less than all of it needs `customerAgreed: true` (412 `CANCEL_NEEDS_CUSTOMER_AGREEMENT`); the agreement goes to the audit log.
+- Rings nobody takes (approved 2026-12-31): the preview gives `unclaimedOrderDays` (setting, 60), the customer agrees and `POST /orders` sends it back as `acceptedUnclaimedDays` (412 `ORDER_TERMS_NOT_ACCEPTED`). It is kept as the event `ORDER_TERMS_ACCEPTED`, so a later change of the setting does not touch the order. When a ready order waits for its customer that long without any event of the order, its deliveries or requests, a Manager may cancel it and keep at most the deposit without `customerAgreed`. `GET /admin/orders/:orderId` shows the date as `depositKeepableFrom`. Nothing is cancelled by itself. The reminders of day 3, 7 and 14 say what is still to pay.
 - In one transaction: RESERVED stock released (waiting rings served), open shortages closed, workshop blanks and work orders by step 6, order REFUND_PENDING with one PENDING refund (source: the paid deposit), or CANCELLED at once when nothing is refunded. Rings keep their last status, designs stay ORDERED.
 - A refund that is already open: 409.
 - Order CANCELLED when the refund succeeded (5c). `ORDER_CANCELLED` to the customer when the shop cancels (email because they paid), `REFUND_PAID` when the money is back.

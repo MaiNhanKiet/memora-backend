@@ -11,6 +11,8 @@ export interface WaitingOrder {
   readonly since: Date;
   /** It is fetched in the store. Otherwise the customer has to pick a day. */
   readonly isCollected: boolean;
+  /** Still to pay. 0 or less: nothing. */
+  readonly remainingVnd: bigint;
 }
 
 export interface HandoverRepository {

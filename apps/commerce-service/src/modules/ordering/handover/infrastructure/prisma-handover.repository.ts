@@ -154,7 +154,7 @@ export class PrismaHandoverRepository implements HandoverRepository {
     });
   }
 
-  listWaiting({
+  async listWaiting({
     inStoreBy,
     maxFailures,
     limit,
@@ -165,7 +165,9 @@ export class PrismaHandoverRepository implements HandoverRepository {
     const next = afterId
       ? Prisma.sql`AND o.id > ${afterId}::uuid`
       : Prisma.empty;
-    return this.prisma.$queryRaw<WaitingOrder[]>`
+    const rows = await this.prisma.$queryRaw<
+      Omit<WaitingOrder, 'remainingVnd'>[]
+    >`
       SELECT o.id AS "orderId", o.order_code AS "orderCode",
         o.customer_id AS "customerId", stay.since,
         ${isCollected(maxFailures)} AS "isCollected"
@@ -182,6 +184,19 @@ export class PrismaHandoverRepository implements HandoverRepository {
       WHERE ${WAITS_FOR_CUSTOMER} AND stay.since <= ${inStoreBy} ${next}
       ORDER BY o.id
       LIMIT ${limit}`;
+    const waiting: WaitingOrder[] = [];
+    for (const row of rows) {
+      const { orderId } = row;
+      const order = await this.prisma.orders.findUniqueOrThrow({
+        where: { id: orderId },
+      });
+      const payments = await this.prisma.payments.findMany({
+        where: { order_id: orderId },
+      });
+      const remainingVnd = await remainingOf(this.prisma, { order, payments });
+      waiting.push({ ...row, remainingVnd });
+    }
+    return waiting;
   }
 }
 

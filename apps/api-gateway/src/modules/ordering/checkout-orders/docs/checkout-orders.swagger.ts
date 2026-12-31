@@ -86,7 +86,7 @@ export function ApiPlaceOrderDocs() {
     }),
     ApiPreconditionFailedResponse({
       description:
-        '`ORDER_ITEMS_NOT_AVAILABLE`: `details` holds all the `issues` of the preview. `ORDER_ENGRAVING_NOT_CONFIRMED`: send `engravingToken` and `engravingConfirmed`. `ORDER_STORE_VISIT_NOT_ACCEPTED`: send `storeVisitAccepted`.',
+        '`ORDER_ITEMS_NOT_AVAILABLE`: `details` holds all the `issues` of the preview. `ORDER_ENGRAVING_NOT_CONFIRMED`: send `engravingToken` and `engravingConfirmed`. `ORDER_STORE_VISIT_NOT_ACCEPTED`: send `storeVisitAccepted`. `ORDER_TERMS_NOT_ACCEPTED`: send `unclaimedOrderDays` of a new preview as `acceptedUnclaimedDays`.',
     }),
     audioSilent(),
   );

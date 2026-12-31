@@ -103,6 +103,8 @@ message OrderPlaceRequest {
   bool store_visit_accepted = 10;
   string return_url = 11;
   string cancel_url = 12;
+  // `unclaimed_order_days` of the preview: the customer agreed to it.
+  int32 accepted_unclaimed_days = 13;
 }
 
 message OrderAmounts {
@@ -167,6 +169,9 @@ message OrderPreview {
   // YYYY-MM-DD. When every ring is finished if the deposit is paid today. Absent with a fingerprint, which
   // is engraved after the customer confirmed it, and with a Custom ring without a quote.
   optional string expected_completion_date = 9;
+  // Rings that are ready and that nobody pays for or takes in so many days: the store may cancel the order
+  // and keep the deposit. The customer agrees to it and sends the number back with the order.
+  int32 unclaimed_order_days = 10;
 }
 
 message PlacedOrder {
@@ -336,6 +341,9 @@ message OrderDetail {
   optional int64 fee_back_at_pickup_vnd = 23;
   // YYYY-MM-DD. Of the ring that is finished last. Absent while one of them has no day.
   optional string expected_completion_date = 24;
+  // Staff only. From then on the order can be cancelled without giving the deposit back. Absent: the
+  // customer did not agree to it, or the order does not wait for them.
+  optional string deposit_keepable_from = 25;
 }
 
 message OrderShortage {

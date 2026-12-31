@@ -106,7 +106,7 @@ export class CancelOrderUseCase {
         cancelled.details,
       );
     }
-    this.tell(order, cancelled.paidVnd);
+    this.tell(order, cancelled.paidVnd, cancelled.keptDepositVnd);
     this.shortageNotices.opened(cancelled.shortOrders);
     this.workNotices.orderCancelled(cancelled.endedWork);
     this.deliveryNotices.tripShortened(cancelled.shortenedTrip);
@@ -131,7 +131,11 @@ export class CancelOrderUseCase {
   }
 
   /** With an email when the customer had paid. */
-  private tell({ id, orderCode, customer }: StoredOrder, paidVnd?: bigint) {
+  private tell(
+    { id, orderCode, customer }: StoredOrder,
+    paidVnd?: bigint,
+    keptDepositVnd?: bigint,
+  ) {
     void this.notices.send({
       eventKey: `order:${id}:cancelled`,
       notificationType: 'ORDER_CANCELLED',
@@ -140,6 +144,9 @@ export class CancelOrderUseCase {
         orderCode,
         actionPath: `/orders/${id}`,
         ...(paidVnd !== undefined && { paidAmount: vnd(paidVnd) }),
+        ...(keptDepositVnd !== undefined && {
+          keptAmount: vnd(keptDepositVnd),
+        }),
       },
     });
   }

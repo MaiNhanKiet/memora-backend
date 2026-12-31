@@ -58,6 +58,7 @@ export function toAdminOrderDto(
           email: customer.email ?? null,
         }
       : null,
+    depositKeepableFrom: order.depositKeepableFrom ?? null,
     rings: (order.rings ?? []).map(toAdminOrderRingDto),
     payments: (order.payments ?? []).map(toAdminOrderPaymentDto),
     shortages: (order.shortages ?? []).map(toAdminOrderShortageDto),

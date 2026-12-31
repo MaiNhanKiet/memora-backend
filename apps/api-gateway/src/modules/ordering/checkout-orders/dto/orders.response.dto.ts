@@ -237,6 +237,13 @@ export class OrderPreviewDto {
       'When all the rings should be finished if the deposit is paid today. The day of delivery is chosen after that. Null: the days of a fingerprint start when the customer confirms its drawing, or a Custom ring has no quote.',
   })
   expectedCompletionDate!: string | null;
+
+  @ApiProperty({
+    example: 60,
+    description:
+      'Rings that are ready and that nobody pays for or takes in so many days: the store may cancel the order and keep the deposit. Show it, let the customer agree and send it as `acceptedUnclaimedDays`.',
+  })
+  unclaimedOrderDays!: number;
 }
 
 export class OrderEngravingDto extends EngravingContentDto {

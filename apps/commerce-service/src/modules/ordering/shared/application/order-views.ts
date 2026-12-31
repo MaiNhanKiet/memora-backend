@@ -57,6 +57,9 @@ export class OrderViews {
     const cutoffTime = await this.cutoffTime(order);
     const sameDayUntil = await this.sameDayUntil(order, new Date());
     const reworkNotes = isStaff ? await this.orders.reworkNotes(order.id) : [];
+    const depositKeepableFrom = isStaff
+      ? await this.orders.depositKeepableFrom(order.id)
+      : undefined;
     const dated = await this.withDays(order);
     return this.show(
       (viewer) =>
@@ -66,6 +69,7 @@ export class OrderViews {
           cutoffTime,
           sameDayUntil,
           reworkNotes,
+          depositKeepableFrom,
         }),
       isStaff,
     );

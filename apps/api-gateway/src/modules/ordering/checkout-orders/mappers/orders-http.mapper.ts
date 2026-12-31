@@ -92,6 +92,7 @@ export function toPlaceFields(
     engravingToken: body.engravingToken ?? undefined,
     engravingConfirmed: body.engravingConfirmed ?? false,
     storeVisitAccepted: body.storeVisitAccepted ?? false,
+    acceptedUnclaimedDays: body.acceptedUnclaimedDays,
     returnUrl: body.returnUrl,
     cancelUrl: body.cancelUrl,
   };
@@ -108,6 +109,7 @@ export function toOrderPreviewDto(preview: OrderPreview): OrderPreviewDto {
     needsStoreVisit: preview.needsStoreVisit ?? false,
     pricedAt: preview.pricedAt,
     expectedCompletionDate: preview.expectedCompletionDate ?? null,
+    unclaimedOrderDays: preview.unclaimedOrderDays,
   };
 }
 

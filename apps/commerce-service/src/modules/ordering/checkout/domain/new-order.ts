@@ -43,5 +43,7 @@ export interface NewOrder {
   readonly deliveryFeeVnd: bigint;
   readonly depositVnd: bigint;
   readonly depositExpiresAt: Date;
+  /** `unclaimed_order_days` the customer agreed to. */
+  readonly unclaimedDays: number;
   readonly placedAt: Date;
 }
