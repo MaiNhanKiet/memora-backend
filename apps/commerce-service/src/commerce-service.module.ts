@@ -18,6 +18,7 @@ import { OrderingModule } from './modules/ordering/ordering.module';
 import { PersonalizationModule } from './modules/personalization/personalization.module';
 import { PricingModule } from './modules/pricing/pricing.module';
 import { ProductionModule } from './modules/production/production.module';
+import { ReadyRingsModule } from './modules/shared/ring-readiness/ready-rings.module';
 import { DatabaseModule } from './persistence/database.module';
 import { PrismaModule } from './persistence/prisma/prisma.module';
 
@@ -38,6 +39,7 @@ import { PrismaModule } from './persistence/prisma/prisma.module';
     PersonalizationModule,
     OrderingModule,
     ProductionModule,
+    ReadyRingsModule,
     FulfillmentModule,
     AfterSalesModule,
   ],

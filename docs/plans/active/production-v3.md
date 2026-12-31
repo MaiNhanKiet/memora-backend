@@ -104,7 +104,7 @@ Confirmation (E1 to E5):
 | J5 | `POST /production/work-orders/:id/complete` | `production.execute` | Own check done, sent to the Manager |
 
 - W3 (PRO-01): order PROCESSING, all parts held or the workshop blank QC_PASSED, all engravings CONFIRMED, no open work order. 412 with everything that is missing. Ring and work order ASSIGNED in one transaction. `WORK_ORDER_ASSIGNED`.
-- Decided 31/12/2026: the system gives out new rings by itself while the setting `auto_assign_work` is on (default). See 3.2. W3 stays for the rest.
+- Decided 31/12/2026: after a step of the customer the system gives out new rings by itself while the setting `auto_assign_work` is on (default). See 3.2. W3 stays for the rest.
 - J3: RESERVED becomes ISSUED with one ISSUE movement per allocation and the workshop blank ISSUED, in the same transaction as IN_PROGRESS and the ring IN_PRODUCTION. Pressed again: same answer, nothing taken twice. Refused while there is an issue or parts are missing. `ORDER_IN_PRODUCTION` to the customer once per order.
 - J4: ASSIGNED or IN_PROGRESS. `PRODUCTION_ISSUE_REPORTED`. J5 is refused while an issue is open (PRO-06).
 - A part broken while making: the Manager scraps it (B6); the new one is held at once and issued by J3 pressed again for the missing parts (`POST …/start` also issues later parts while IN_PROGRESS).
@@ -144,11 +144,13 @@ Cancelling and shortages:
 
 ### 3.2. New rings without a Manager (31/12/2026)
 
-- Every 10 seconds each Commerce instance looks for rings of PROCESSING orders that have everything (the rule of `ringBlocks`) and never had a work order, the earliest deposit first. So it does not matter what came last: the deposit, the confirmed engraving, the missing stones or the blank from the workshop. The checks of W3 are repeated under the locks of W3, so two instances or a Manager at the same moment make one work order.
+- When the last thing a new ring waited for came from the customer, the deposit or the confirmed engraving, it goes to a Jeweler at once, after the commit of that step. Rings that had a work order before are left to W3: a Manager looks at the reason first.
+- When the last thing was a stone, a blank in stock or a workshop blank that passed its check, the Managers get "ready to give out" (`ORDER_DEPOSITED` with `stage`) and one of them uses W3. The same when no Jeweler is active, when IAM, the settings or the database fail at that moment, and for every ring while the setting `auto_assign_work` is off. Each Manager is told once per ring.
+- Nothing looks for such rings on a timer. After a crash between the commit and the assignment the ring is only in W1.
+- `ReadyRings` (`modules/shared/ring-readiness`) carries the message from Ordering, Personalization and Inventory to Production, inside one process and one message after the other. The checks of W3 are repeated under the locks of W3, so two instances or a Manager at the same moment make one work order.
 - Jeweler: of a Custom ring the one who reviewed the design, while they are active; else the fewest open work orders, then the longest without new work. The only Manager comes last, because nobody checks their own work (`chooseJeweler`, also used by repairs).
-- `dueDate`: the day of the quote, or for a Preset ring the day the order page shows. `assigned_by_user_id` is empty, which means the system. Migration `20261231130000_work_order_given_by_system` allows that for new rings; without it the database refuses every one of them. `WORK_ORDER_ASSIGNED` as in W3. A Manager changes Jeweler, date and instructions with W6.
-- A ring that is made again is left to W3: a Manager looks at the reason first.
-- No active Jeweler: the ring stays PREPARING and the Managers get "ready to give out" once per ring. While the setting is on they do not get it when a customer confirms an engraving. IAM or Experience away: the next run tries again.
+- `dueDate`: the day of the quote, or for a Preset ring the day the order page shows. `assigned_by_user_id` is empty, which means the system. Migration `20261231130000_work_order_given_by_system` allows that for new rings. `WORK_ORDER_ASSIGNED` as in W3. A Manager changes Jeweler, date and instructions with W6.
+- W1 gives `suggestedJewelerUserId` and `suggestedDueDate` with the same rules, so that the form of W3 is filled and the Manager only confirms. A day that is over is not suggested.
 
 ## 4. Checks
 

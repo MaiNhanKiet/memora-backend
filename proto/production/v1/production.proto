@@ -71,6 +71,10 @@ message RingToMake {
   // It was finished once and came back, and what the Manager wrote then.
   bool is_rework = 10;
   optional string rework_note = 11;
+  // Who reviewed the design, or has the least to do. Absent: nobody is there.
+  optional string suggested_jeweler_user_id = 12;
+  // The day the customer was told. Absent: none, or it is over.
+  optional string suggested_due_date = 13;
 }
 
 message RingToMakeListResponse {

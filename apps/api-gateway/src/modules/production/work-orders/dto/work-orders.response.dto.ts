@@ -126,6 +126,24 @@ export class RingToMakeDto {
     description: 'What the Manager wrote when the ring came back',
   })
   reworkNote!: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description:
+      'Whom to choose first: who reviewed the design, else who has the least to do. Null: no Jeweler is active.',
+  })
+  suggestedJewelerUserId!: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'date',
+    nullable: true,
+    description:
+      'A `dueDate` to start with: the day the customer was told. Null: there is none, or it is over.',
+  })
+  suggestedDueDate!: string | null;
 }
 
 export class JewelerLoadDto extends ProductionPersonDto {

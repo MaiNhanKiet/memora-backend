@@ -126,6 +126,10 @@ export interface RingToMake {
   /** What the Manager wrote then. */
   reworkNote?: string;
   blocks?: CatalogIssue[];
+  /** Who reviewed the design, or has the least to do. Absent: nobody is there. */
+  suggestedJewelerUserId?: string;
+  /** `YYYY-MM-DD`: the day the customer was told. Absent: none, or it is over. */
+  suggestedDueDate?: string;
 }
 
 export interface JewelerListRequest {
