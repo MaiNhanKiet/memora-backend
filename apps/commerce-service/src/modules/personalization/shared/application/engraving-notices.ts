@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Notices } from '../../../shared/experience-grpc/notices';
+import { readyToAssignNotice } from '../../../shared/ring-production/ready-to-assign-notice';
 import type { NoticedOrder } from '../domain/open-print';
 
 /**
@@ -24,17 +25,8 @@ export class EngravingNotices {
     });
   }
 
-  readyToAssign({ orderId, orderCode }: NoticedOrder, ringItemId: string) {
-    void this.notices.send({
-      eventKey: `ring:${ringItemId}:ready-to-assign`,
-      notificationType: 'ORDER_DEPOSITED',
-      roleCode: 'MANAGER',
-      variables: {
-        orderCode,
-        stage: 'READY_TO_ASSIGN',
-        actionPath: `/admin/orders/${orderId}`,
-      },
-    });
+  readyToAssign(order: NoticedOrder, ringItemId: string): void {
+    void this.notices.send(readyToAssignNotice({ ...order, ringItemId }));
   }
 
   stale({ orderId, orderCode }: NoticedOrder, days: number, key: string): void {

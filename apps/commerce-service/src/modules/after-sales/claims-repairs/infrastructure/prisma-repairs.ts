@@ -20,10 +20,8 @@ import {
 import { lockOrder } from '../../../shared/orders/lock-order';
 import { readableCode } from '../../../shared/readable-code';
 import { Refusal } from '../../../shared/refusal';
-import {
-  OPEN_WORK,
-  type EndedWork,
-} from '../../../shared/ring-production/end-production';
+import { chooseJeweler } from '../../../shared/ring-production/choose-jeweler';
+import type { EndedWork } from '../../../shared/ring-production/end-production';
 import {
   holdStones,
   lockStock,
@@ -324,28 +322,6 @@ async function lockAll(
   const claim = await readClaim(tx, { id: claimId });
   if (!claim) throw new Refusal(CLAIM_REASONS.NOT_FOUND);
   return claim;
-}
-
-/**
- * The one with the fewest open work orders, then the one whose last work is the longest ago. Nobody checks
- * their own work, so the only Manager gets a repair only when nobody else is there.
- */
-async function chooseJeweler(
-  tx: Transaction,
-  { jewelerIds, managerIds }: Workshop,
-): Promise<{ id: string; full_name: string } | undefined> {
-  const onlyManager = managerIds.length === 1 ? managerIds[0] : null;
-  const [chosen] = await tx.$queryRaw<{ id: string; full_name: string }[]>`
-    SELECT u.id, u.full_name
-    FROM iam.users u
-    LEFT JOIN production.work_orders w ON w.jeweler_user_id = u.id
-    WHERE u.id = ANY(${[...jewelerIds]}::uuid[])
-    GROUP BY u.id, u.full_name
-    ORDER BY u.id IS NOT DISTINCT FROM ${onlyManager}::uuid,
-      count(w.id) FILTER (WHERE w.status = ANY(${[...OPEN_WORK]}::text[])),
-      max(w.created_at) NULLS FIRST, u.id
-    LIMIT 1`;
-  return chosen;
 }
 
 interface StonePlace {

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { EnqueueNotificationRequest } from '@app/contracts';
 import { Notices } from '../../../shared/experience-grpc/notices';
 import { assignedNotice } from '../../../shared/ring-production/assigned-notice';
+import { readyToAssignNotice } from '../../../shared/ring-production/ready-to-assign-notice';
 import { dayMonthYear, vnd } from '../../../shared/experience-grpc/notice-text';
 
 /** A work order after a change, for who has to hear of it. */
@@ -36,6 +37,11 @@ export class ProductionNotices {
 
   assigned(work: ChangedWork, at: Date): void {
     void this.notices.send(assignedNotice(work, at));
+  }
+
+  /** Nobody was found for it: a Manager has to look. */
+  waitsForJeweler(ring: Parameters<typeof readyToAssignNotice>[0]): void {
+    void this.notices.send(readyToAssignNotice(ring));
   }
 
   issueReported(work: ChangedWork, at: Date): void {

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { readSnapshot } from '../../../shared/orders/design-snapshot';
+import { RING_IS_READY } from '../../../shared/ring-readiness/ring-readiness';
 import { readReworkNotes } from '../../../shared/ring-production/rework-notes';
 import { OPEN_WORK } from '../../../shared/ring-production/end-production';
 import type { Person } from '../../shared/domain/stored-work-order';
@@ -11,12 +12,26 @@ import { dayOf, personOf } from '../../shared/infrastructure/work-order-row';
 import type {
   OpenWorkCounts,
   ProductionQueries,
+  ReadyRing,
   WaitingRing,
 } from '../application/work-order.repository';
 
 @Injectable()
 export class PrismaProductionQueries implements ProductionQueries {
   constructor(private readonly prisma: PrismaService) {}
+
+  newReadyRings(): Promise<ReadyRing[]> {
+    return this.prisma.$queryRaw<ReadyRing[]>`
+      SELECT r.id AS "ringItemId", o.id AS "orderId", o.order_code AS "orderCode"
+      FROM ordering.ring_items r
+      JOIN ordering.orders o ON o.id = r.order_id
+      JOIN ordering.payments p ON p.order_id = o.id
+        AND p.payment_type = 'DEPOSIT' AND p.status = 'SUCCEEDED'
+      WHERE o.status = 'PROCESSING' AND ${RING_IS_READY}
+        AND NOT EXISTS (
+          SELECT 1 FROM production.work_orders w WHERE w.ring_item_id = r.id)
+      ORDER BY p.paid_at, o.order_code, r.item_no`;
+  }
 
   /** All of them: whether one is ready is decided by `ringBlocks`, not by the database. */
   async waitingRings(): Promise<WaitingRing[]> {

@@ -764,7 +764,7 @@ export const NOTIFICATION_CATALOG: Readonly<
       'Mở thiết kế để báo giá cho khách.',
     ],
   },
-  // `stage` READY_TO_ASSIGN: later, when a ring of the order has its last confirmed engraving.
+  // `stage` READY_TO_ASSIGN: later, when a Manager has to give a ring of the order to a Jeweler.
   ORDER_DEPOSITED: {
     required: ['orderCode', 'actionPath'],
     choices: { stage: ['READY_TO_ASSIGN'] },
@@ -775,7 +775,7 @@ export const NOTIFICATION_CATALOG: Readonly<
         : `Đơn ${v.orderCode} đã được đặt cọc`,
     body: (v) => [
       v.stage
-        ? 'Khách đã xác nhận khắc và nhẫn đã đủ vật tư. Mở đơn hàng để giao việc cho thợ.'
+        ? 'Nhẫn đã đủ vật tư, hình khắc nếu có đã được xác nhận. Mở đơn hàng để giao việc cho thợ.'
         : 'Mở đơn hàng để chuẩn bị sản xuất.',
     ],
   },

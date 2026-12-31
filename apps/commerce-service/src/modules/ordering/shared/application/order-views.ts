@@ -10,11 +10,11 @@ import {
 import { AssetFiles } from '../../../shared/experience-grpc/asset-files';
 import { AssetLinks } from '../../../shared/experience-grpc/asset-links';
 import { PlatformSettings } from '../../../shared/experience-grpc/platform-settings';
+import { completionRules } from '../../../shared/ring-production/preset-completion';
 import { vietnamDate } from '../../../shared/vietnam-day';
 import { isPreset, withCompletionDays } from '../domain/completion-day';
 import { deliveryProgress } from '../domain/delivery-progress';
 import { depositOfOrder, type StoredOrder } from '../domain/stored-order';
-import { completionRules } from './completion-rules';
 import { failureLimit } from './failure-limit';
 import { refusal } from './order-errors';
 import { ORDER_READER, type OrderReader } from './order-reader.port';

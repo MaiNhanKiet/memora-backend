@@ -1,5 +1,5 @@
 /**
- * The 25 keys of `platform.settings` (V3): default, meaning and rule. This list is the only
+ * The 26 keys of `platform.settings` (V3): default, meaning and rule. This list is the only
  * place that knows them; a key that was never saved has its default. Never a secret here.
  */
 export interface CustomEstimateSetting {
@@ -36,6 +36,7 @@ export interface SettingValues {
   deposit_percent: number;
   deposit_payment_minutes: number;
   preset_completion_days: PresetCompletionSetting;
+  auto_assign_work: boolean;
   unclaimed_order_days: number;
   quote_valid_days: number;
   quote_request_daily_limit: number;
@@ -112,6 +113,12 @@ export const SETTINGS: {
       'Số ngày làm việc để làm xong nhẫn có sẵn: không khắc và có khắc',
     rule: '{ plain, engraved }: integers from 1 to 60',
     parse: parsePresetCompletion,
+  },
+  auto_assign_work: {
+    defaultValue: true,
+    description: 'Tự giao nhẫn đủ điều kiện cho thợ đang ít việc nhất',
+    rule: 'true or false',
+    parse: (value) => (typeof value === 'boolean' ? value : undefined),
   },
   // Above 30: by then the customer was reminded three times and the Manager was told.
   unclaimed_order_days: integer(
