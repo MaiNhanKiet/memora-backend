@@ -106,6 +106,15 @@ message QuoteVersion {
   string created_at = 10;
   // Until when the store means to answer. Past it nothing closes. Absent: no answer is due.
   optional string respond_by = 11;
+  // Only for QUOTED: the newest quote is for a ring of these measures. They may differ from `design`.
+  optional ApprovedMeasures approved_measures = 12;
+}
+
+// The part of TechnicalSpec the customer may read.
+message ApprovedMeasures {
+  double band_width_mm = 1;
+  double band_thickness_mm = 2;
+  optional double face_width_mm = 3;
 }
 
 message QuoteVersionListResponse {

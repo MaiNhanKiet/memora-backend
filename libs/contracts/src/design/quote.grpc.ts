@@ -152,7 +152,15 @@ export interface QuoteVersion {
   createdAt: string;
   /** Until when the store means to answer. Past it nothing closes. Absent: no answer is due. */
   respondBy?: string;
+  /** Only for QUOTED: the newest quote is for a ring of these measures. They may differ from `design`. */
+  approvedMeasures?: ApprovedMeasures;
 }
+
+/** The part of TechnicalSpec the customer may read. */
+export type ApprovedMeasures = Pick<
+  TechnicalSpec,
+  'bandWidthMm' | 'bandThicknessMm' | 'faceWidthMm'
+>;
 
 export interface QuoteVersionListResponse {
   data?: QuoteVersion[];

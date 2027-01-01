@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type {
+  ApprovedMeasures,
   Quote,
   QuotePricing,
   QuoteReview,
@@ -171,8 +172,22 @@ function toVersion(
         ? request.note
         : undefined,
     quotes: request.quotes.map((quote) => toQuote(quote, now)),
+    approvedMeasures: stage === 'QUOTED' ? measuresOf(request) : undefined,
     createdAt: request.createdAt.toISOString(),
   };
+}
+
+/** Not the days: those are between the Jeweler and the Manager. */
+function measuresOf({
+  technicalSpec: spec,
+}: QuoteRequest): ApprovedMeasures | undefined {
+  return (
+    spec && {
+      bandWidthMm: spec.bandWidthMm,
+      bandThicknessMm: spec.bandThicknessMm,
+      faceWidthMm: spec.faceWidthMm,
+    }
+  );
 }
 
 function toReview(
