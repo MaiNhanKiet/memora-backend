@@ -336,7 +336,7 @@ class Loader {
     // One file of the engraving surface for the whole ring, also when a run adds to an older one.
     const known = variants
       .flatMap((variant) => variant.geometrySpec.engraving_zones ?? [])
-      .find((zone) => zone.glb_asset_id);
+      .find((zone) => zone.code === 'INNER_TEXT');
     const textAssetId =
       known?.glb_asset_id ??
       (ring.textFile ? await this.upload(ring.textFile) : null);

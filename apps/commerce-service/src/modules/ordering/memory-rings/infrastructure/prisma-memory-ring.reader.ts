@@ -10,12 +10,13 @@ import {
 } from '@app/contracts';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { readSnapshot } from '../../../shared/orders/design-snapshot';
+import { readGeometrySpec } from '../../../shared/ring-configuration/stored-json';
 import type { DesignConfig } from '../../../shared/ring-designs/design-config';
 import { readStoredConfig } from '../../../shared/ring-designs/design-config-json';
 import { toWirePlacement } from '../../../shared/ring-designs/wire-placement';
 import type {
   MemoryRingReader,
-  ScannableRing,
+  ScannableWave,
 } from '../application/memory-ring.reader';
 
 @Injectable()
@@ -53,7 +54,7 @@ export class PrismaMemoryRingReader implements MemoryRingReader {
     });
   }
 
-  async scannable(ringItemIds: readonly string[]): Promise<ScannableRing[]> {
+  async scannable(ringItemIds: readonly string[]): Promise<ScannableWave[]> {
     const rows = await this.prisma.ring_engravings.findMany({
       where: {
         ring_item_id: { in: [...ringItemIds] },
@@ -61,26 +62,28 @@ export class PrismaMemoryRingReader implements MemoryRingReader {
         artwork_asset_id: { not: null },
       },
       select: { ring_item_id: true, artwork_asset_id: true },
-      orderBy: { zone_code: 'desc' },
+      orderBy: { zone_code: 'asc' },
     });
-    // One for a ring, the first zone: a map keeps the last.
-    const artworks = new Map(
-      rows.map((row) => [row.ring_item_id, row.artwork_asset_id]),
+    return ringItemIds.flatMap((ringItemId) =>
+      rows.flatMap(({ ring_item_id, artwork_asset_id }) =>
+        ring_item_id === ringItemId && artwork_asset_id
+          ? [{ ringItemId, artworkAssetId: artwork_asset_id }]
+          : [],
+      ),
     );
-    return ringItemIds.flatMap((ringItemId) => {
-      const artworkAssetId = artworks.get(ringItemId);
-      return artworkAssetId ? [{ ringItemId, artworkAssetId }] : [];
-    });
   }
 
-  async scanned(ringItemId: string): Promise<ScannedRing | undefined> {
+  async scanned({
+    ringItemId,
+    artworkAssetId,
+  }: ScannableWave): Promise<ScannedRing | undefined> {
     const row = await this.prisma.ring_items.findUnique({
       where: { id: ringItemId },
       include: {
         ring_engravings: {
           where: {
             engraving_type: 'SOUNDWAVE',
-            artwork_asset_id: { not: null },
+            artwork_asset_id: artworkAssetId,
           },
           orderBy: { zone_code: 'asc' },
           take: 1,
@@ -141,19 +144,39 @@ export class PrismaMemoryRingReader implements MemoryRingReader {
   }
 
   async signature(ringItemId: string): Promise<RingSignature> {
-    const row = await this.prisma.ring_engravings.findFirst({
-      where: {
-        ring_item_id: ringItemId,
-        engraving_type: { in: [...RING_SIGNATURE_TYPES] },
-        artwork_asset_id: { not: null },
-      },
-      select: { engraving_type: true, artwork_asset_id: true },
-      orderBy: { zone_code: 'asc' },
-    });
-    return row?.artwork_asset_id
+    const [engravings, blank] = await Promise.all([
+      this.prisma.ring_engravings.findMany({
+        where: {
+          ring_item_id: ringItemId,
+          engraving_type: { in: [...RING_SIGNATURE_TYPES] },
+          artwork_asset_id: { not: null },
+        },
+        select: {
+          zone_code: true,
+          engraving_type: true,
+          artwork_asset_id: true,
+        },
+        orderBy: { zone_code: 'asc' },
+      }),
+      this.prisma.ring_item_components.findFirst({
+        where: { ring_item_id: ringItemId, ring_variant_id: { not: null } },
+        select: { ring_variants: { select: { geometry_spec: true } } },
+      }),
+    ]);
+    const zones = blank?.ring_variants
+      ? readGeometrySpec(blank.ring_variants.geometry_spec).engraving_zones
+      : undefined;
+    // The catalog lists the main zone of a ring first.
+    const main = zones?.find(({ code }) =>
+      engravings.some(({ zone_code }) => zone_code === code),
+    );
+    const shown =
+      engravings.find(({ zone_code }) => zone_code === main?.code) ??
+      engravings[0];
+    return shown?.artwork_asset_id
       ? {
-          engravingType: row.engraving_type as RingSignatureType,
-          artworkAssetId: row.artwork_asset_id,
+          engravingType: shown.engraving_type as RingSignatureType,
+          artworkAssetId: shown.artwork_asset_id,
         }
       : {};
   }

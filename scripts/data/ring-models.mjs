@@ -14,7 +14,7 @@ const FACE_CODES = {
 const GLB_MAGIC = 0x46546c67;
 
 /** Node names, from the JSON chunk after the 12 byte header. */
-function nodesOf(file) {
+export function nodesOf(file) {
   const bytes = readFileSync(file);
   if (
     bytes.readUInt32LE(0) !== GLB_MAGIC ||
