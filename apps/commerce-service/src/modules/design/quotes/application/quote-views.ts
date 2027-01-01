@@ -1,11 +1,13 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import type {
   Quote,
   QuotePricing,
   QuoteReview,
   QuoteVersion,
 } from '@app/contracts';
+import { codeOf } from '../../../shared/experience-grpc/asset-files';
 import { AssetLinks } from '../../../shared/experience-grpc/asset-links';
+import { PlatformSettings } from '../../../shared/experience-grpc/platform-settings';
 import {
   toDesignParts,
   toDesignRing,
@@ -17,6 +19,11 @@ import {
   type StudioCatalogReader,
 } from '../../shared/application/studio-catalog.port';
 import { quoteStatusAt } from '../../../shared/ring-designs/quote-status';
+import {
+  respondBy,
+  waitingSince,
+  type ResponseRules,
+} from '../domain/quote-deadline';
 import { renewalTerms } from '../domain/quote-renewal';
 import {
   stageOf,
@@ -24,6 +31,7 @@ import {
   type QuoteRequest,
   type SentQuote,
 } from '../domain/quote-request';
+import { responseRules } from './response-rules';
 
 /**
  * A request as each of its three readers may see it. The customer: no cost, no supplier, not who did
@@ -31,23 +39,30 @@ import {
  */
 @Injectable()
 export class QuoteViews {
+  private readonly logger = new Logger(QuoteViews.name);
+
   constructor(
     @Inject(STUDIO_CATALOG) private readonly catalog: StudioCatalogReader,
+    private readonly settings: PlatformSettings,
   ) {}
 
   async forCustomer(
     customerId: string,
     requests: readonly QuoteRequest[],
   ): Promise<QuoteVersion[]> {
-    const catalog = await this.catalog.read(
-      customerId,
-      requests.map(({ ring }) => ring),
-    );
+    const [catalog, rules] = await Promise.all([
+      this.catalog.read(
+        customerId,
+        requests.map(({ ring }) => ring),
+      ),
+      this.rulesFor(requests),
+    ]);
     const links = new AssetLinks();
     const now = new Date();
-    const versions = requests.map((request) =>
-      toVersion(request, catalog, links, now),
-    );
+    const versions = requests.map((request) => ({
+      ...toVersion(request, catalog, links, now),
+      respondBy: deadlineOf(request, rules),
+    }));
     await this.catalog.attachUrls(links.all);
     return versions;
   }
@@ -58,17 +73,21 @@ export class QuoteViews {
     { withModels }: { withModels: boolean },
   ): Promise<QuoteReview[]> {
     // Staff never learn which recording a sound wave is made from (PER-09).
-    const catalog = await this.catalog.read(
-      '',
-      requests.flatMap(({ ring, approvedVariantId }): CatalogNeeds[] => [
-        { ...ring, engravings: [] },
-        { ringVariantId: approvedVariantId, stones: [], engravings: [] },
-      ]),
-    );
+    const [catalog, rules] = await Promise.all([
+      this.catalog.read(
+        '',
+        requests.flatMap(({ ring, approvedVariantId }): CatalogNeeds[] => [
+          { ...ring, engravings: [] },
+          { ringVariantId: approvedVariantId, stones: [], engravings: [] },
+        ]),
+      ),
+      this.rulesFor(requests),
+    ]);
     const links = new AssetLinks();
-    const reviews = requests.map((request) =>
-      toReview(request, catalog, links),
-    );
+    const reviews = requests.map((request) => ({
+      ...toReview(request, catalog, links),
+      respondBy: deadlineOf(request, rules),
+    }));
     await Promise.all([
       this.catalog.attachUrls(links.all),
       withModels &&
@@ -102,6 +121,27 @@ export class QuoteViews {
       })),
     }));
   }
+
+  /** Undefined also when the settings cannot be read: an answer without its deadline is still right. */
+  private async rulesFor(
+    requests: readonly QuoteRequest[],
+  ): Promise<ResponseRules | undefined> {
+    if (!requests.some(waitingSince)) return undefined;
+    try {
+      return await responseRules(this.settings);
+    } catch (error: unknown) {
+      this.logger.warn(`Shown without a deadline (${codeOf(error)})`);
+      return undefined;
+    }
+  }
+}
+
+function deadlineOf(
+  request: QuoteRequest,
+  rules: ResponseRules | undefined,
+): string | undefined {
+  const since = waitingSince(request);
+  return since && rules && respondBy(since, rules).toISOString();
 }
 
 function toRenewal(request: QuoteRequest, now: Date): QuotePricing['renewal'] {

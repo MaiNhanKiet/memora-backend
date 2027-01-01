@@ -3,7 +3,8 @@ import type { EnqueueNotificationRequest } from '@app/contracts';
 import { dayMonthYear, vnd } from '../../../shared/experience-grpc/notice-text';
 import { Notices } from '../../../shared/experience-grpc/notices';
 import { vietnamDate } from '../../../shared/vietnam-day';
-import type { QuoteRequest } from '../domain/quote-request';
+import { waitingSince } from '../domain/quote-deadline';
+import { stageOf, type QuoteRequest } from '../domain/quote-request';
 
 /**
  * Tells the next person that a request waits for them. Nobody waits for a notice, and a lost one
@@ -55,6 +56,24 @@ export class QuoteNotices {
       cause: 'RENEWED',
       price: vnd(priceVnd),
     });
+  }
+
+  /** The customer should have had an answer. The Manager always hears it, the Jewelers when it is their turn. */
+  overdue(request: QuoteRequest): void {
+    const event = `overdue:${waitingSince(request)?.getTime()}`;
+    const isInReview = stageOf(request) === 'WAITING_REVIEW';
+    if (isInReview) {
+      this.toStaff('JEWELER', 'QUOTE_REVIEW_NEEDED', event, request, {
+        cause: 'OVERDUE',
+      });
+    }
+    this.toStaff(
+      'MANAGER',
+      'QUOTE_PRICING_NEEDED',
+      `${event}:manager`,
+      request,
+      { cause: isInReview ? 'REVIEW_OVERDUE' : 'PRICE_OVERDUE' },
+    );
   }
 
   private toStaff(

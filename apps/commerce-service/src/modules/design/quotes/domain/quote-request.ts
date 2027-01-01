@@ -43,6 +43,7 @@ export interface SentQuote extends QuoteTerms {
   /** Made by the system: `createdBy` made the quote before it. */
   readonly isAutomatic: boolean;
   readonly createdAt: Date;
+  /** When the customer took or rejected it, or asked for a new one after it expired. */
   readonly respondedAt?: Date;
 }
 

@@ -39,6 +39,7 @@ export interface SettingValues {
   auto_assign_work: boolean;
   unclaimed_order_days: number;
   quote_valid_days: number;
+  quote_response_days: number;
   quote_request_daily_limit: number;
   ai_generation_daily_limit: number;
   ai_generation_design_limit: number;
@@ -129,6 +130,12 @@ export const SETTINGS: {
     'Số ngày chờ khách nhận nhẫn đã xong trước khi được hủy đơn và giữ cọc',
   ),
   quote_valid_days: integer(3, 1, 90, 'Số ngày báo giá còn hiệu lực'),
+  quote_response_days: integer(
+    2,
+    1,
+    30,
+    'Số ngày làm việc để cửa hàng trả lời yêu cầu báo giá',
+  ),
   quote_request_daily_limit: integer(
     5,
     1,

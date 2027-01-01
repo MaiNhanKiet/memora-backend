@@ -150,6 +150,8 @@ export interface QuoteVersion {
   reviewNote?: string;
   quotes?: Quote[];
   createdAt: string;
+  /** Until when the store means to answer. Past it nothing closes. Absent: no answer is due. */
+  respondBy?: string;
 }
 
 export interface QuoteVersionListResponse {
@@ -192,6 +194,8 @@ export interface QuoteReview {
   reviewedBy?: QuotePerson;
   reviewedAt?: string;
   createdAt: string;
+  /** Until when the store means to answer. Past it nothing closes. Absent: no answer is due. */
+  respondBy?: string;
 }
 
 export interface WorkshopQuote {
