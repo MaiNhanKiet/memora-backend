@@ -119,6 +119,15 @@ export class QuoteVersionDto {
 
   @ApiProperty({ format: 'date-time' })
   createdAt!: string;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description:
+      'Only for WAITING_REVIEW and WAITING_PRICE: the store means to answer until then (setting `quote_response_days`, working days). Not a promise: past it the request stays open. Else null.',
+  })
+  respondBy!: string | null;
 }
 
 export class QuotePersonDto {
@@ -274,6 +283,15 @@ export class AdminQuoteRequestDto {
 
   @ApiProperty({ format: 'date-time' })
   createdAt!: string;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description:
+      'Only while the customer waits for the store: late once this is past. The waiting ones are listed first, the earliest first. Else null.',
+  })
+  respondBy!: string | null;
 
   @ApiPropertyOptional({
     type: CustomRingEstimateDto,

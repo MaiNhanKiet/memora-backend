@@ -366,6 +366,28 @@ describe('notification catalog', () => {
     },
   );
 
+  it.each<[NotificationType, string | undefined, string]>([
+    ['QUOTE_REVIEW_NEEDED', undefined, 'cần bạn xem'],
+    ['QUOTE_REVIEW_NEEDED', 'OVERDUE', 'quá hạn'],
+    ['QUOTE_PRICING_NEEDED', undefined, 'cần báo giá'],
+    ['QUOTE_PRICING_NEEDED', 'REVIEW_OVERDUE', 'thợ chưa xem'],
+    ['QUOTE_PRICING_NEEDED', 'PRICE_OVERDUE', 'chờ bạn báo giá'],
+  ])('%s %s says who has to act on a design', (type, cause, title) => {
+    const { draft } = parseNotificationRequest(
+      request({
+        notificationType: type,
+        variables: {
+          designName: 'Nhẫn A',
+          versionNo: '2',
+          actionPath: '/admin/quote-requests/1',
+          ...(cause && { cause }),
+        },
+      }),
+    );
+    expect(draft.title).toContain(title);
+    expect(draft.body).toContain('Nhẫn A (phiên bản 2)');
+  });
+
   it('names the claim for money and a pickup that belong to none of the orders', () => {
     const draft = (
       notificationType: NotificationType,

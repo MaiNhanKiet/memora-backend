@@ -44,6 +44,7 @@ import {
   toStoredWorkshop,
 } from './quote-json';
 import { loadRequests } from './quote-request-rows';
+import { STAGED_REQUESTS } from './staged-requests';
 
 /** Customers read these codes aloud: no letter or digit looks like another one. */
 const CODE_CHARACTERS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
@@ -90,27 +91,14 @@ export class PrismaQuoteRepository implements QuoteRepository {
     skip: number;
     take: number;
   }): Promise<{ items: QuoteRequest[]; total: number }> {
-    // The same stages as `stageOf`.
-    const staged = Prisma.sql`
-      SELECT r.id, r.created_at,
-        CASE
-          WHEN NOT (
-            SELECT q.status = 'EXPIRED' AND q.reason IS NOT NULL
-            FROM design.quotes q WHERE q.quote_request_id = r.id
-            ORDER BY q.created_at DESC, q.id DESC LIMIT 1) THEN 'QUOTED'
-          WHEN r.status = 'PENDING' THEN 'WAITING_REVIEW'
-          WHEN r.status = 'APPROVED' THEN 'WAITING_PRICE'
-          ELSE r.status
-        END AS stage
-      FROM design.quote_requests r`;
     const filter = stage ? Prisma.sql`WHERE stage = ${stage}` : Prisma.empty;
     const [page, [{ total }]] = await Promise.all([
       this.prisma.$queryRaw<{ id: string }[]>`
-        SELECT id FROM (${staged}) AS staged ${filter}
-        ORDER BY (stage NOT IN ('WAITING_REVIEW', 'WAITING_PRICE')), created_at, id
+        SELECT id FROM (${STAGED_REQUESTS}) AS staged ${filter}
+        ORDER BY (stage NOT IN ('WAITING_REVIEW', 'WAITING_PRICE')), waiting_since, id
         LIMIT ${take} OFFSET ${skip}`,
       this.prisma.$queryRaw<[{ total: number }]>`
-        SELECT count(*)::int AS total FROM (${staged}) AS staged ${filter}`,
+        SELECT count(*)::int AS total FROM (${STAGED_REQUESTS}) AS staged ${filter}`,
     ]);
     const ids = page.map(({ id }) => id);
     const requests = await loadRequests(this.prisma, { id: { in: ids } });
@@ -256,7 +244,7 @@ export class PrismaQuoteRepository implements QuoteRepository {
       if (waitsForRenewal(request)) return undefined;
       await tx.quotes.update({
         where: { id: quoteId },
-        data: { reason: RENEWAL_ASKED },
+        data: { reason: RENEWAL_ASKED, responded_at: now },
       });
       await recordAudit(tx, {
         actorUserId: customerId,

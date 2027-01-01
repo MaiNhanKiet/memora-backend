@@ -12,8 +12,8 @@ import {
 } from './settings.registry';
 
 describe('settings registry', () => {
-  it('has the 26 V3 keys, each with a default that follows its own rule', () => {
-    expect(SETTING_KEYS).toHaveLength(26);
+  it('has the 27 V3 keys, each with a default that follows its own rule', () => {
+    expect(SETTING_KEYS).toHaveLength(27);
     for (const key of SETTING_KEYS) {
       expect(parseSettingValue(key, SETTINGS[key].defaultValue)).toEqual(
         SETTINGS[key].defaultValue,
@@ -41,6 +41,7 @@ describe('settings registry', () => {
     ['preset_completion_days', { plain: 1, engraved: 60 }],
     ['auto_assign_work', false],
     ['unclaimed_order_days', 31],
+    ['quote_response_days', 30],
     ['store_holidays', ['2027-02-05', '2028-02-29']],
     ['store_contact', { name: 'Memora', address: 'A', phone: '0900000000' }],
     ['store_contact', { name: 'Memora', address: 'A', phone: null }],
@@ -70,6 +71,7 @@ describe('settings registry', () => {
     ['auto_assign_work', 'false'],
     ['auto_assign_work', 1],
     ['unclaimed_order_days', 30],
+    ['quote_response_days', 0],
     ['store_holidays', '2027-02-05'],
     ['store_holidays', ['2027-02-30']],
     ['store_holidays', ['05/02/2027']],

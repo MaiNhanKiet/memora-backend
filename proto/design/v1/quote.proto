@@ -104,6 +104,8 @@ message QuoteVersion {
   // Newest first.
   repeated Quote quotes = 9;
   string created_at = 10;
+  // Until when the store means to answer. Past it nothing closes. Absent: no answer is due.
+  optional string respond_by = 11;
 }
 
 message QuoteVersionListResponse {
@@ -152,6 +154,8 @@ message QuoteReview {
   optional QuotePerson reviewed_by = 13;
   optional string reviewed_at = 14;
   string created_at = 15;
+  // As in QuoteVersion.
+  optional string respond_by = 16;
 }
 
 message QuoteReviewListResponse {

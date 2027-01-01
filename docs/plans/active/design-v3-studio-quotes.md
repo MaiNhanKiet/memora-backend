@@ -156,6 +156,9 @@ Design document 3.2, 3.3, 5.1, 5.2 and DES-04 to DES-19. Decisions on top of it:
   - A workshop makes the blank, the approved blank is gone, or more than 30 days: the stage is WAITING_PRICE again. Stored as `reason` on the expired quote, no new column. M2 gives `renewal: { laborVnd, expectedCompletionDate }` and the last `workshopQuote` to fill the form in; M5 answers it. Asked twice: nothing changes. Audit `QUOTE_RENEWAL_ASKED`.
   - Refused: 409 `QUOTE_NOT_EXPIRED`, `QUOTE_ALREADY_OPEN`, `DESIGN_ORDERED`; 412 `QUOTE_NOT_POSSIBLE` (no stock or no price) and `QUOTE_DESIGN_INCOMPLETE`, with the parts in `details`.
 - M6 `{ reason }`: APPROVED without any quote, or one that waits for a new price (Q7), and no other PENDING request; `technical_spec` is kept; audit `QUOTE_REQUEST_RETURNED` with the old numbers. Also audited: `QUOTE_REQUEST_ASSESSED`, `QUOTE_SENT`.
+- Time to answer, added 2027-01-01: the store means to answer within `quote_response_days` (2) working days, the Jeweler and the Manager together. Counted from the day after the request, or after the customer asked for a new price (Q7, `responded_at` of the expired quote), until the store closes; no Sundays and no `store_holidays`. A return to the Jeweler (M6) does not start it again.
+  - Q2, M1 and M2 give `respondBy`, only for WAITING_REVIEW and WAITING_PRICE, null when the design was ordered. It is computed when read, never stored. M1 lists the earliest first. Without the settings the answer comes without it.
+  - Late: nothing closes and the customer gets no message, the page says that it takes longer. Once an hour a timer tells the Manager (`QUOTE_PRICING_NEEDED`, `cause` `REVIEW_OVERDUE` or `PRICE_OVERDUE`), and the Jewelers when it is their turn (`QUOTE_REVIEW_NEEDED`, `cause` `OVERDUE`). In the app only, once for each wait. Audit `QUOTE_REQUEST_OVERDUE` with `waiting_since`, by the system.
 - Notices after the commit, one event key each, a failure is only logged: `QUOTE_REVIEW_NEEDED` to JEWELER (Q1, M6), `QUOTE_PRICING_NEEDED` to MANAGER (M3 approved; Q7 with `cause` `RENEWAL_ASKED`, or `RENEWED` when there is nothing to do), `QUOTE_RESULT` to the customer (M3 not approved, M5).
 - Staff see the model of a customer through a short link from Experience (`with_private_links` on `ResolveAssets`, never for FINGERPRINT), only MODEL_3D.
 
@@ -304,3 +307,11 @@ Known limits:
 | Live: an expired quote of a ring in the cart, then the new one into the cart | PASS |
 | Test page: customer, Manager | PASS |
 | The email of a new price through the real Resend | NOT RUN |
+
+### Time to answer a quote request (2027-01-01)
+
+| Check | Result |
+|---|---|
+| Typecheck, lint of the changed files, proto check, boundaries, guardrails, whole jest suite, build of the Gateway, Commerce and Experience | PASS |
+| Live on the local database, with the timer shortened to 4 seconds: deadline for the customer and the staff, Sunday and holiday left out, told once to the right role, late request still quoted, a renewal counted from the asking, order of the list, setting changed and 0 refused | PASS |
+| Test page: customer in time and late, Manager list and detail | PASS |

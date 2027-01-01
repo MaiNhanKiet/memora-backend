@@ -37,6 +37,7 @@ export function toQuoteVersionDto(version: QuoteVersion): QuoteVersionDto {
     reviewNote: version.reviewNote ?? null,
     quotes: (version.quotes ?? []).map(toQuoteDto),
     createdAt: version.createdAt,
+    respondBy: version.respondBy ?? null,
   };
 }
 
@@ -71,6 +72,7 @@ export function toReviewDto(review: QuoteReview): AdminQuoteRequestDto {
     reviewedBy: review.reviewedBy ? toPerson(review.reviewedBy) : null,
     reviewedAt: review.reviewedAt ?? null,
     createdAt: review.createdAt,
+    respondBy: review.respondBy ?? null,
   };
 }
 

@@ -137,6 +137,52 @@ function refundCause(v: Variables): string {
   }
 }
 
+function pricingNotice(v: Variables): { title: string; body: string[] } {
+  const design = `${v.designName} (phiên bản ${v.versionNo})`;
+  switch (v.cause) {
+    case 'RENEWED':
+      return {
+        title: 'Hệ thống đã báo giá lại cho khách',
+        body: [
+          `Báo giá của ${design} đã hết hạn và khách xin báo giá lại.`,
+          `Thiết kế không đổi nên hệ thống đã gửi giá mới ${v.price}. Bạn không cần làm gì thêm.`,
+        ],
+      };
+    case 'RENEWAL_ASKED':
+      return {
+        title: 'Khách xin báo giá lại',
+        body: [
+          `Báo giá của ${design} đã hết hạn và khách xin báo giá lại.`,
+          'Mở thiết kế để kiểm tra lại và gửi giá mới cho khách.',
+        ],
+      };
+    case 'REVIEW_OVERDUE':
+      return {
+        title: 'Yêu cầu báo giá đã quá hạn, thợ chưa xem',
+        body: [
+          `${design} đã quá hạn trả lời khách mà thợ chưa xem xong.`,
+          'Hãy nhắc thợ xem thiết kế để bạn báo giá cho khách.',
+        ],
+      };
+    case 'PRICE_OVERDUE':
+      return {
+        title: 'Yêu cầu báo giá đã quá hạn, chờ bạn báo giá',
+        body: [
+          `${design} đã quá hạn trả lời khách mà chưa có giá.`,
+          'Mở thiết kế để báo giá cho khách.',
+        ],
+      };
+    default:
+      return {
+        title: 'Có thiết kế cần báo giá',
+        body: [
+          `Thợ đã xem xong ${design}.`,
+          'Mở thiết kế để báo giá cho khách.',
+        ],
+      };
+  }
+}
+
 function claimHoldUp(v: Variables): string {
   switch (v.cause) {
     case 'NO_JEWELER':
@@ -737,12 +783,18 @@ export const NOTIFICATION_CATALOG: Readonly<
     body: () => ['Mở khung chat để đọc câu trả lời.'],
   },
   // --- Staff ---
+  // `cause` OVERDUE: the day the store meant to answer is over.
   QUOTE_REVIEW_NEEDED: {
     required: ['designName', 'versionNo', 'actionPath'],
+    choices: { cause: ['OVERDUE'] },
     email: false,
-    title: () => 'Có thiết kế cần bạn xem',
+    title: (v) =>
+      v.cause ? 'Thiết kế đã quá hạn trả lời khách' : 'Có thiết kế cần bạn xem',
     body: (v) => [
       `${v.designName} (phiên bản ${v.versionNo}) đang chờ bạn xem có chế tác được không.`,
+      ...(v.cause
+        ? ['Khách đã chờ quá hạn cửa hàng hẹn trả lời. Hãy xem sớm.']
+        : []),
     ],
   },
   WORK_ORDER_ASSIGNED: {
@@ -793,32 +845,16 @@ export const NOTIFICATION_CATALOG: Readonly<
     ],
   },
   // `cause`: the quote expired and the customer asked for a new one. RENEWED: the system already sent it.
+  // The two OVERDUE: the day the store meant to answer is over, and who has to act.
   QUOTE_PRICING_NEEDED: {
     required: ['designName', 'versionNo', 'actionPath'],
-    choices: { cause: ['RENEWAL_ASKED', 'RENEWED'] },
+    choices: {
+      cause: ['RENEWAL_ASKED', 'RENEWED', 'REVIEW_OVERDUE', 'PRICE_OVERDUE'],
+    },
     requiredFor: (v) => (v.cause === 'RENEWED' ? ['price'] : []),
     email: false,
-    title: (v) =>
-      v.cause === 'RENEWED'
-        ? 'Hệ thống đã báo giá lại cho khách'
-        : v.cause === 'RENEWAL_ASKED'
-          ? 'Khách xin báo giá lại'
-          : 'Có thiết kế cần báo giá',
-    body: (v) =>
-      v.cause === 'RENEWED'
-        ? [
-            `Báo giá của ${v.designName} (phiên bản ${v.versionNo}) đã hết hạn và khách xin báo giá lại.`,
-            `Thiết kế không đổi nên hệ thống đã gửi giá mới ${v.price}. Bạn không cần làm gì thêm.`,
-          ]
-        : v.cause === 'RENEWAL_ASKED'
-          ? [
-              `Báo giá của ${v.designName} (phiên bản ${v.versionNo}) đã hết hạn và khách xin báo giá lại.`,
-              'Mở thiết kế để kiểm tra lại và gửi giá mới cho khách.',
-            ]
-          : [
-              `Thợ đã xem xong ${v.designName} (phiên bản ${v.versionNo}).`,
-              'Mở thiết kế để báo giá cho khách.',
-            ],
+    title: (v) => pricingNotice(v).title,
+    body: (v) => pricingNotice(v).body,
   },
   // `stage` READY_TO_ASSIGN: later, when a Manager has to give a ring of the order to a Jeweler.
   ORDER_DEPOSITED: {
