@@ -84,9 +84,9 @@ Never run `prisma migrate dev` or `prisma migrate reset` against the server data
 
 ## Moving the server to V3 (once)
 
-The V3 database is named `memora`, like the one it replaces. **The deploy is not done yet.** Do not push to `main`
-and do not start the old containers before it: the helper on the server is still the old one, and the old code would
-write into the V3 tables.
+**Done on 2027-01-01** (`main` `0f1d7a2e`). The steps stay here as a record. The V3 database is named `memora`, like the one
+it replaces. The dumps of the old system are in `/opt/memora/backups/postgres-before-v3` and `redis-before-v3`, its helper
+in `helper-before-v3`. `memora-operations-service` and its images are removed.
 
 Done on 2026-12-31: the old containers stopped, a backup copied off the server, the old data removed, `memora` made
 again with the four V3 migration sets, the IAM seed and the rights of the services.
