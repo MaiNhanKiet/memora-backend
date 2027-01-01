@@ -26,6 +26,7 @@ import {
 import {
   MEMORY_RING_READER,
   type MemoryRingReader,
+  type ScannableWave,
 } from './memory-ring.reader';
 import { ScanTargets, type ScanTarget } from './scan-targets';
 
@@ -49,34 +50,44 @@ export class MatchRingUseCase {
 
   async run({ frame, ringItemIds = [] }: RingMatchRequest): Promise<RingMatch> {
     const ids = ringItemIds.filter((id) => isUUID(id));
-    const rings = (await this.rings.scannable(ids)).slice(
+    const waves = (await this.rings.scannable(ids)).slice(
       0,
       AR_FRAME_MAX_TARGETS,
     );
-    if (rings.length === 0) return {};
-    const match = await orOutage<RingMatch>(
+    if (waves.length === 0) return {};
+    const { wave, ...match } = await orOutage<WaveMatch>(
       AR_SCAN_UNAVAILABLE,
       this.logger,
       async () => {
-        const targets = await this.targets.of(rings);
+        const targets = await this.targets.of(waves);
         return targets.length === 0 ? {} : this.compare(frame, targets);
       },
     );
-    const { ringItemId } = match;
-    return ringItemId ? { ...match, ring: await this.look(ringItemId) } : match;
+    return wave
+      ? {
+          ...match,
+          ringItemId: wave.ringItemId,
+          ring: await this.look(wave),
+        }
+      : match;
   }
 
   private async compare(
     frame: Uint8Array,
     targets: readonly ScanTarget[],
-  ): Promise<RingMatch> {
+  ): Promise<WaveMatch> {
     try {
       return readMatch(
         await this.worker.post(
           '/v1/ar/scan',
-          { frameBase64: Buffer.from(frame).toString('base64'), targets },
+          {
+            frameBase64: Buffer.from(frame).toString('base64'),
+            // Two rings may share an artwork, and a ring may have two: the place in the list tells them apart.
+            targets: targets.map(({ key }, index) => ({ id: `${index}`, key })),
+          },
           { timeoutMs: SCAN_TIMEOUT_MS, refusals: REFUSALS },
         ),
+        targets,
       );
     } catch (error: unknown) {
       if (codeOf(error) !== TOO_LARGE) throw error;
@@ -85,9 +96,9 @@ export class MatchRingUseCase {
   }
 
   /** The scan is worth an answer without it. */
-  private async look(ringItemId: string): Promise<ScannedRing | undefined> {
+  private async look(wave: ScannableWave): Promise<ScannedRing | undefined> {
     try {
-      const ring = await this.rings.scanned(ringItemId);
+      const ring = await this.rings.scanned(wave);
       if (!ring) return undefined;
       const { model, engraving } = ring;
       await this.files.attachPrivateUrls(
@@ -101,19 +112,20 @@ export class MatchRingUseCase {
   }
 }
 
-function readMatch(data: unknown): RingMatch {
+type WaveMatch = RingMatch & { wave?: ScannableWave };
+
+function readMatch(data: unknown, targets: readonly ScanTarget[]): WaveMatch {
   if (!isRecord(data)) throw unexpectedAnswer();
   const { matched, targetId, confidence, quad, frameWidth, frameHeight } = data;
   if (typeof frameWidth !== 'number' || typeof frameHeight !== 'number') {
     throw unexpectedAnswer();
   }
   if (matched !== true) return { frameWidth, frameHeight };
-  if (typeof targetId !== 'string' || typeof confidence !== 'number') {
-    throw unexpectedAnswer();
-  }
+  const target = targets.find((_, index) => `${index}` === targetId);
+  if (!target || typeof confidence !== 'number') throw unexpectedAnswer();
   const corners = Array.isArray(quad) ? (quad as unknown[]).flat() : [];
   return {
-    ringItemId: targetId,
+    wave: target.wave,
     confidence,
     quad: corners.filter((value) => typeof value === 'number'),
     frameWidth,

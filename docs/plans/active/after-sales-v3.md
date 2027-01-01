@@ -355,6 +355,7 @@ Gone: activate, `POST …/pin`, PIN reset and its code, grants and invitations, 
 - A text without `max_length` has at most 2000 characters. A template has at most 30 slots, 6 IMAGE and 1 AUDIO, and its preview is a public picture.
 - M9: five wrong PINs (`memory_pin_max_attempts`) close the link for 15 minutes, counted for the PIN and not for the caller. Another PIN has its own tries and ends every view session. A session is 15 minutes. No PIN, DRAFT, DISABLED and unknown: the same 404 `MEMORY_NOT_SHARED`. Without Redis: 503 `MEMORY_SHARE_UNAVAILABLE`, and the owner goes on.
 - M11: the engraving is stored as SVG and the scanner reads only pictures in the bucket of the worker, so Commerce draws a PNG of each sound wave at its first scan (`personalization/ar/<asset>.png`, needs `OPERATIONS_OBJECT_STORAGE_*`). At most 200 rings are compared, of the memories that were changed last. The public answer has the look of the ring and the sound wave, not the text, the fingerprint, the order or the serial number.
+- M11: every sound wave of a ring is compared, whatever its place (2027-01-01; before, only the first place by code), and the ring shown has the wave that was seen. The signature of a memory is the engraving in the place the catalog lists first. Live on the local stack: a Preset ring with three waves, each photo found its own place. Made-up photos, no real metal.
 - IAM still has the codes of the PIN reset and of the invitations. Nothing calls them any more.
 
 ## 7. Checks

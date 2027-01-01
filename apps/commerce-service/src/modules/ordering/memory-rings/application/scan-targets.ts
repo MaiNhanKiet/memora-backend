@@ -5,7 +5,7 @@ import {
 } from '../../../shared/experience-grpc/asset-files';
 import { receiveFile } from '../../../shared/experience-grpc/file-transfer';
 import { drawSoundWave } from '../domain/sound-wave-picture';
-import type { ScannableRing } from './memory-ring.reader';
+import type { ScannableWave } from './memory-ring.reader';
 import { SCAN_PICTURES, type ScanPictures } from './scan-pictures.port';
 
 const TRANSFER_MS = 3000;
@@ -15,7 +15,7 @@ const DRAW_MS = 4000;
 const AT_ONCE = 8;
 
 export interface ScanTarget {
-  readonly id: string;
+  readonly wave: ScannableWave;
   readonly key: string;
 }
 
@@ -31,31 +31,28 @@ export class ScanTargets {
   ) {}
 
   /** Rejects while the storage is away. A single picture that cannot be made is left out. */
-  async of(rings: readonly ScannableRing[]): Promise<ScanTarget[]> {
+  async of(waves: readonly ScannableWave[]): Promise<ScanTarget[]> {
     const until = Date.now() + DRAW_MS;
-    const isNew = ({ artworkAssetId }: ScannableRing) =>
+    const isNew = ({ artworkAssetId }: ScannableWave) =>
       !this.stored.has(artworkAssetId);
-    await each(rings.filter(isNew), until, async ({ artworkAssetId }) => {
+    await each(waves.filter(isNew), until, async ({ artworkAssetId }) => {
       if (await this.pictures.has(keyOf(artworkAssetId))) {
         this.stored.add(artworkAssetId);
       }
     });
-    const missing = rings.filter(isNew);
+    const missing = waves.filter(isNew);
     if (missing.length > 0) await this.draw(missing, until);
-    return rings
-      .filter((ring) => !isNew(ring))
-      .map(({ ringItemId, artworkAssetId }) => ({
-        id: ringItemId,
-        key: keyOf(artworkAssetId),
-      }));
+    return waves
+      .filter((wave) => !isNew(wave))
+      .map((wave) => ({ wave, key: keyOf(wave.artworkAssetId) }));
   }
 
   private async draw(
-    rings: readonly ScannableRing[],
+    waves: readonly ScannableWave[],
     until: number,
   ): Promise<void> {
     const links = await this.links(
-      rings.map(({ artworkAssetId }) => artworkAssetId),
+      waves.map(({ artworkAssetId }) => artworkAssetId),
     );
     await each([...links], until, async ([assetId, url]) => {
       try {
@@ -70,11 +67,13 @@ export class ScanTargets {
         );
       }
     });
-    const left = rings.filter(
+    const left = waves.filter(
       ({ artworkAssetId }) => !this.stored.has(artworkAssetId),
     );
     if (left.length > 0) {
-      this.logger.warn(`${left.length} rings are not compared in this scan`);
+      this.logger.warn(
+        `${left.length} sound waves are not compared in this scan`,
+      );
     }
   }
 
