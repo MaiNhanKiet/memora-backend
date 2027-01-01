@@ -1,4 +1,4 @@
-import { applyDecorators, type Type } from '@nestjs/common';
+import { applyDecorators } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -9,406 +9,204 @@ import {
   ApiServiceUnavailableResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { ApiAllowGuest } from '../../../../common/docs/api-allow-guest';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
+import { DepositDto } from '../../../ordering/payments/dto/order-payment.dto';
 import {
-  AuthorizedClaimRefundDto,
-  CancelledClaimDto,
-  ClaimHandbackSessionDto,
-  OwnClaimHandbackSessionDto,
-  StaffClaimHandbackSessionDto,
-  ClosedClaimDto,
-  ClaimEligibilityDto,
-  ClaimEvidenceReceiptDto,
-  InitiatedClaimEvidenceUploadDto,
-  ClaimQueueItemDto,
-  ClaimSummaryDto,
-  ClaimTimelineDto,
-  ClaimWorkOrderOptionsDto,
-  OwnClaimDetailsDto,
-  StartedClaimRepairDto,
-  SubmittedClaimDto,
-  TriagedClaimDto,
-} from '../dto/claims.dto';
-import {
-  ClaimCustodyReceiptDto,
-  RecordedClaimCustodyEventDto,
-  RecordedClaimDecisionDto,
-} from '../dto/claim-resolution.dto';
+  ClaimableRingDto,
+  ClaimDto,
+  ClaimPickupCodeDto,
+  OwnClaimListItemDto,
+} from '../dto/claims.response.dto';
 
-export function claimDocs(
-  summary: string,
-  type: Type<unknown>,
-  status = 200,
-  options: {
-    resource?: boolean;
-    conflict?: string;
-    paginated?: boolean;
-    /** Customer-side route: also open to a verified guest (`X-Guest-Access`), like ORDER-001. */
-    guest?: boolean;
-    description?: string;
-  } = {},
-) {
+const STATE_CHANGED =
+  '`CLAIM_STATE_CHANGED`: the claim is at another step now, load it again.';
+const INVALID = () =>
+  ApiBadRequestResponse({
+    description: 'Not valid. `CLAIM_DATA_INVALID` with `details`',
+  });
+const NOT_FOUND = () =>
+  ApiNotFoundResponse({
+    description: '`CLAIM_NOT_FOUND`: also for a claim of somebody else',
+  });
+const UNAVAILABLE = () =>
+  ApiServiceUnavailableResponse({
+    description:
+      '`SETTINGS_UNAVAILABLE`, `ASSET_STORAGE_UNAVAILABLE`. Send it again: a step that was saved is not done twice.',
+  });
+
+function ApiAccountRoute(summary: string, description: string) {
   return applyDecorators(
-    options.guest ? ApiAllowGuest({ verified: true }) : ApiBearerAuth(),
-    ApiOperation({ summary, description: options.description }),
-    ApiSuccessResponse({
-      type,
-      status,
-      paginated: options.paginated,
-      isArray: options.paginated,
-    }),
-    ApiBadRequestResponse({ description: 'Invalid claim request' }),
-    ApiUnauthorizedResponse({ description: 'Authentication is required' }),
-    ApiForbiddenResponse({ description: 'Claim permission is required' }),
-    ...(options.resource
-      ? [ApiNotFoundResponse({ description: 'Resource not found in scope' })]
-      : []),
-    ...(options.conflict
-      ? [
-          ApiConflictResponse({
-            description: options.conflict,
-          }),
-        ]
-      : []),
-    ApiServiceUnavailableResponse({
-      description: 'A required service is unavailable',
+    ApiBearerAuth('bearer'),
+    ApiOperation({ summary, description: `Needs an account. ${description}` }),
+    ApiUnauthorizedResponse(),
+    ApiForbiddenResponse({
+      description: '`CLAIM_CUSTOMER_ONLY`: a staff account',
     }),
   );
 }
 
-const SUBMIT_CONFLICT =
-  'ORDER_NOT_HANDED_OVER: the order is not COMPLETED or has no completed full-order handover proof. ' +
-  'OPEN_CLAIM_EXISTS:<claimId>: the ring already has an open claim; the message carries that claim id after the colon. ' +
-  'REQUEST_ID_IN_USE: the requestId was used for a different claim';
-const SUBMIT_DESCRIPTION =
-  'Any completed full-order handover proof is accepted (store pickup today; delivery when it exists). ' +
-  'Expired warranty or return windows do not block the claim; the response carries an eligibility preview. ' +
-  'The claim moves straight to DECISION_PENDING (automatic triage) with a system suggestion in its timeline; ' +
-  'claimType stays the type the customer asked for. Resending the same requestId and body returns the first result.';
+function ApiClaimantRoute(summary: string, description: string) {
+  return applyDecorators(
+    ApiOperation({
+      summary,
+      description: `The person who made the claim: signed in, or a guest with a verified email. ${description}`,
+    }),
+    ApiForbiddenResponse({
+      description: '`CLAIM_CUSTOMER_ONLY`: a staff account',
+    }),
+  );
+}
 
-export const ApiSubmitOwnClaim = () =>
-  claimDocs(
-    '[AFTER-001] Submit a claim for a handed-over ring',
-    SubmittedClaimDto,
-    201,
-    {
-      resource: true,
-      conflict: SUBMIT_CONFLICT,
-      guest: true,
-      description: SUBMIT_DESCRIPTION,
-    },
+export function ApiListClaimableRingsDocs() {
+  return applyDecorators(
+    ApiAccountRoute(
+      'The rings a claim can be made for',
+      'Every ring of a completed order of this account.',
+    ),
+    ApiSuccessResponse({ type: ClaimableRingDto, isArray: true }),
   );
-export const ApiSubmitClaimOnBehalf = () =>
-  claimDocs(
-    '[AFTER-020] Store staff submit a claim on behalf of the order owner',
-    SubmittedClaimDto,
-    201,
-    {
-      resource: true,
-      conflict: SUBMIT_CONFLICT,
-      description:
-        SUBMIT_DESCRIPTION +
-        ' The requester is the order owner from Commerce, never from the request. ' +
-        'customerVerificationNote is required and stored in the creation event. Needs CLAIM_CREATE_ON_BEHALF.',
-    },
-  );
-export const ApiListOwnClaims = () =>
-  claimDocs(
-    '[AFTER-002] List claims submitted by the signed-in customer or verified guest',
-    ClaimSummaryDto,
-    200,
-    { paginated: true, guest: true },
-  );
-export const ApiGetOwnClaim = () =>
-  claimDocs(
-    '[AFTER-003] Read an owned claim, public timeline and evidence',
-    OwnClaimDetailsDto,
-    200,
-    {
-      resource: true,
-      guest: true,
-      description:
-        'Photo evidence is returned as presigned GET URLs valid 300 seconds, never as object keys. ' +
-        'evidenceRevision counts the evidence additions. The response is not cacheable (Cache-Control: no-store).',
-    },
-  );
-export const ApiAddOwnClaimEvidence = () =>
-  claimDocs(
-    '[AFTER-004] Add text and photo evidence to an owned claim',
-    ClaimEvidenceReceiptDto,
-    201,
-    {
-      resource: true,
-      guest: true,
-      conflict:
-        'CLAIM_NOT_OPEN: the claim is CLOSED, REJECTED or CANCELLED. ' +
-        'UPLOAD_MISSING: an upload id has no file in storage yet. ' +
-        'REQUEST_ID_IN_USE: the requestId was used for different evidence',
-      description:
-        'Send evidenceNote, uploadIds (at most 5, from AFTER-021) or both. Each upload must belong to this claim and exist in storage; ' +
-        'a wrong file type or size answers 400 (UPLOAD_INVALID). Returns the new evidenceRevision.',
-    },
-  );
-export const ApiInitiateClaimEvidenceUpload = () =>
-  claimDocs(
-    '[AFTER-021] Start a photo evidence upload for an owned claim',
-    InitiatedClaimEvidenceUploadDto,
-    201,
-    {
-      resource: true,
-      guest: true,
-      conflict: 'CLAIM_NOT_OPEN: the claim is CLOSED, REJECTED or CANCELLED',
-      description:
-        'Returns a presigned PUT URL valid 300 seconds for image/jpeg, image/png or image/webp up to 10 MB. ' +
-        'The PUT must send exactly the returned headers and byteSize. The object key is built by the server. ' +
-        'The response is not cacheable (Cache-Control: no-store).',
-    },
-  );
-export const ApiCancelOwnClaim = () =>
-  claimDocs(
-    '[AFTER-019] Cancel an owned claim before the Manager decides',
-    CancelledClaimDto,
-    200,
-    {
-      resource: true,
-      guest: true,
-      conflict:
-        'CLAIM_NOT_CANCELLABLE: the claim is past SUBMITTED/TRIAGE_PENDING/DECISION_PENDING, ' +
-        'or the Store already holds the ring. REQUEST_ID_IN_USE: the requestId was used for another action',
-      description:
-        'Cancelling an already CANCELLED claim returns the same result.',
-    },
-  );
-export const ApiListClaimQueue = () =>
-  claimDocs(
-    '[AFTER-005] List claims for first triage',
-    ClaimQueueItemDto,
-    200,
-    { paginated: true },
-  );
-export const ApiTriageClaim = () =>
-  claimDocs(
-    '[AFTER-007] Record an optional claim type suggestion',
-    TriagedClaimDto,
-    200,
-    {
-      resource: true,
-      conflict:
-        'INVALID_CLAIM_TRANSITION: the claim is past DECISION_PENDING or its original handover does not match. ' +
-        'EVIDENCE_CHANGED: the customer added evidence after expectedEvidenceRevision was read',
-      description:
-        'Optional. Needs CLAIM_INTAKE or CLAIM_DECIDE. A claim in DECISION_PENDING only gets a suggestion event (status unchanged); ' +
-        'a legacy SUBMITTED or TRIAGE_PENDING claim also moves to DECISION_PENDING.',
-    },
-  );
-export const ApiDecideClaim = () =>
-  claimDocs(
-    '[AFTER-008] Manager decision on a claim',
-    RecordedClaimDecisionDto,
-    200,
-    {
-      resource: true,
-      conflict:
-        'The claim is outside manager decision, or expectedDecisionVersion is stale, or CLAIM_EVIDENCE_CHANGED:<currentRevision> (the customer added evidence after expectedEvidenceRevision was read), or the decision rule failed: ' +
-        'warranty not valid when the claim was submitted (APPROVE_WARRANTY); a return after the 7 day window needs an approved warranty resolution with Store custody (APPROVE_RETURN); ' +
-        'NEED_MORE_INFO accepts only REJECT until the customer adds evidence; CONFIRM_PROPOSAL needs a legacy pending proposal; ' +
-        'REJECT needs the service quote, any pending refund and jeweler custody resolved first; ' +
-        'MAINTENANCE_PLAN_QUOTA_EXHAUSTED: the plan has no use left in the cycle of the claim submission date, approved and closed plan claims both count (APPROVE_PLAN_MAINTENANCE); ' +
-        'FINAL_QC_ENGRAVING_REMAKE_ONLY: the latest claim QC failed with checklist.engraving=false, so only APPROVE_REMAKE can fix it (APPROVE_REWORK, also via CONFIRM_PROPOSAL); ' +
-        'a requestId already used for another decision',
-      description:
-        'Needs CLAIM_DECIDE. Decisions: REQUEST_MORE_INFO (claim becomes NEED_MORE_INFO until the customer adds evidence), REQUEST_INSPECTION, ' +
-        'APPROVE_WARRANTY, APPROVE_PLAN_MAINTENANCE, APPROVE_PAID_MAINTENANCE (serviceCode STANDARD_POLISHING, RESIZE with requestedSize, STONE_SETTING_REPAIR, or a custom code with amount), ' +
-        'APPROVE_RETURN (recorded as RETURN_APPROVED before the ring is received), APPROVE_SERVICE_REFUND (needs refundTransactionId), APPROVE_REWORK (needs a failed claim QC; not when that QC failed the engraving), APPROVE_REMAKE (needs certifiedStoneDecisions), APPROVE_SCRAP, ' +
-        'REJECT (terminal) and CONFIRM_PROPOSAL. One manager decides: every decision takes effect immediately (no second manager). CONFIRM_PROPOSAL only closes a proposal recorded before this rule; any manager, the proposer included, may confirm it, and a new decision supersedes it. ' +
-        'reason is always required. Send the decisionVersion of the last response as expectedDecisionVersion (0 for the first) and the evidenceRevision of the claim detail as expectedEvidenceRevision (required for every decision). Repeating a requestId returns the first result.',
-    },
-  );
+}
 
-export const ApiGetClaimEligibility = () =>
-  claimDocs(
-    '[AFTER-014] Warranty, return window and maintenance plan of an owned claim',
-    ClaimEligibilityDto,
-    200,
-    {
-      resource: true,
-      guest: true,
+export function ApiCreateClaimDocs() {
+  return applyDecorators(
+    ApiAccountRoute(
+      'Ask for a warranty, a service, an exchange or a return',
+      'One open claim for a ring. Also after the end of the warranty. A person without an account makes a claim at the store.',
+    ),
+    ApiSuccessResponse({ type: ClaimDto, status: 201 }),
+    INVALID(),
+    ApiNotFoundResponse({
+      description: '`CLAIM_RING_NOT_FOUND`: also for a ring of somebody else',
+    }),
+    ApiConflictResponse({
       description:
-        'Every window is measured at the moment the claim was submitted. plan is null when the ring has no maintenance plan.',
-    },
+        '`CLAIM_ALREADY_OPEN`, `CLAIM_RING_NOT_DELIVERED`, `CLAIM_RING_REFUNDED`',
+    }),
+    UNAVAILABLE(),
   );
-export const ApiGetAdminClaimEligibility = () =>
-  claimDocs(
-    '[AFTER-022] Manager reads the eligibility of any claim',
-    ClaimEligibilityDto,
-    200,
-    {
-      resource: true,
-      description: 'Needs CLAIM_DECIDE. Same response as AFTER-014.',
-    },
-  );
+}
 
-export const ApiInitiateStaffClaimEvidenceUpload = () =>
-  claimDocs(
-    '[AFTER-006] Start a photo upload for ring intake (staff)',
-    InitiatedClaimEvidenceUploadDto,
-    201,
-    {
-      resource: true,
-      conflict: 'CLAIM_NOT_OPEN: the claim is CLOSED, REJECTED or CANCELLED',
-      description:
-        'Needs CLAIM_INTAKE. Same upload rules and object key scheme as AFTER-021 (presigned PUT valid 300 seconds, image/jpeg, image/png or image/webp up to 10 MB; application/pdf is also accepted for replacement consent), ' +
-        'but for any claim, not only an owned one. PUT the file to uploadUrl with uploadHeaders, then send the upload ids in the intake body. The response is not cacheable (Cache-Control: no-store).',
-    },
+export function ApiListOwnClaimsDocs() {
+  return applyDecorators(
+    ApiClaimantRoute('The claims of this person', 'Newest first.'),
+    ApiSuccessResponse({
+      type: OwnClaimListItemDto,
+      isArray: true,
+      paginated: true,
+    }),
   );
-export const ApiRecordClaimIntake = () =>
-  claimDocs(
-    '[AFTER-006] Receive the ring at the Store and record its condition',
-    ClaimCustodyReceiptDto,
-    201,
-    {
-      resource: true,
-      conflict:
-        'The purpose does not match the claim state (INSPECTION needs INSPECTION_REQUIRED, SERVICE needs an approved service, RETURN needs an approved return waiting for intake, STONE_CONSENT needs the current Store inspection), ' +
-        'the Store or a jeweler already holds the ring, the ring or its certificate number does not match the sold ring, ' +
-        'UPLOAD_MISSING: an upload id has no file in storage yet, or a requestId already used for another action',
-      description:
-        'Needs CLAIM_INTAKE. The receiver is the signed-in staff member. JSON body only: upload the photos first with AFTER-006 evidence/uploads and send 1 to 5 uploadIds (400 for a missing or duplicate id, 400 UPLOAD_INVALID for a wrong file type or size). ' +
-        'purpose INSPECTION, SERVICE or RETURN writes a custody event CUSTOMER to STORE (RETURN_RECEIVED for RETURN, evidence is the first upload, only after APPROVE_RETURN); ' +
-        'RETURN then waits for the manager refund authorization (AFTER-023). STONE_CONSENT records the customer consent (inspectionEventId, replacementGemstoneId, replacementCertificateNumber); the response evidenceId is the consentEvidenceId for APPROVE_REMAKE. Repeating a requestId returns the first result.',
-    },
-  );
-export const ApiRecordClaimCustodyEvent = () =>
-  claimDocs(
-    '[AFTER-009] Record the ring moving between the Store and a jeweler',
-    RecordedClaimCustodyEventDto,
-    201,
-    {
-      resource: true,
-      conflict:
-        'Claim custody changed (expectedCustodyEventId is not the latest custody event), the transition is not allowed, ' +
-        'the recipient has no active work order of this claim, WORK_ORDER_CHANGED:<id> when expectedWorkOrderId differs from the work order TO_JEWELER would pick, or a requestId already used for another action',
-      description:
-        'Needs CLAIM_INTAKE. TO_JEWELER (needs holderId, the jeweler holding an active claim work order), TO_STORE, or RETAIN_RETURN (after refund authorization). ' +
-        'expectedCustodyEventId must be the latest custody event. Events are append-only. Repeating a requestId returns the first result.',
-    },
-  );
-export const ApiStartClaimRepair = () =>
-  claimDocs(
-    '[AFTER-010] Open a repair Work Order for a warranty claim',
-    StartedClaimRepairDto,
-    201,
-    {
-      resource: true,
-      conflict:
-        'CLAIM_NOT_READY_FOR_REPAIR: the claim is not a RESOLUTION_IN_PROGRESS WARRANTY claim, or the Store does not hold the ring. ' +
-        'OPEN_CLAIM_WORK_ORDER_EXISTS: the claim already has an unfinished repair. ' +
-        'ORIGINAL_PACKAGE_MISSING: the ring has no successful original production or package. ' +
-        'REQUEST_ID_IN_USE: the requestId was used for another action. ' +
-        'A route that does not belong to the ring template or is not ACTIVE answers 409 like PRODU-012. ' +
-        'ROUTE_CHANGED:<version>: expectedRouteVersion no longer matches the route',
-      description:
-        'Needs CLAIM_DECIDE. Creates an AFTER_SALES production attempt (parent: the latest successful attempt of the ring) and a Work Order on the original Production Package. ' +
-        'No Commerce material allocation and no order status change. Assign a jeweler with PRODU-016; the jeweler then uses the normal start, step and complete routes.',
-    },
-  );
-export const ApiListClaimWorkOrderOptions = () =>
-  claimDocs(
-    '[AFTER-010] Routes and jewelers for a claim repair Work Order',
-    ClaimWorkOrderOptionsDto,
-    200,
-    {
-      resource: true,
-      conflict:
-        'CLAIM_NOT_READY_FOR_REPAIR, OPEN_CLAIM_WORK_ORDER_EXISTS or ORIGINAL_PACKAGE_MISSING: the same reasons POST /admin/claims/{claimId}/work-orders would give now',
-      description:
-        'Needs CLAIM_DECIDE. Read only. Active routes of the original ring template with their steps, routeVersion and jewelers IAM still accepts. ' +
-        'Send the chosen version as expectedRouteVersion when creating the Work Order.',
-    },
-  );
-export const ApiGetClaimTimeline = () =>
-  claimDocs(
-    '[AFTER-013] Full claim history for the Portal',
-    ClaimTimelineDto,
-    200,
-    {
-      resource: true,
-      description:
-        'Needs CLAIM_INTAKE or CLAIM_DECIDE. Claim events, custody events, claim Work Orders with attempts, after-sales QC results and handover records, each sorted by time (oldest first). ' +
-        'Photos are presigned GET URLs valid 300 seconds, never object keys. The response is not cacheable (Cache-Control: no-store).',
-    },
-  );
+}
 
-export const ApiAuthorizeClaimRefund = () =>
-  claimDocs(
-    '[AFTER-023] Authorize the refund of a returned ring',
-    AuthorizedClaimRefundDto,
-    200,
-    {
-      resource: true,
-      conflict:
-        'RETURN_NOT_RECEIVED: the ring was not received after the RETURN_APPROVED decision. ' +
-        'INVALID_CLAIM_TRANSITION: not a RESOLUTION_IN_PROGRESS RETURN claim, or the refund is already authorized. ' +
-        'REQUEST_ID_IN_USE: the requestId was used for another action',
-      description:
-        'Needs CLAIM_DECIDE. Sets processingStatus REFUND_AUTHORIZED, which lets Commerce ORDER-023 create the refund request. ' +
-        'Uses the same approval and receipt rule as the refund receipt contract. Repeating a requestId returns the first result.',
-    },
+export function ApiGetOwnClaimDocs() {
+  return applyDecorators(
+    ApiClaimantRoute(
+      'One claim',
+      '`actions` says what the person can do now, `proposal` what the store offers and what it costs.',
+    ),
+    ApiSuccessResponse({ type: ClaimDto }),
+    NOT_FOUND(),
+    UNAVAILABLE(),
   );
-export const ApiCreateClaimHandbackSession = () =>
-  claimDocs(
-    '[AFTER-024] Create the QR session to hand the repaired ring back at the Store',
-    ClaimHandbackSessionDto,
-    201,
-    {
-      resource: true,
-      conflict:
-        'CLAIM_NOT_READY_FOR_RETURN: the claim is not READY_FOR_RETURN or the Store does not hold the ring. ' +
-        'REQUEST_ID_IN_USE: the requestId was used for another action',
-      description:
-        'Needs PICKUP_HANDOVER. The customer who owns the claim reads the QR with FULFI-002 (GET /fulfillment/handover-sessions/:sessionId); ' +
-        'the verify and complete routes (FULFI-003 and FULFI-004, ringItemIds = the claim ring) handle this session type. ' +
-        'Completing creates a RING_ITEM handover record, a RETURNED_TO_CUSTOMER custody event, and never touches the sales order. ' +
-        'An active session of the claim is returned again.',
-    },
-  );
-export const ApiGetClaimHandbackSession = () =>
-  claimDocs(
-    '[AFTER-024] Staff read of the latest handback session of a claim',
-    StaffClaimHandbackSessionDto,
-    200,
-    {
-      resource: true,
-      description:
-        'Needs PICKUP_HANDOVER. Returns the latest session in any status (CREATED, VERIFIED, COMPLETED or EXPIRED) with expiresAt, verifiedAt and completedAt. ' +
-        'Never returns the QR token. 404 when the claim has no handback session.',
-    },
-  );
-export const ApiCloseClaim = () =>
-  claimDocs('[AFTER-012] Close a claim', ClosedClaimDto, 200, {
-    resource: true,
-    conflict:
-      'CLAIM_OBLIGATIONS_PENDING:<ITEM>,<ITEM>: what is still missing. WARRANTY: QC_PASS (latest after-sales QC is PASS), HANDBACK_RECORD, RING_RETURNED_TO_CUSTOMER. ' +
-      'RETURN: REFUND_AUTHORIZATION. ' +
-      'INVALID_CLAIM_TRANSITION: not a RESOLUTION_IN_PROGRESS or READY_FOR_RETURN WARRANTY or RETURN claim. ' +
-      'CLAIM_NOT_OPEN: the claim is already closed. REQUEST_ID_IN_USE: the requestId was used for another action',
-    description:
-      'Needs CLAIM_DECIDE. A RETURN claim needs refundTransactionRef (400 otherwise); the refund itself is matched manually. ' +
-      'Close a RETURN claim after Commerce created the refund request: Commerce no longer accepts one once the claim is CLOSED. ' +
-      'Plan usage is not deducted in this phase. Repeating a requestId returns the first result.',
-  });
+}
 
-export const ApiGetOwnClaimHandbackSession = () =>
-  claimDocs(
-    '[AFTER-025] Read the QR session to take the repaired ring back',
-    OwnClaimHandbackSessionDto,
-    200,
-    {
-      resource: true,
-      guest: true,
-      description:
-        'Returns the active AFTER_SALES_RETURN session of an owned claim (same data as FULFI-002 for a claim session). ' +
-        '404 when the caller is not the claim requester or the claim has no active session. The response is not cacheable (Cache-Control: no-store).',
-    },
+export function ApiSendClaimInfoDocs() {
+  return applyDecorators(
+    ApiClaimantRoute(
+      'Answer what the store asked',
+      'Only in NEEDS_INFO. Text, pictures or both; a guest sends text only. Repeated: the same answer.',
+    ),
+    ApiSuccessResponse({ type: ClaimDto }),
+    INVALID(),
+    NOT_FOUND(),
+    ApiConflictResponse({
+      description: `\`CLAIM_TOO_MANY_PICTURES\`. ${STATE_CHANGED}`,
+    }),
+    UNAVAILABLE(),
   );
+}
+
+export function ApiAnswerOwnProposalDocs() {
+  return applyDecorators(
+    ApiClaimantRoute(
+      'Accept or decline what the store proposes',
+      'Only in WAITING_CONFIRMATION. After a yes the price never changes. After a no the store looks at it again. Money back is answered by the buyer only, also when somebody else sent the claim. Repeated: the same answer.',
+    ),
+    ApiForbiddenResponse({
+      description:
+        '`CLAIM_OWNER_DECIDES`: the store proposes money back, and only the buyer answers. `CLAIM_CUSTOMER_ONLY`',
+    }),
+    ApiSuccessResponse({ type: ClaimDto }),
+    INVALID(),
+    NOT_FOUND(),
+    ApiConflictResponse({
+      description: `\`CLAIM_PRICE_CHANGED\`: the price list changed. \`details\` has \`CURRENT_AMOUNT_VND\` with the new amount in \`message\`; show it and ask again. \`ORDER_REFUND_OPEN\`, \`ORDER_REFUND_TOO_MUCH\`: the store has to look at the refund first. ${STATE_CHANGED}`,
+    }),
+    UNAVAILABLE(),
+  );
+}
+
+export function ApiPayClaimFeeDocs() {
+  return applyDecorators(
+    ApiClaimantRoute(
+      'The QR code of the fee',
+      'Only when the ring is ready and the work costs something (`actions` has PAY_FEE). The same one until it closes; then a new one for the same amount.',
+    ),
+    ApiSuccessResponse({ type: DepositDto, status: 201 }),
+    ApiBadRequestResponse({
+      description:
+        'The body is not valid. `PAYMENT_REDIRECT_URL_NOT_ALLOWED`: an app address that is not in MOBILE_REDIRECT_URIS.',
+    }),
+    NOT_FOUND(),
+    ApiConflictResponse({
+      description:
+        '`CLAIM_FEE_NOT_OPEN`: nothing is to be paid now, or it is paid already. Load the claim again.',
+    }),
+    ApiServiceUnavailableResponse({
+      description:
+        '`PAYMENT_UNAVAILABLE`: PayOS does not answer, try again. `SETTINGS_UNAVAILABLE`.',
+    }),
+  );
+}
+
+function ApiPickupCodeRoute(summary: string, description: string) {
+  return applyDecorators(
+    ApiClaimantRoute(summary, description),
+    ApiSuccessResponse({ type: ClaimPickupCodeDto }),
+    NOT_FOUND(),
+    ApiConflictResponse({
+      description:
+        '`CLAIM_FEE_NOT_PAID`: pay first. `CLAIM_NO_PICKUP_CODE`: the ring is not ready, it was handed over, or it is a free service at the counter.',
+    }),
+    ApiServiceUnavailableResponse({
+      description: '`CLAIM_PICKUP_CODE_UNAVAILABLE`, `SETTINGS_UNAVAILABLE`',
+    }),
+  );
+}
+
+export function ApiGetPickupCodeDocs() {
+  return ApiPickupCodeRoute(
+    'The code to get the ring with',
+    'The one that is valid now (`actions` has SHOW_PICKUP_CODE). One is made when there is none, so load it again when `expiresAt` is over.',
+  );
+}
+
+export function ApiRenewPickupCodeDocs() {
+  return ApiPickupCodeRoute(
+    'Another code to get the ring with',
+    'The one before it ends at once: for a code somebody else has seen.',
+  );
+}
+
+export function ApiCancelClaimDocs() {
+  return applyDecorators(
+    ApiClaimantRoute(
+      'Take a claim back',
+      'Only while the store does not have the ring. Repeated: the same answer.',
+    ),
+    ApiSuccessResponse({ type: ClaimDto }),
+    INVALID(),
+    NOT_FOUND(),
+    ApiConflictResponse({ description: STATE_CHANGED }),
+    UNAVAILABLE(),
+  );
+}

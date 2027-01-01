@@ -1,0 +1,160 @@
+import { Injectable } from '@nestjs/common';
+import { CART_LIMITS, type DesignStatus } from '@app/contracts';
+import type { Prisma } from '../../../../../generated/prisma/client';
+import { PrismaService } from '../../../../persistence/prisma/prisma.service';
+import { lockDesign } from '../../../shared/ring-designs/lock-design';
+import { releaseAcceptedQuote } from '../../../shared/ring-designs/quote-rows';
+import type { CustomerCarts, SavedDesign } from '../application/cart.store';
+import {
+  staysAsDesign,
+  takesMoreOf,
+  type CartLine,
+  type PresetLine,
+} from '../../../shared/cart-rings/cart-line';
+import {
+  toPresetConfig,
+  toPresetRow,
+} from '../../../shared/cart-rings/preset-row';
+import {
+  listCartLines,
+  toPresetLine,
+} from '../../../shared/cart-rings/stored-cart-lines';
+
+const PRESET_IN_CART = { design_type: 'PRESET', status: 'IN_CART' } as const;
+
+@Injectable()
+export class PrismaCustomerCarts implements CustomerCarts {
+  constructor(private readonly prisma: PrismaService) {}
+
+  list(customerId: string): Promise<CartLine[]> {
+    return listCartLines(this.prisma, customerId);
+  }
+
+  async insert(customerId: string, line: PresetLine): Promise<void> {
+    await this.prisma.ring_designs.create({
+      data: toPresetRow(customerId, line, 'IN_CART'),
+    });
+  }
+
+  async replace(
+    customerId: string,
+    line: CartLine,
+    readAt: Date,
+  ): Promise<boolean> {
+    const { count } = await this.prisma.ring_designs.updateMany({
+      where: {
+        id: line.id,
+        customer_id: customerId,
+        design_type: line.designType ?? 'PRESET',
+        status: 'IN_CART',
+        updated_at: sameMillisecond(readAt),
+      },
+      data: {
+        // The price of a Custom ring is for the ring as it is, so only how many can change here.
+        ...(line.designType !== 'CUSTOM' && {
+          ring_variant_id: line.ringVariantId,
+          design_config: toPresetConfig(line),
+        }),
+        quantity: line.quantity,
+        updated_at: line.updatedAt,
+      },
+    });
+    return count > 0;
+  }
+
+  remove(customerId: string, lineId: string): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      const row = await lockDesign(tx, customerId, lineId);
+      if (row?.status !== 'IN_CART') return false;
+      const line = toPresetLine(row);
+      const where = { id: lineId };
+      if (line && !staysAsDesign(line)) {
+        await tx.ring_designs.delete({ where });
+        return true;
+      }
+      const now = new Date();
+      if (!line) await releaseAcceptedQuote(tx, row.id, now);
+      const data = { status: 'DRAFT', updated_at: now };
+      await tx.ring_designs.update({ where, data });
+      return true;
+    });
+  }
+
+  async findDesign(
+    customerId: string,
+    designId: string,
+  ): Promise<SavedDesign | undefined> {
+    const row = await this.prisma.ring_designs.findFirst({
+      where: { id: designId, customer_id: customerId },
+    });
+    if (!row) return undefined;
+    return { status: row.status as DesignStatus, line: toPresetLine(row) };
+  }
+
+  async takeIn(
+    customerId: string,
+    line: PresetLine,
+    readAt: Date,
+  ): Promise<boolean> {
+    const { count } = await this.prisma.ring_designs.updateMany({
+      where: {
+        id: line.id,
+        customer_id: customerId,
+        design_type: 'PRESET',
+        status: 'DRAFT',
+        updated_at: sameMillisecond(readAt),
+      },
+      data: {
+        status: 'IN_CART',
+        quantity: line.quantity,
+        updated_at: line.updatedAt,
+      },
+    });
+    return count > 0;
+  }
+
+  async addAll(
+    customerId: string,
+    lines: readonly PresetLine[],
+  ): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      // Already here when an earlier claim was saved but its answer was lost.
+      const moved = await tx.ring_designs.findMany({
+        where: { id: { in: lines.map(({ id }) => id) } },
+        select: { id: true },
+      });
+      const cart = await listCartLines(tx, customerId);
+      const updatedAt = new Date();
+      for (const line of lines) {
+        if (moved.some(({ id }) => id === line.id)) continue;
+        const index = cart.findIndex((item) => takesMoreOf(item, line));
+        if (index < 0) {
+          const added = { ...line, updatedAt };
+          await tx.ring_designs.create({
+            data: toPresetRow(customerId, added, 'IN_CART'),
+          });
+          cart.push(added);
+          continue;
+        }
+        const quantity = Math.min(
+          cart[index].quantity + line.quantity,
+          CART_LIMITS.QUANTITY,
+        );
+        await tx.ring_designs.updateMany({
+          where: {
+            ...PRESET_IN_CART,
+            id: cart[index].id,
+            customer_id: customerId,
+          },
+          data: { quantity, updated_at: updatedAt },
+        });
+        cart[index] = { ...cart[index], quantity };
+      }
+    });
+  }
+}
+
+/** PostgreSQL keeps microseconds, a `Date` does not. */
+function sameMillisecond(date: Date): Prisma.DateTimeFilter {
+  return { gte: date, lt: new Date(date.getTime() + 1) };
+}

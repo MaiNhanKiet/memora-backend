@@ -1,23 +1,18 @@
-import {
-  BadRequestException,
-  Controller,
-  NotFoundException,
-  UseGuards,
-} from '@nestjs/common';
+import { Controller, UseGuards } from '@nestjs/common';
 import { GrpcMethod } from '@nestjs/microservices';
 import type {
+  AccountType,
   GetCurrentUserRequest,
   GetMyAuthorizationRequest,
   GetUserAuthorizationResponse,
-  GetUserByIdRequest,
   UpdateMyProfileRequest,
   UserResponse,
 } from '@app/contracts';
 import { AuthenticationService } from '../../application/auth/authentication.service';
+import { toPublicUserMessage } from '../../application/users/users.mapper';
 import { UsersService } from '../../application/users/users.service';
-import { requireCredential, requireUserId } from './grpc-request';
+import { optionalText, requireCredential } from './grpc-request';
 import { InternalGrpcAuthGuard } from './internal-grpc-auth.guard';
-import { toPublicUserMessage } from './mappers/user.grpc.mapper';
 
 @Controller()
 @UseGuards(InternalGrpcAuthGuard)
@@ -39,23 +34,15 @@ export class AccountGrpcController {
   async updateMyProfile(
     request: UpdateMyProfileRequest,
   ): Promise<UserResponse> {
-    if (
-      request.clearPhone &&
-      request.phone !== undefined &&
-      request.phone.trim() !== ''
-    ) {
-      throw new BadRequestException('phone is invalid');
-    }
     const principal = await this.authentication.verifyAccessToken(
       requireCredential(request.accessCredential),
     );
     const user = await this.users.updateOwnProfile(principal.user.id, {
-      ...(request.fullName === undefined ? {} : { fullName: request.fullName }),
-      ...(request.clearPhone
-        ? { phone: null }
-        : request.phone === undefined
-          ? {}
-          : { phone: request.phone }),
+      fullName: optionalText(request.fullName, 'Full name', 150),
+      phone:
+        request.clearPhone === true
+          ? null
+          : optionalText(request.phone, 'Phone', 30),
     });
     return { user: toPublicUserMessage(user) };
   }
@@ -70,21 +57,8 @@ export class AccountGrpcController {
     return {
       userId: principal.user.id,
       status: principal.user.status,
-      roleCodes: sortedUnique(principal.authorization.roleCodes),
-      permissionCodes: sortedUnique(principal.authorization.permissionCodes),
+      accountType: principal.user.accountType as AccountType,
+      ...principal.authorization,
     };
   }
-
-  @GrpcMethod('IamService', 'GetUserById')
-  async getUserById(request: GetUserByIdRequest): Promise<UserResponse> {
-    const user = await this.users.findById(requireUserId(request.userId));
-    if (user === null) {
-      throw new NotFoundException('User not found');
-    }
-    return { user: toPublicUserMessage(user) };
-  }
-}
-
-function sortedUnique(codes: readonly string[]): string[] {
-  return [...new Set(codes)].sort((left, right) => left.localeCompare(right));
 }

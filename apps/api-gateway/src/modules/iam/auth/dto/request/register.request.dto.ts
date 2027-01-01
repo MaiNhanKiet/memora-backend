@@ -55,7 +55,11 @@ export class RegisterRequestDto {
   })
   confirmPassword!: string;
 
-  @ApiPropertyOptional({ example: '0912345678', maxLength: 30 })
+  @ApiPropertyOptional({
+    example: '0912345678',
+    maxLength: 30,
+    description: 'Optional contact data, never verified',
+  })
   @Transform(({ value }: { value: unknown }) => {
     if (typeof value !== 'string') {
       return value;

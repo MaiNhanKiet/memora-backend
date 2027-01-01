@@ -1,8 +1,17 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { RBAC_V1_ROLE_CODES } from '@app/contracts';
-import { IsEmail, IsIn, IsNotIn, IsString, MaxLength } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { SYSTEM_ROLE_CODES } from '@app/contracts';
+import {
+  IsEmail,
+  IsIn,
+  IsNotIn,
+  IsOptional,
+  IsString,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
+import { IsStrongPassword } from '../../../auth/decorators/is-strong-password.decorator';
 
-const STAFF_ROLE_CODES = RBAC_V1_ROLE_CODES.filter(
+const STAFF_ROLE_CODES = SYSTEM_ROLE_CODES.filter(
   (code) => code !== 'CUSTOMER',
 );
 
@@ -20,4 +29,17 @@ export class ProvisionUserRequestDto {
   @IsIn(STAFF_ROLE_CODES)
   @IsNotIn(['CUSTOMER'])
   roleCode!: (typeof STAFF_ROLE_CODES)[number];
+
+  @ApiPropertyOptional({
+    minLength: 8,
+    maxLength: 128,
+    description:
+      'First password of the account. Omitted: IAM generates one and returns it once.',
+  })
+  @IsOptional()
+  @IsString()
+  @MinLength(8)
+  @MaxLength(128)
+  @IsStrongPassword()
+  password?: string;
 }

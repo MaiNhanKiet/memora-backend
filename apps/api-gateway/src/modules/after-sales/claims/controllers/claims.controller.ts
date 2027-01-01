@@ -6,483 +6,245 @@ import {
   HttpCode,
   HttpStatus,
   Param,
-  ParseUUIDPipe,
   Post,
   Query,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { ApiTags } from '@nestjs/swagger';
-import { RequirePermissions, type AuthenticatedPrincipal } from '@app/auth';
-import {
-  PERMISSIONS,
-  type ClaimEligibility,
-  type ClaimPageResult,
-} from '@app/contracts';
+import type { AuthenticatedPrincipal } from '@app/auth';
+import type { SuccessResponse } from '@app/common';
 import { CurrentGuest } from '../../../../common/decorators/current-guest.decorator';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
+import { ApiAllowGuest } from '../../../../common/docs/api-allow-guest';
 import type { GatewayGuest } from '../../../../common/grpc/gateway-guest';
-import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
+import {
+  toActorFromUserOrGuest,
+  toVerifiedActor,
+} from '../../../../common/grpc/verified-actor';
+import { toGrpcPagination } from '../../../../common/mappers/grpc-pagination.mapper';
 import { toPaginatedSuccessResponse } from '../../../../common/mappers/paginated-success.mapper';
+import type { DepositDto } from '../../../ordering/payments/dto/order-payment.dto';
+import { toDepositDto } from '../../../ordering/payments/mappers/order-payment-http.mapper';
+import { assertPaymentRedirectUrlsAllowed } from '../../../ordering/payments/payment-redirect-url';
 import { ClaimsGrpcClient } from '../../clients/claims-grpc.client';
 import {
-  ApiAddOwnClaimEvidence,
-  ApiCancelOwnClaim,
-  ApiAuthorizeClaimRefund,
-  ApiCloseClaim,
-  ApiCreateClaimHandbackSession,
-  ApiDecideClaim,
-  ApiGetAdminClaimEligibility,
-  ApiGetClaimEligibility,
-  ApiGetClaimTimeline,
-  ApiGetOwnClaim,
-  ApiGetClaimHandbackSession,
-  ApiGetOwnClaimHandbackSession,
-  ApiInitiateStaffClaimEvidenceUpload,
-  ApiInitiateClaimEvidenceUpload,
-  ApiListClaimQueue,
-  ApiListOwnClaims,
-  ApiRecordClaimCustodyEvent,
-  ApiRecordClaimIntake,
-  ApiStartClaimRepair,
-  ApiListClaimWorkOrderOptions,
-  ApiSubmitClaimOnBehalf,
-  ApiSubmitOwnClaim,
-  ApiTriageClaim,
+  ApiAnswerOwnProposalDocs,
+  ApiCancelClaimDocs,
+  ApiCreateClaimDocs,
+  ApiGetOwnClaimDocs,
+  ApiGetPickupCodeDocs,
+  ApiListClaimableRingsDocs,
+  ApiListOwnClaimsDocs,
+  ApiPayClaimFeeDocs,
+  ApiRenewPickupCodeDocs,
+  ApiSendClaimInfoDocs,
 } from '../docs/claims.swagger';
 import {
-  AddOwnClaimEvidenceDto,
-  AuthorizeClaimRefundDto,
-  CloseClaimDto,
-  CreateClaimHandbackSessionDto,
-  AdminSubmitClaimDto,
-  CancelOwnClaimDto,
-  InitiateClaimEvidenceUploadDto,
-  StartClaimRepairDto,
-  ListClaimQueueQueryDto,
+  AnswerOwnProposalBodyDto,
+  CancelClaimBodyDto,
+  ClaimParamDto,
+  CreateClaimBodyDto,
   ListOwnClaimsQueryDto,
-  SubmitOwnClaimDto,
-  TriageClaimDto,
-} from '../dto/claims.dto';
+  PayClaimFeeBodyDto,
+  SendClaimInfoBodyDto,
+} from '../dto/claims.request.dto';
+import type {
+  ClaimableRingDto,
+  ClaimDto,
+  ClaimPickupCodeDto,
+  OwnClaimListItemDto,
+} from '../dto/claims.response.dto';
 import {
-  ClaimCustodyDto,
-  ClaimIntakeDto,
-  InitiateStaffClaimEvidenceUploadDto,
-  RecordClaimDecisionDto,
-} from '../dto/claim-resolution.dto';
-import { MaintenanceEligibilityQueryDto } from '../../maintenance/dto/maintenance.dto';
-import { ClaimOwnerAccessService } from '../services/claim-owner-access.service';
-import { ClaimQueueAccessService } from '../services/claim-queue-access.service';
+  toClaimableRingDto,
+  toClaimDto,
+  toClaimPickupCodeDto,
+  toOwnClaimListItemDto,
+} from '../mappers/claims-http.mapper';
 
-function toEligibilityBody(eligibility: ClaimEligibility) {
-  return { ...eligibility, plan: eligibility.plan ?? null };
-}
-
-function paginatedClaims<T>({ items, page, limit, total }: ClaimPageResult<T>) {
-  return toPaginatedSuccessResponse({
-    data: items,
-    pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
-  });
-}
-
+/** `claims`: also a guest who only proved an email (AFT-16). */
 @ApiTags('after-sales-claims')
-@Controller()
+@Controller('claims')
 export class ClaimsController {
   constructor(
     private readonly claims: ClaimsGrpcClient,
-    private readonly queueAccess: ClaimQueueAccessService,
-    private readonly ownerAccess: ClaimOwnerAccessService,
+    private readonly config: ConfigService,
   ) {}
 
-  // Customer-side routes accept a signed-in user or a verified guest (`@AllowGuest` cannot
-  // be combined with `@RequirePermissions`); ClaimOwnerAccessService checks CLAIM_SUBMIT_OWN.
-  @Post('claims')
-  @ApiSubmitOwnClaim()
-  async submit(
-    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
-    @CurrentGuest() guest: GatewayGuest | undefined,
-    @Body() body: SubmitOwnClaimDto,
-  ) {
-    return this.claims.submit({
-      ...body,
-      actor: await this.ownerAccess.actorFor(principal, guest),
+  @Get('rings')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiListClaimableRingsDocs()
+  async listRings(
+    @CurrentUser() user: AuthenticatedPrincipal,
+  ): Promise<ClaimableRingDto[]> {
+    const { items = [] } = await this.claims.listRings({
+      actor: toVerifiedActor(user),
     });
+    return items.map(toClaimableRingDto);
   }
 
-  @Post('admin/claims')
-  @RequirePermissions(PERMISSIONS.CLAIM_CREATE_ON_BEHALF)
-  @ApiSubmitClaimOnBehalf()
-  submitOnBehalf(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Body() body: AdminSubmitClaimDto,
-  ) {
-    return this.claims.submitOnBehalf({
-      ...body,
-      actor: toVerifiedActor(principal),
-    });
+  @Post()
+  @ApiCreateClaimDocs()
+  async create(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Body() body: CreateClaimBodyDto,
+  ): Promise<ClaimDto> {
+    return toClaimDto(
+      await this.claims.create({
+        actor: toVerifiedActor(user),
+        ringItemId: body.ringItemId,
+        requestedType: body.requestedType,
+        description: body.description,
+        evidenceAssetIds: body.evidenceAssetIds ?? undefined,
+      }),
+    );
   }
 
-  @Get('claims')
-  @ApiListOwnClaims()
-  async listOwn(
-    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+  @Get()
+  @Header('Cache-Control', 'private, no-store')
+  @ApiAllowGuest({ verified: true })
+  @ApiListOwnClaimsDocs()
+  async list(
+    @CurrentUser() user: AuthenticatedPrincipal | undefined,
     @CurrentGuest() guest: GatewayGuest | undefined,
     @Query() query: ListOwnClaimsQueryDto,
-  ) {
-    return paginatedClaims(
-      await this.claims.listOwn({
-        ...query,
-        actor: await this.ownerAccess.actorFor(principal, guest),
-      }),
-    );
+  ): Promise<SuccessResponse<OwnClaimListItemDto[]>> {
+    const { data = [], pagination } = await this.claims.list({
+      actor: toActorFromUserOrGuest(user, guest),
+      pagination: toGrpcPagination(query),
+      open: query.open,
+    });
+    return toPaginatedSuccessResponse({
+      data: data.map(toOwnClaimListItemDto),
+      pagination,
+    });
   }
 
-  @Get('claims/:claimId/maintenance-eligibility')
-  @Header('Cache-Control', 'no-store')
-  @ApiGetClaimEligibility()
-  async getEligibility(
-    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+  @Get(':claimId')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiAllowGuest({ verified: true })
+  @ApiGetOwnClaimDocs()
+  async get(
+    @CurrentUser() user: AuthenticatedPrincipal | undefined,
     @CurrentGuest() guest: GatewayGuest | undefined,
-    @Param('claimId', ParseUUIDPipe) claimId: string,
-    @Query() query: MaintenanceEligibilityQueryDto,
-  ) {
-    const actor = await this.ownerAccess.actorFor(principal, guest);
-    if (query.serviceCode !== undefined) {
-      const result = await this.claims.maintenanceEligibility({
-        actor,
-        claimId,
-        serviceCode: query.serviceCode,
-      });
-      return {
-        ...result,
-        coveredServices: result.coveredServices ?? [],
-        excludedServices: result.excludedServices ?? [],
-      };
-    }
-    return toEligibilityBody(
-      await this.claims.getEligibility({
-        claimId,
-        adminScope: false,
-        actor,
-      }),
-    );
+    @Param() { claimId }: ClaimParamDto,
+  ): Promise<ClaimDto> {
+    const actor = toActorFromUserOrGuest(user, guest);
+    return toClaimDto(await this.claims.get({ actor, claimId }));
   }
 
-  @Get('admin/claims/:claimId/eligibility')
-  @Header('Cache-Control', 'no-store')
-  @RequirePermissions(PERMISSIONS.CLAIM_DECIDE)
-  @ApiGetAdminClaimEligibility()
-  async getAdminEligibility(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Param('claimId', ParseUUIDPipe) claimId: string,
-  ) {
-    return toEligibilityBody(
-      await this.claims.getEligibility({
-        claimId,
-        adminScope: true,
-        actor: toVerifiedActor(principal),
-      }),
-    );
-  }
-
-  @Post('admin/claims/:claimId/decisions')
+  @Post(':claimId/evidence')
   @HttpCode(HttpStatus.OK)
-  @RequirePermissions(PERMISSIONS.CLAIM_DECIDE)
-  @ApiDecideClaim()
-  decide(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Param('claimId', ParseUUIDPipe) claimId: string,
-    @Body() body: RecordClaimDecisionDto,
-  ) {
-    return this.claims.recordClaimDecision({
-      ...body,
-      claimId,
-      actor: toVerifiedActor(principal),
-    });
-  }
-
-  @Get('claims/:claimId/handback-session')
-  @Header('Cache-Control', 'no-store')
-  @ApiGetOwnClaimHandbackSession()
-  async getOwnHandbackSession(
-    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+  @ApiAllowGuest({ verified: true })
+  @ApiSendClaimInfoDocs()
+  async sendInfo(
+    @CurrentUser() user: AuthenticatedPrincipal | undefined,
     @CurrentGuest() guest: GatewayGuest | undefined,
-    @Param('claimId', ParseUUIDPipe) claimId: string,
-  ) {
-    return this.claims.getOwnHandbackSession({
-      claimId,
-      actor: await this.ownerAccess.actorFor(principal, guest),
-    });
+    @Param() { claimId }: ClaimParamDto,
+    @Body() { text, evidenceAssetIds }: SendClaimInfoBodyDto,
+  ): Promise<ClaimDto> {
+    return toClaimDto(
+      await this.claims.sendInfo({
+        actor: toActorFromUserOrGuest(user, guest),
+        claimId,
+        text: text ?? undefined,
+        evidenceAssetIds: evidenceAssetIds ?? undefined,
+      }),
+    );
   }
 
-  @Get('claims/:claimId')
-  @Header('Cache-Control', 'no-store')
-  @ApiGetOwnClaim()
-  async getOwn(
-    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
-    @CurrentGuest() guest: GatewayGuest | undefined,
-    @Param('claimId', ParseUUIDPipe) claimId: string,
-  ) {
-    const claim = await this.claims.getOwn({
-      claimId,
-      actor: await this.ownerAccess.actorFor(principal, guest),
-    });
-    return {
-      ...claim,
-      timeline: claim.timeline ?? [],
-      evidence: (claim.evidence ?? []).map((item) => ({
-        ...item,
-        photos: item.photos ?? [],
-      })),
-      evidenceRevision: claim.evidenceRevision ?? 0,
-      estimatedCompletionDate: claim.estimatedCompletionDate ?? null,
-    };
-  }
-
-  @Post('claims/:claimId/evidence/uploads')
-  @Header('Cache-Control', 'no-store')
-  @ApiInitiateClaimEvidenceUpload()
-  async initiateEvidenceUpload(
-    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
-    @CurrentGuest() guest: GatewayGuest | undefined,
-    @Param('claimId', ParseUUIDPipe) claimId: string,
-    @Body() body: InitiateClaimEvidenceUploadDto,
-  ) {
-    const upload = await this.claims.initiateEvidenceUpload({
-      ...body,
-      claimId,
-      actor: await this.ownerAccess.actorFor(principal, guest),
-    });
-    return { ...upload, uploadHeaders: upload.uploadHeaders ?? {} };
-  }
-
-  @Post('claims/:claimId/evidence')
-  @ApiAddOwnClaimEvidence()
-  async addEvidence(
-    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
-    @CurrentGuest() guest: GatewayGuest | undefined,
-    @Param('claimId', ParseUUIDPipe) claimId: string,
-    @Body() body: AddOwnClaimEvidenceDto,
-  ) {
-    return this.claims.addEvidence({
-      ...body,
-      claimId,
-      actor: await this.ownerAccess.actorFor(principal, guest),
-    });
-  }
-
-  @Post('claims/:claimId/cancel')
+  @Post(':claimId/consent')
   @HttpCode(HttpStatus.OK)
-  @ApiCancelOwnClaim()
+  @ApiAllowGuest({ verified: true })
+  @ApiAnswerOwnProposalDocs()
+  async answer(
+    @CurrentUser() user: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
+    @Param() { claimId }: ClaimParamDto,
+    @Body() { accepted, expectedAmountVnd, reason }: AnswerOwnProposalBodyDto,
+  ): Promise<ClaimDto> {
+    return toClaimDto(
+      await this.claims.answer({
+        actor: toActorFromUserOrGuest(user, guest),
+        claimId,
+        accepted,
+        expectedAmountVnd:
+          expectedAmountVnd == null ? undefined : String(expectedAmountVnd),
+        note: reason ?? undefined,
+      }),
+    );
+  }
+
+  @Post(':claimId/cancel')
+  @HttpCode(HttpStatus.OK)
+  @ApiAllowGuest({ verified: true })
+  @ApiCancelClaimDocs()
   async cancel(
-    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+    @CurrentUser() user: AuthenticatedPrincipal | undefined,
     @CurrentGuest() guest: GatewayGuest | undefined,
-    @Param('claimId', ParseUUIDPipe) claimId: string,
-    @Body() body: CancelOwnClaimDto,
-  ) {
-    return this.claims.cancel({
-      ...body,
-      claimId,
-      actor: await this.ownerAccess.actorFor(principal, guest),
-    });
-  }
-
-  @Get('admin/claims')
-  @ApiListClaimQueue()
-  async listQueue(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Query() query: ListClaimQueueQueryDto,
-  ) {
-    await this.queueAccess.assertAllowed(principal);
-    return paginatedClaims(
-      await this.claims.listQueue({
-        actor: toVerifiedActor(principal),
-        status: query.status,
-        claimType: query.type,
-        slaOverdue: query.slaOverdue,
-        page: query.page,
-        limit: query.limit,
+    @Param() { claimId }: ClaimParamDto,
+    @Body() { reason }: CancelClaimBodyDto,
+  ): Promise<ClaimDto> {
+    return toClaimDto(
+      await this.claims.cancel({
+        actor: toActorFromUserOrGuest(user, guest),
+        claimId,
+        reason: reason ?? undefined,
       }),
     );
   }
 
-  @Post('admin/claims/:claimId/triage')
+  @Post(':claimId/payments')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiAllowGuest({ verified: true })
+  @ApiPayClaimFeeDocs()
+  async payFee(
+    @CurrentUser() user: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
+    @Param() { claimId }: ClaimParamDto,
+    @Body() { returnUrl, cancelUrl }: PayClaimFeeBodyDto,
+  ): Promise<DepositDto> {
+    assertPaymentRedirectUrlsAllowed(
+      { returnUrl, cancelUrl },
+      this.config.get<string[]>('apiGateway.mobileRedirectUris') ?? [],
+    );
+    return toDepositDto(
+      await this.claims.openPayment({
+        actor: toActorFromUserOrGuest(user, guest),
+        claimId,
+        returnUrl,
+        cancelUrl,
+      }),
+    );
+  }
+
+  @Get(':claimId/pickup-code')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiAllowGuest({ verified: true })
+  @ApiGetPickupCodeDocs()
+  async pickupCode(
+    @CurrentUser() user: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
+    @Param() { claimId }: ClaimParamDto,
+  ): Promise<ClaimPickupCodeDto> {
+    const actor = toActorFromUserOrGuest(user, guest);
+    return toClaimPickupCodeDto(
+      await this.claims.pickupCode({ actor, claimId }),
+    );
+  }
+
+  @Post(':claimId/pickup-code')
   @HttpCode(HttpStatus.OK)
-  @ApiTriageClaim()
-  async triage(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Param('claimId', ParseUUIDPipe) claimId: string,
-    @Body() body: TriageClaimDto,
-  ) {
-    // CLAIM_INTAKE or CLAIM_DECIDE (one of the two), same rule as the queue.
-    await this.queueAccess.assertAllowed(principal);
-    return this.claims.triage({
-      ...body,
-      claimId,
-      actor: toVerifiedActor(principal),
-    });
-  }
-
-  /** Staff variant of AFTER-021 for ring intake photos. */
-  @Post('admin/claims/:claimId/evidence/uploads')
-  @Header('Cache-Control', 'no-store')
-  @RequirePermissions(PERMISSIONS.CLAIM_INTAKE)
-  @ApiInitiateStaffClaimEvidenceUpload()
-  async initiateStaffEvidenceUpload(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Param('claimId', ParseUUIDPipe) claimId: string,
-    @Body() body: InitiateStaffClaimEvidenceUploadDto,
-  ) {
-    const upload = await this.claims.initiateStaffEvidenceUpload({
-      ...body,
-      claimId,
-      actor: toVerifiedActor(principal),
-    });
-    return { ...upload, uploadHeaders: upload.uploadHeaders ?? {} };
-  }
-
-  @Post('admin/claims/:claimId/intake')
-  @RequirePermissions(PERMISSIONS.CLAIM_INTAKE)
-  @ApiRecordClaimIntake()
-  recordIntake(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Param('claimId', ParseUUIDPipe) claimId: string,
-    @Body() body: ClaimIntakeDto,
-  ) {
-    return this.claims.receiveClaimRing({
-      ...body,
-      claimId,
-      actor: toVerifiedActor(principal),
-    });
-  }
-
-  @Post('admin/claims/:claimId/custody-events')
-  @RequirePermissions(PERMISSIONS.CLAIM_INTAKE)
-  @ApiRecordClaimCustodyEvent()
-  recordCustodyEvent(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Param('claimId', ParseUUIDPipe) claimId: string,
-    @Body() body: ClaimCustodyDto,
-  ) {
-    return this.claims.recordCustodyEvent({
-      ...body,
-      claimId,
-      actor: toVerifiedActor(principal),
-    });
-  }
-
-  @Get('admin/claims/:claimId/work-order-options')
-  @Header('Cache-Control', 'no-store')
-  @RequirePermissions(PERMISSIONS.CLAIM_DECIDE)
-  @ApiListClaimWorkOrderOptions()
-  listWorkOrderOptions(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Param('claimId', ParseUUIDPipe) claimId: string,
-  ) {
-    return this.claims.listWorkOrderOptions({
-      claimId,
-      actor: toVerifiedActor(principal),
-    });
-  }
-
-  @Post('admin/claims/:claimId/work-orders')
-  @RequirePermissions(PERMISSIONS.CLAIM_DECIDE)
-  @ApiStartClaimRepair()
-  startRepair(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Param('claimId', ParseUUIDPipe) claimId: string,
-    @Body() body: StartClaimRepairDto,
-  ) {
-    return this.claims.startRepair({
-      ...body,
-      claimId,
-      actor: toVerifiedActor(principal),
-    });
-  }
-
-  @Get('admin/claims/:claimId/timeline')
-  @Header('Cache-Control', 'no-store')
-  @ApiGetClaimTimeline()
-  async getTimeline(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Param('claimId', ParseUUIDPipe) claimId: string,
-  ) {
-    // CLAIM_INTAKE or CLAIM_DECIDE (one of the two), same rule as the queue.
-    await this.queueAccess.assertAllowed(principal);
-    const timeline = await this.claims.getTimeline({
-      claimId,
-      actor: toVerifiedActor(principal),
-    });
-    return {
-      ...timeline,
-      events: (timeline.events ?? []).map((event) => ({
-        ...event,
-        photos: event.photos ?? [],
-      })),
-      custody: timeline.custody ?? [],
-      workOrders: timeline.workOrders ?? [],
-      qcResults: timeline.qcResults ?? [],
-      handovers: timeline.handovers ?? [],
-      currentProposal: timeline.currentProposal ?? undefined,
-      sla: timeline.sla ?? undefined,
-    };
-  }
-
-  @Post('admin/claims/:claimId/refund-authorization')
-  @HttpCode(HttpStatus.OK)
-  @RequirePermissions(PERMISSIONS.CLAIM_DECIDE)
-  @ApiAuthorizeClaimRefund()
-  authorizeRefund(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Param('claimId', ParseUUIDPipe) claimId: string,
-    @Body() body: AuthorizeClaimRefundDto,
-  ) {
-    return this.claims.authorizeRefund({
-      ...body,
-      claimId,
-      actor: toVerifiedActor(principal),
-    });
-  }
-
-  @Post('admin/claims/:claimId/handback-sessions')
-  @RequirePermissions(PERMISSIONS.PICKUP_HANDOVER)
-  @ApiCreateClaimHandbackSession()
-  createHandbackSession(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Param('claimId', ParseUUIDPipe) claimId: string,
-    @Body() body: CreateClaimHandbackSessionDto,
-  ) {
-    return this.claims.createHandbackSession({
-      ...body,
-      claimId,
-      actor: toVerifiedActor(principal),
-    });
-  }
-
-  @Get('admin/claims/:claimId/handback-session')
-  @RequirePermissions(PERMISSIONS.PICKUP_HANDOVER)
-  @ApiGetClaimHandbackSession()
-  getHandbackSession(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Param('claimId', ParseUUIDPipe) claimId: string,
-  ) {
-    return this.claims.getHandbackSession({
-      claimId,
-      actor: toVerifiedActor(principal),
-    });
-  }
-
-  @Post('admin/claims/:claimId/close')
-  @HttpCode(HttpStatus.OK)
-  @RequirePermissions(PERMISSIONS.CLAIM_DECIDE)
-  @ApiCloseClaim()
-  close(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Param('claimId', ParseUUIDPipe) claimId: string,
-    @Body() body: CloseClaimDto,
-  ) {
-    return this.claims.close({
-      ...body,
-      claimId,
-      actor: toVerifiedActor(principal),
-    });
+  @Header('Cache-Control', 'private, no-store')
+  @ApiAllowGuest({ verified: true })
+  @ApiRenewPickupCodeDocs()
+  async renewPickupCode(
+    @CurrentUser() user: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
+    @Param() { claimId }: ClaimParamDto,
+  ): Promise<ClaimPickupCodeDto> {
+    const actor = toActorFromUserOrGuest(user, guest);
+    return toClaimPickupCodeDto(
+      await this.claims.renewPickupCode({ actor, claimId }),
+    );
   }
 }

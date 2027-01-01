@@ -9,14 +9,14 @@ paths:
 
 # New owning service, database and deploy
 
-Ask first if the change would add a Nest app, a new Postgres/Redis instance, a new GHCR image, or a new Compose service. Source apps are Gateway, IAM, Commerce, Operations, and Experience. CD on `main` deploys Gateway, IAM, Commerce, Operations and Experience: it passes `--enable-domain-services`, and `memora-deploy` runs a read-only PostgreSQL grant check first. A missing `<service>.env` or a failed grant check stops the whole release, so keep those files and the `*_app` roles in place. Do not recreate removed Catalog/Consultation apps, and do not add a separate `platform-service`. Platform is a domain of Experience.
+Ask first if the change would add a Nest app, a new Postgres/Redis instance, a new GHCR image, or a new Compose service. Source apps are Gateway, IAM, Commerce and Experience. CD on `main` deploys Gateway, IAM, Commerce and Experience: it passes `--enable-domain-services`, and `memora-deploy` runs a read-only PostgreSQL grant check first. A missing `<service>.env` or a failed grant check stops the whole release, so keep those files and the `*_app` roles in place. Do not recreate removed Catalog/Consultation apps, and do not add a separate `platform-service`. Platform is a domain of Experience.
 
 ## Service shape
 
-- One Nest application per bounded context (`apps/<name>-service`), not per transport. New business features in Commerce, Operations, and Experience follow `.claude/rules/13-business-service-structure.md`: Domain → Feature → Layer. Do not copy IAM's current folders as the required template. IAM remains the existing identity implementation.
+- One Nest application per bounded context (`apps/<name>-service`), not per transport. New business features in Commerce and Experience follow `.claude/rules/13-business-service-structure.md`: Domain → Feature → Layer. Do not copy IAM's current folders as the required template. IAM remains the existing identity implementation.
 - Gateway stays HTTP/DTO/Swagger/orchestration. New public REST goes in Gateway; domain writes stay in the owning service. No Prisma in Gateway.
 - Add `nest-cli.json` project, `tsconfig.app.json`, webpack if IAM-style, handwritten contracts in `libs/contracts` plus `proto/` if gRPC. Use `create-grpc-rpc` / `implement-api` skills when those files change.
-- Internal gRPC: each service has its own caller secret `<SERVICE>_INTERNAL_GRPC_SECRET`, set to the same value in the Gateway env and the service env. Never trust client actor IDs. Commerce, Operations and Experience already have this wired (see `docs/architecture/business-service-api-recipe.md`).
+- Internal gRPC: each service has its own caller secret `<SERVICE>_INTERNAL_GRPC_SECRET`, set to the same value in the Gateway env and the service env. Never trust client actor IDs. Commerce and Experience already have this wired (see `docs/architecture/business-service-api-recipe.md`).
 
 ## Database
 

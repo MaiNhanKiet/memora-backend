@@ -3,24 +3,24 @@
 The USB path is the fallback for when MQTT fails: the broker is down, the `mqtt.memora.style` tunnel is broken, or the Wi-Fi at the device is down. The device (ESP32-S3 + AS608) is connected to the staff browser over USB serial. The browser forwards its frames to the API Gateway over HTTP. No MQTT broker is involved.
 
 ```text
-Device ──USB──► staff browser ──HTTP──► api-gateway ──gRPC──► operations-service ──► PostgreSQL
-                (bridge page)  ◄──HTTP long-poll── api-gateway ◄──gRPC── outbox table
+Device ──USB──► staff browser ──HTTP──► api-gateway ──gRPC──► commerce-service ──► Redis
+                (bridge page)  ◄──HTTP long-poll── api-gateway ◄──gRPC── message list
 ```
 
 The base contract is [fingerprint-capture-mqtt.md](fingerprint-capture-mqtt.md). The payloads are the same, word for word, and the firmware sends the same JSON.
 
 ## 1. Rules
 
-- **Operations runs the same logic for both paths.**
-  - Both the MQTT listener and the USB routes call the same inbound service (`CaptureDeviceInbound`), so they cannot drift apart.
+- **Commerce runs the same logic for both paths.**
+  - Both the MQTT listener and the USB routes call the same inbound service (`DeviceInbound`), so they cannot drift apart.
   - The checks are the same on both paths: allowed devices, payload parser, nonce replay, image checks, session state.
 - **The device code comes only from the URL path.** A `deviceCode` or `d` field in the body is ignored, the same as MQTT trusts only the topic.
-- **Device-bound messages are queued durably.**
-  - Every message for the device is written to the outbox table `personalization.capture_device_messages`, in addition to the MQTT publish. This covers `start`, `next` and `end` commands, and attempt results.
+- **Device-bound messages are queued.**
+  - Every message for the device is written to its message list in Redis, in addition to the MQTT publish. This covers `start`, `next` and `end` commands, and attempt results.
   - Delivery is at-least-once, like MQTT QoS 1 with `clean session = false`.
   - The firmware already ignores repeated messages (same `sessionId`/`nonce`) and messages for another session.
-- **The outbox works without MQTT.**
-  - With `OPERATIONS_MQTT_*` empty, or with the broker down, the outbox still receives every message.
+- **The message list works without MQTT.**
+  - With `OPERATIONS_MQTT_*` empty, or with the broker down, it still receives every message.
   - An MQTT publish that does not answer within 2 s no longer blocks staff actions.
 - **Staff actions are unchanged.** The tablet keeps using PERSO-005..008, 026..029 and 043.
 - **Logs never contain payloads, images, base64 or tokens.**
@@ -30,7 +30,7 @@ The base contract is [fingerprint-capture-mqtt.md](fingerprint-capture-mqtt.md).
 | Item | Value |
 | --- | --- |
 | Prefix | `/api/v1/fingerprint/capture-devices/{deviceCode}` |
-| Authentication | Staff Bearer JWT with permission `SOURCE_CAPTURE`. The actor is filled by the Gateway. |
+| Authentication | Staff Bearer JWT with permission `fingerprint.capture`. The actor is filled by the Gateway. |
 | `deviceCode` | Must match `^[A-Za-z0-9_-]{1,80}$`, otherwise `400 INVALID_DEVICE_CODE`. |
 | Unregistered device | `404`, `message: "CAPTURE_DEVICE_NOT_REGISTERED"`. The device is not in `OPERATIONS_CAPTURE_DEVICE_CODES`. |
 | Rate limit | `hello` and `attempts`: 30 per minute per client IP and route. `messages`: the Gateway default. Over the limit: `429`. |
@@ -108,7 +108,7 @@ The body below is the value of `data`:
 | Status | `message` | Cause |
 | --- | --- | --- |
 | `400` | `Validation failed` | `after < -1`, or `wait` outside 0..25. |
-| `429` | `TOO_MANY_WAITING_PULLS` | More than 3 requests are already waiting for the same device on one Operations instance. |
+| `429` | `TOO_MANY_WAITING_PULLS` | More than 3 requests are already waiting for the same device on one Commerce instance. |
 
 ## 6. Bridge page behaviour (for the firmware and web team)
 
@@ -125,30 +125,30 @@ The body below is the value of `data`:
    - After `5xx`, `429` or a network error, wait 2–5 s and retry.
 6. **Device retries:** the device re-sends the same nonce when it gets no result (after 10 s, then 15 s). That is safe, as described in section 4.
 
-## 7. Operations side
+## 7. Commerce side
+
+Everything is in `apps/commerce-service/src/modules/personalization/fingerprint-capture`.
 
 | Part | Place |
 | --- | --- |
-| Shared inbound service | `fingerprint-capture/application/capture-device-inbound.ts`, also used by `CaptureMqttListener` |
-| Payload parser (shared with MQTT) | `application/device-attempt-payload.ts` |
-| Outbox port and Prisma adapter | `application/capture-device-outbox.ts`, `infrastructure/prisma-capture-device-outbox.ts` |
-| Device channels | `CompositeCaptureDeviceGateway` = MQTT + `OutboxCaptureDeviceGateway` |
-| gRPC | `FingerprintCaptureService.DeviceHello`, `RecordDeviceAttempt`, `PullDeviceMessages` |
-| Migration | `20261202090000_capture_device_messages` |
+| Shared inbound service | `application/device-inbound.ts`, also used by `presentation/device-mqtt.listener.ts` |
+| Messages and payload parser (shared with MQTT) | `domain/device-message.ts` |
+| Message list | `application/device-channel.port.ts`, `infrastructure/redis-device-outbox.ts` |
+| Both channels together | `infrastructure/device-channels.ts` |
+| gRPC | `PrintCaptureService.SendPrintDeviceHello`, `SendPrintDeviceAttempt`, `PullPrintDeviceMessages` |
 
 Behaviour details:
 
-- **Composite gateway:**
+- **Two channels:**
   - Each channel gets at most 2 s.
   - A call fails only when both channels fail.
   - Callers log such a failure and continue, as before.
-- **Outbox ordering:** inserts for one device take the advisory lock `capture-device:{deviceCode}`. For one device, `seq` order is therefore the commit order, so a reader can never skip a row.
-- **Long-poll:** reads the outbox every 500 ms until `wait` ends.
-- **Cleanup:** after an insert, at most once every 10 minutes, rows older than `max(2 × OPERATIONS_CAPTURE_SESSION_TTL_SECONDS, 24 h)` are deleted. That is always longer than an open session lives.
+- **Order of the messages:** one Redis script gives the number and adds the message, so `seq` is the order in which they were sent, also with two Commerce instances. `seq` never goes back: it is at least the Redis clock in seconds, so a stored cursor stays valid when Redis lost its data.
+- **Long-poll:** reads the message list every 500 ms until `wait` ends.
+- **Cleanup:** a device keeps its last 200 messages, and none of them longer than 24 h after the newest. That is always longer than an open session lives.
 - **Presence (PERSO-047):**
-  - `hello`, `attempts` and `messages` update `last_seen_at` with `last_transport = USB` in `personalization.capture_device_presence`.
+  - `hello`, `attempts` and `messages` count as a signal over USB ([device picker](fingerprint-capture-devices.md), section 3).
   - The device counts as `ONLINE · USB` for 60 s after the last request, which covers the 25 s long-poll plus retries.
-  - `last_seen_at` is written at most once every 15 s per device and Operations instance, unless the transport changed or `hello` carries a firmware version.
   - A failed presence write is logged as a warning and never fails the request.
   - The bridge page should stop the long-poll as soon as Web Serial reports `disconnect`, so the device turns `OFFLINE` after 60 s instead of staying online while the tab is open.
 

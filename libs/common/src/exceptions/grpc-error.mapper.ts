@@ -6,6 +6,7 @@ import {
   SAFE_INTERNAL_MESSAGE,
   type ErrorCode,
 } from './error-codes';
+import { readErrorReasons } from './reasoned.exception';
 
 export interface MappedHttpError {
   readonly statusCode: number;
@@ -147,11 +148,16 @@ export function mapGrpcErrorToHttpException(error: unknown): HttpException {
   }
 
   const mapped = mapGrpcError(error);
+  const reasons =
+    mapped.statusCode < HTTP_SERVER_ERROR && isRecord(error)
+      ? readErrorReasons(error.metadata)
+      : [];
   return new HttpException(
     {
       statusCode: mapped.statusCode,
       code: mapped.code,
       message: mapped.message,
+      ...(reasons.length > 0 && { details: reasons }),
     },
     mapped.statusCode,
   );

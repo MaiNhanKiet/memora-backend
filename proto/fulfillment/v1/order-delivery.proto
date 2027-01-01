@@ -1,0 +1,62 @@
+syntax = "proto3";
+
+package memora.fulfillment.v1;
+
+// What the V3 orders and deliveries share (docs/plans/active/fulfillment-v3.md). Moments are ISO 8601,
+// days YYYY-MM-DD.
+
+// One try to deliver an order.
+message OrderDelivery {
+  string delivery_id = 1;
+  string delivery_date = 2;
+  // MORNING, AFTERNOON, ALL_DAY.
+  string shift = 3;
+  // PROPOSED, HOLD, BOOKED, OUT_FOR_DELIVERY, DELIVERED, FAILED, REJECTED, CANCELLED.
+  string status = 4;
+  // Only while it is HOLD.
+  optional string hold_expires_at = 5;
+  // The time the customer was told, from the moment its trip is published.
+  optional string estimated_from = 6;
+  optional string estimated_to = 7;
+  optional string delivered_at = 8;
+  optional string failure_reason = 9;
+  // The rings are back in the store.
+  optional string returned_at = 10;
+  // BOOKED, only in OrderDetail: until then the customer can pick another day. Absent when it is fixed.
+  optional string changeable_until = 11;
+  // WAIT_FOR_RETURN, STORE_DECIDES, REWORK, CHOOSE_DATE, COLLECT_AT_STORE. Only of the last one, when it is
+  // FAILED or REJECTED and the order still waits for it.
+  optional string next_step = 12;
+  // Only for staff, when it is on a trip.
+  optional string trip_id = 13;
+  optional string trip_code = 14;
+  // The rings are lost: the store wrote it down then. Instead of returned_at.
+  optional string lost_at = 15;
+}
+
+message DeliveryRequestAddress {
+  string address = 1;
+  double lat = 2;
+  double lng = 3;
+  optional string note = 4;
+}
+
+// What a customer asks the store for.
+message DeliveryRequest {
+  string request_id = 1;
+  // SAME_DAY: the booked rings this afternoon. SUPPORT: a day or an address that cannot be chosen alone.
+  string request_type = 2;
+  // PENDING, PROPOSED, CONFIRMED, REJECTED, CANCELLED.
+  string status = 3;
+  optional string customer_note = 4;
+  // SUPPORT: where the rings should go instead of the address of the order.
+  optional DeliveryRequestAddress delivery_address = 5;
+  // What the store offers or booked. PROPOSED: not answered yet; HOLD: accepted and not paid.
+  optional OrderDelivery delivery = 6;
+  // With `delivery` of a SUPPORT request: what the delivery costs.
+  optional string fee_vnd = 7;
+  // What the store says, also with a proposal.
+  optional string reply_note = 8;
+  string created_at = 9;
+  optional string replied_at = 10;
+}

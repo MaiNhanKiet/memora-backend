@@ -113,7 +113,10 @@ export class DeliveryPlaceDto {
   @ApiProperty() province!: string;
   @ApiProperty() latitude!: number;
   @ApiProperty() longitude!: number;
-  @ApiProperty({ description: 'Same rule as the delivery booking check' })
+  @ApiProperty({
+    description:
+      'In Ho Chi Minh City, near a road and not too far away. An order is checked again when it is placed.',
+  })
   inServiceArea!: boolean;
   @ApiPropertyOptional({ enum: OUT_OF_AREA_REASONS })
   outOfAreaReason?: string;
@@ -133,7 +136,10 @@ export class ReverseDeliveryAddressDto {
   @ApiProperty() province!: string;
   @ApiPropertyOptional({ description: 'Address before the 2025 merger' })
   oldDisplay?: string;
-  @ApiProperty({ description: 'Same rule as the delivery booking check' })
+  @ApiProperty({
+    description:
+      'In Ho Chi Minh City, near a road and not too far away. An order is checked again when it is placed.',
+  })
   inServiceArea!: boolean;
   @ApiPropertyOptional({ enum: OUT_OF_AREA_REASONS })
   outOfAreaReason?: string;

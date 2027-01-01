@@ -1,10 +1,13 @@
 import {
   LightragRequestError,
   type IndexDocumentInput,
-  type IndexDocumentResult,
   type LightragDocumentsPort,
 } from '../application/lightrag-documents.port';
-import { LIGHTRAG_REMOVE_TIMEOUT_MS } from '../knowledge-indexing.constants';
+
+/** A removal is a small call; it never needs the index timeout. */
+const REMOVE_TIMEOUT_MS = 120_000;
+/** The service wants one of its fixed types. V3 documents have none. */
+const DOCUMENT_TYPE = 'general';
 
 export interface HttpLightragSettings {
   /** Base URL without a trailing slash. */
@@ -26,8 +29,8 @@ const SECRET_HEADER = 'X-Memora-Lightrag-Secret';
 export class HttpLightragDocumentsAdapter implements LightragDocumentsPort {
   constructor(private readonly settings: HttpLightragSettings) {}
 
-  async indexDocument(input: IndexDocumentInput): Promise<IndexDocumentResult> {
-    const response = await this.send(
+  async indexDocument(input: IndexDocumentInput): Promise<void> {
+    await this.send(
       'POST',
       '/v1/documents/index',
       {
@@ -35,17 +38,10 @@ export class HttpLightragDocumentsAdapter implements LightragDocumentsPort {
         sourceKey: input.sourceKey,
         contentType: input.contentType,
         title: input.title,
-        documentType: input.documentType,
+        documentType: DOCUMENT_TYPE,
       },
       this.settings.indexTimeoutMs,
     );
-    const body = await readJson(response);
-    const data = isRecord(body) && isRecord(body.data) ? body.data : undefined;
-    const workspace =
-      data !== undefined && typeof data.workspace === 'string'
-        ? data.workspace
-        : undefined;
-    return { workspace };
   }
 
   async removeDocument(docId: string): Promise<void> {
@@ -53,19 +49,19 @@ export class HttpLightragDocumentsAdapter implements LightragDocumentsPort {
       'DELETE',
       `/v1/documents/${encodeURIComponent(docId)}`,
       undefined,
-      Math.min(this.settings.indexTimeoutMs, LIGHTRAG_REMOVE_TIMEOUT_MS),
+      Math.min(this.settings.indexTimeoutMs, REMOVE_TIMEOUT_MS),
       [404],
     );
   }
 
-  /** Returns the response for 2xx (or an accepted status); throws a classified error otherwise. */
+  /** 2xx or an accepted status; throws a classified error otherwise. */
   private async send(
     method: 'POST' | 'DELETE',
     path: string,
     body: unknown,
     timeoutMs: number,
     acceptStatuses: readonly number[] = [],
-  ): Promise<Response> {
+  ): Promise<void> {
     let response: Response;
     try {
       response = await fetch(`${this.settings.baseUrl}${path}`, {
@@ -85,7 +81,7 @@ export class HttpLightragDocumentsAdapter implements LightragDocumentsPort {
       );
     }
     if (response.ok || acceptStatuses.includes(response.status)) {
-      return response;
+      return;
     }
     throw await classify(response);
   }
@@ -108,7 +104,7 @@ async function classify(response: Response): Promise<LightragRequestError> {
     return new LightragRequestError(code ?? 'LIGHTRAG_UNAVAILABLE', true);
   }
   if (status === 401 || status === 403) {
-    return new LightragRequestError(code ?? 'LIGHTRAG_UNAUTHORIZED', false);
+    return new LightragRequestError('LIGHTRAG_UNAUTHORIZED', false);
   }
   return new LightragRequestError(code ?? 'LIGHTRAG_REJECTED', false);
 }

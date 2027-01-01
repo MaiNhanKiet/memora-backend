@@ -1,8 +1,8 @@
 # Business service structure
 
-Target convention for **Commerce**, **Operations**, and **Experience**. IAM already has business code and is not retrofitted by this document. The Catalog example below is a **target layout**, not a description of code that exists today.
+Target convention for **Commerce** and **Experience**. IAM already has business code and is not retrofitted by this document. The Catalog example below is a **target layout**, not a description of code that exists today.
 
-Current source for those three services is a foundation: an app module, empty domain modules, health checks, a service-local PostgreSQL pool, and shared infrastructure (gRPC proto registry, internal caller guard, `PrismaService`, Gateway client helpers). There are no feature folders, business gRPC handlers, or domain policies yet. `business-service-api-recipe.md` lists what is wired and how to add the first API.
+Current source for those two services started as a foundation: an app module, empty domain modules, health checks, a service-local PostgreSQL pool, and shared infrastructure (gRPC proto registry, internal caller guard, `PrismaService`, Gateway client helpers). There are no feature folders, business gRPC handlers, or domain policies yet. `business-service-api-recipe.md` lists what is wired and how to add the first API.
 
 ## 1. Shape
 
@@ -14,7 +14,7 @@ Service → Domain → Feature → Layer
 apps/commerce-service/src/
   commerce-service.module.ts          # process composition root
   health/                             # process health, not a business feature
-  persistence/prisma/                 # process-wide pool for this service only
+  persistence/                        # process-wide pool for this service only
   modules/
     catalog/                          # domain module
       catalog.module.ts
@@ -84,7 +84,7 @@ Circular imports are a design error. If two features need each other, move the s
 | Policy used by two features in one domain | That domain's shared folder, for example `modules/catalog/shared/`, with no Prisma |
 | Port used by two domains in one service | Application port exported by the owning domain module |
 | Port to **another service** used by several domains in one service | `modules/shared/<capability>/`, see section 6.1 |
-| PostgreSQL pool for the process | `src/persistence/prisma/` of that service. One pool per process, not one global client for the monorepo |
+| PostgreSQL pool for the process | `src/persistence/` of that service. One pool per process, not one global client for the monorepo |
 | ENV validation, logging, tracing, gRPC message types | `libs/config`, `libs/logger`, `libs/observability`, `libs/contracts` |
 | Business repository or entity | Stays in the owning service. Never `libs/` |
 
@@ -103,14 +103,16 @@ The feature module binds the interface token to the Prisma implementation. Tests
 
 ### 6.1 Calling another service (outbound port and adapter)
 
+`commerce-service` hosts nine domains in `src/modules/<domain>`, on `PrismaService` (`prisma/schema.prisma`, V3 database `memora`). A domain imports itself and `modules/shared/`, never another domain. What must commit together does so in one transaction, with a direct call.
+
 A use case that needs another service depends on a **port**, never on a gRPC client class. The adapter that makes the call lives in `infrastructure/`, next to the port.
 
 Name the port after **what the use case needs**, not after the service it calls. One port per capability, even when several ports call the same service:
 
 ```text
-Operations → Commerce: ORDER_PERSONALIZATION_CONTEXT, ENGRAVING_SPEC, RING_ITEM_VERSION,
-                       PRODUCTION_MATERIALS, ORDER_MILESTONES
-Operations → IAM:      JEWELER_AUTHORIZATION
+Production side → order side: ORDER_PERSONALIZATION_CONTEXT, ENGRAVING_SPEC, RING_ITEM_VERSION,
+                              PRODUCTION_MATERIALS, ORDER_MILESTONES
+Commerce → IAM:               JEWELER_AUTHORIZATION
 ```
 
 Place the port by who uses it. The adapter goes in the `infrastructure/` folder beside it.
@@ -121,13 +123,13 @@ Place the port by who uses it. The adapter goes in the `infrastructure/` folder 
 | Several features of one domain | `<domain>/shared/<capability>/<capability>.port.ts` | `<domain>/shared/<capability>/infrastructure/` |
 | Several domains of one service | `modules/shared/<capability>/<capability>.port.ts` | `modules/shared/<capability>/infrastructure/` |
 
-Example, used by production, fulfillment and after-sales in Operations:
+Example, used by production, fulfillment and after-sales:
 
 ```text
 modules/shared/order-milestones/
   order-milestones.port.ts                              # interface OrderMilestones + ORDER_MILESTONES token
   order-milestones.module.ts                            # { provide: ORDER_MILESTONES, useClass: adapter }, exports the token
-  infrastructure/commerce-order-milestones.adapter.ts  # gRPC call to Commerce
+  infrastructure/commerce-order-milestones.adapter.ts  # gRPC call to the ordering domain
 ```
 
 Rules:
@@ -149,13 +151,13 @@ modules/shared/<target>-grpc/<target>-grpc.module.ts   # provides and exports th
 
 | Service | Connection modules |
 |---|---|
-| Operations | `commerce-grpc` (ordering, catalog, inventory), `iam-grpc` (optional) |
-| Commerce | `operations-grpc` (after-sales, production, fulfillment; optional) |
-| Experience | `commerce-grpc` (catalog, ordering; optional), `operations-grpc` (fulfillment; optional) |
+| Commerce | `commerce-grpc` (ordering, catalog, inventory) and `operations-grpc` (after-sales, production, fulfillment, personalization), both to itself; `experience-grpc` (optional), `iam-grpc` (optional) |
+| Experience | `commerce-grpc` (catalog, ordering; optional), `operations-grpc` (fulfillment, personalization; optional), both to Commerce |
 
 - The token's value is an `OutboundGrpcConnection` from `@app/common` (`libs/common/src/grpc/outbound-grpc-connection.ts`): one `ClientGrpcProxy` for all proto files of that target, the same loader options as the gRPC servers (`longs: String`, `keepCase: false`), and `metadata()` with the correlation id and the target's internal secret. Nest closes it on shutdown.
 - The module reads the target's URL and secret from config. A required target uses `getOrThrow`. An optional target passes `undefined`; adapters then check `isConfigured` and answer their own 503, or degrade.
 - An adapter injects `@Inject(COMMERCE_GRPC) private readonly commerce: OutboundGrpcConnection`, gets typed clients with `this.commerce.service<XServiceClient>('XService')` and sends `this.commerce.metadata()`. It keeps its own timeout and error mapping.
+- The two self connections send with `waitForReady`, so a worker that starts before the gRPC server listens waits instead of failing.
 - To call a new proto file of an existing target, add it to that target's connection module. Do not create a second connection to the same target.
 
 ## 7. Errors, logging, transactions, authorization

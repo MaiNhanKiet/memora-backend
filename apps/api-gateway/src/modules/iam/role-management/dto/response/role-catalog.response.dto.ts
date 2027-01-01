@@ -9,9 +9,6 @@ export class RoleCatalogItemResponseDto {
 
   @ApiPropertyOptional()
   description?: string;
-
-  @ApiProperty()
-  isActive!: boolean;
 }
 
 export class RolePermissionGrantResponseDto {

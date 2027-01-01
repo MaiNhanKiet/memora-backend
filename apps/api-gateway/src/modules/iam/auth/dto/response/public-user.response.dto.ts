@@ -1,33 +1,46 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ACCOUNT_TYPES, USER_STATUSES, type AccountType } from '@app/contracts';
 
 export class PublicUserResponseDto {
-  @ApiProperty()
+  @ApiProperty({ format: 'uuid' })
   id!: string;
-
-  @ApiProperty()
-  email!: string;
 
   @ApiProperty()
   fullName!: string;
 
-  @ApiPropertyOptional()
+  @ApiProperty({ enum: ACCOUNT_TYPES })
+  accountType!: AccountType;
+
+  @ApiProperty({ enum: USER_STATUSES })
+  status!: string;
+
+  @ApiPropertyOptional({ example: 'ada@example.com' })
+  email?: string;
+
+  @ApiProperty()
+  emailVerified!: boolean;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  emailVerifiedAt?: string;
+
+  @ApiPropertyOptional({
+    example: '+84912345678',
+    description: 'What the person said, never verified',
+  })
   phone?: string;
 
   @ApiProperty()
-  authProvider!: string;
+  hasPassword!: boolean;
 
   @ApiProperty()
-  status!: string;
+  googleLinked!: boolean;
 
-  @ApiPropertyOptional()
-  emailVerifiedAt?: string;
-
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ format: 'date-time' })
   lastLoginAt?: string;
 
-  @ApiProperty()
+  @ApiProperty({ format: 'date-time' })
   createdAt!: string;
 
-  @ApiProperty()
+  @ApiProperty({ format: 'date-time' })
   updatedAt!: string;
 }

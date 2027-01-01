@@ -1,20 +1,17 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { isIP } from 'node:net';
+import { isUUID } from 'class-validator';
+import type { AuditChanges } from '@app/contracts';
+import { normalizeIp } from '@app/logger';
 import {
-  PLATFORM_AUDIT_LIMITS,
-  PLATFORM_AUDIT_RESULT,
-  PLATFORM_AUDIT_SOURCE,
-} from '@app/contracts';
-import { AUDIT_JSON_MAX_BYTES } from '../audit.constants';
+  AUDIT_ACTION_MAX_LENGTH,
+  AUDIT_CHANGES_MAX_BYTES,
+  AUDIT_ENTITY_TYPE_MAX_LENGTH,
+} from '../audit.constants';
 import {
   AUDIT_REPOSITORY,
+  type AuditEventInput,
   type AuditRepository,
-  type StoreAuditEventInput,
 } from './audit.repository';
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const SOURCES = new Set<string>(Object.values(PLATFORM_AUDIT_SOURCE));
-const RESULTS = new Set<string>(Object.values(PLATFORM_AUDIT_RESULT));
 
 /** The job can never be stored (retrying will not help). */
 export class InvalidAuditJobError extends Error {
@@ -25,51 +22,37 @@ export class InvalidAuditJobError extends Error {
 }
 
 /**
- * Validates one `platform-audit` job (PlatformAuditJob contract) and maps it to a row.
- * Ids that are not UUIDs, an invalid IP and over-long text are dropped or cut instead of
- * failing the event; a missing auditId, action, entity type, time, source or result fails it.
+ * Checks one `platform-audit` job (PlatformAuditJob contract). A missing auditId, time, action or
+ * entity type fails it; an id that is not a UUID, an invalid IP and over-large changes are
+ * dropped, so the event itself is not lost.
  */
-export function toStoreAuditEventInput(data: unknown): StoreAuditEventInput {
+export function toAuditEvent(
+  data: unknown,
+): AuditEventInput & { readonly id: string } {
   if (typeof data !== 'object' || data === null || Array.isArray(data)) {
     throw new InvalidAuditJobError('payload');
   }
   const job = data as Record<string, unknown>;
-  const id = typeof job.auditId === 'string' ? job.auditId : '';
-  if (!UUID.test(id)) throw new InvalidAuditJobError('auditId');
-  const occurredAt =
+  const id = uuid(job.auditId);
+  if (id === undefined) throw new InvalidAuditJobError('auditId');
+  const createdAt =
     typeof job.occurredAt === 'string' ? new Date(job.occurredAt) : undefined;
-  if (occurredAt === undefined || Number.isNaN(occurredAt.getTime())) {
+  if (createdAt === undefined || Number.isNaN(createdAt.getTime())) {
     throw new InvalidAuditJobError('occurredAt');
   }
-  if (typeof job.source !== 'string' || !SOURCES.has(job.source)) {
-    throw new InvalidAuditJobError('source');
-  }
-  const action = text(job.action, PLATFORM_AUDIT_LIMITS.ACTION);
+  const action = text(job.action, AUDIT_ACTION_MAX_LENGTH);
   if (action === undefined) throw new InvalidAuditJobError('action');
-  const entityType = text(job.entityType, PLATFORM_AUDIT_LIMITS.ENTITY_TYPE);
+  const entityType = text(job.entityType, AUDIT_ENTITY_TYPE_MAX_LENGTH);
   if (entityType === undefined) throw new InvalidAuditJobError('entityType');
-  if (typeof job.resultStatus !== 'string' || !RESULTS.has(job.resultStatus)) {
-    throw new InvalidAuditJobError('resultStatus');
-  }
-
   return {
-    id: id.toLowerCase(),
-    createdAt: occurredAt,
-    actorUserId: uuid(job.actorUserId),
-    actorCustomerIdentityId: uuid(job.actorCustomerIdentityId),
+    id,
+    createdAt,
     action,
     entityType,
+    actorUserId: uuid(job.actorUserId),
     entityId: uuid(job.entityId),
-    requestId: text(job.requestId, PLATFORM_AUDIT_LIMITS.REQUEST_ID),
-    traceId: text(job.traceId, PLATFORM_AUDIT_LIMITS.TRACE_ID),
-    resultStatus: job.resultStatus,
-    changeSummaryJson: jsonRecord(job.changeSummary),
-    metadataJson: {
-      ...jsonRecord(job.metadata),
-      source: job.source,
-    },
-    ipAddress: ip(job.ipAddress),
-    userAgent: text(job.userAgent, PLATFORM_AUDIT_LIMITS.USER_AGENT),
+    changes: changes(job.changes),
+    ipAddress: normalizeIp(job.ipAddress),
   };
 }
 
@@ -77,12 +60,12 @@ export function toStoreAuditEventInput(data: unknown): StoreAuditEventInput {
 export class StoreAuditEventUseCase {
   constructor(
     @Inject(AUDIT_REPOSITORY)
-    private readonly auditRepository: AuditRepository,
+    private readonly events: AuditRepository,
   ) {}
 
   /** Idempotent: a job delivered again finds its row and stores nothing. */
   execute(data: unknown): Promise<boolean> {
-    return this.auditRepository.storeAuditEvent(toStoreAuditEventInput(data));
+    return this.events.store(toAuditEvent(data));
   }
 }
 
@@ -93,22 +76,17 @@ function text(value: unknown, max: number): string | undefined {
 }
 
 function uuid(value: unknown): string | undefined {
-  return typeof value === 'string' && UUID.test(value)
-    ? value.toLowerCase()
-    : undefined;
+  return isUUID(value) ? (value as string).toLowerCase() : undefined;
 }
 
-function ip(value: unknown): string | undefined {
-  return typeof value === 'string' && isIP(value) !== 0 ? value : undefined;
-}
-
-function jsonRecord(value: unknown): Record<string, unknown> {
+function changes(value: unknown): AuditChanges | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return {};
+    return undefined;
   }
   const record = value as Record<string, unknown>;
+  if (Object.keys(record).length === 0) return undefined;
   const size = Buffer.byteLength(JSON.stringify(record), 'utf8');
-  return size > AUDIT_JSON_MAX_BYTES
+  return size > AUDIT_CHANGES_MAX_BYTES
     ? { truncated: true, originalBytes: size }
     : record;
 }

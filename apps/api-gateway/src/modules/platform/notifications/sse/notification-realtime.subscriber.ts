@@ -45,7 +45,7 @@ export const REALTIME_REDIS_FACTORY = Symbol('REALTIME_REDIS_FACTORY');
 
 /**
  * Dedicated Redis Pub/Sub subscriber of this Gateway instance on the queue Redis (QUEUE_REDIS_*,
- * same variables as the platform audit producer). Optional: without QUEUE_REDIS_HOST the Gateway
+ * the Redis Experience publishes to). Optional: without QUEUE_REDIS_HOST the Gateway
  * boots and serves every route; only GET /notifications/stream answers 503. The connection is
  * opened in the background and retried forever, so a Redis outage never blocks boot.
  * Every (re)connection emits `ready$`, so open streams get `resync`.
@@ -187,26 +187,18 @@ export function parseRealtimeMessage(
   }
   if (
     !isRecord(value) ||
-    value.version !== 1 ||
+    value.version !== 2 ||
     !isText(value.occurredAt, 40) ||
-    !isRecord(value.recipient) ||
+    !isId(value.userId) ||
     !isRecord(value.data)
   ) {
     return undefined;
   }
-  const { userId, customerIdentityId } = value.recipient;
-  if (
-    (userId !== undefined && !isId(userId)) ||
-    (customerIdentityId !== undefined && !isId(customerIdentityId)) ||
-    (userId === undefined && customerIdentityId === undefined)
-  ) {
-    return undefined;
-  }
-  const recipient = {
-    ...(userId !== undefined && { userId }),
-    ...(customerIdentityId !== undefined && { customerIdentityId }),
+  const base = {
+    version: 2 as const,
+    userId: value.userId,
+    occurredAt: value.occurredAt,
   };
-  const base = { version: 1 as const, recipient, occurredAt: value.occurredAt };
   const data = value.data;
   const type = value.type;
   if (
@@ -241,7 +233,6 @@ export function parseRealtimeMessage(
           }
         : undefined;
     case 'notification.unread':
-    case 'notification.deleted':
       return isId(data.notificationId)
         ? { ...base, type, data: { notificationId: data.notificationId } }
         : undefined;

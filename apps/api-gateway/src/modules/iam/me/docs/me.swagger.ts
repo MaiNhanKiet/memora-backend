@@ -38,11 +38,15 @@ export function ApiPatchMeDocs() {
     ApiOperation({
       summary: 'Update the authenticated user profile',
       description:
-        'Accepts fullName and phone only. Omit a field to leave it unchanged. phone null clears the number.',
+        'Changes only what is in the body. `phone` is optional contact data and is not verified; null removes it.',
     }),
     ApiSuccessResponse({ type: PublicUserResponseDto }),
     unauthorized,
-    ApiResponse({ status: 400, description: 'Invalid or empty profile patch' }),
+    ApiResponse({
+      status: 400,
+      description:
+        'Invalid fullName or phone, neither of them, or any other field in the body',
+    }),
     ApiResponse({ status: 404, description: 'User not found' }),
   );
 }

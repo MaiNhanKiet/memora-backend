@@ -15,18 +15,21 @@ import type {
 } from '@app/contracts';
 import { isUUID } from 'class-validator';
 import { createHash, createHmac, randomInt, randomUUID } from 'node:crypto';
-import { CustomerIdentityRepository } from '../../repositories/customer-identity.repository';
 import { UserRepository } from '../../repositories/user.repository';
 import { RedisMemoryPinResetOtpStore } from '../../persistence/redis/memory-pin-reset-otp.store';
-import { OTP_TTL_SECONDS } from '../../persistence/redis/registration-otp.store';
-import { hasVerifiedEmail, isActiveUserStatus } from '../constants/iam-status';
+import { OTP_TTL_SECONDS } from '../../persistence/redis/otp.constants';
+import {
+  ACCOUNT_TYPE,
+  canHoldSession,
+  hasVerifiedEmail,
+  isActiveUserStatus,
+} from '../constants/iam-status';
 import { EMAIL_SENDER, type EmailSender } from './email-sender';
 
 @Injectable()
 export class DeliveryQrOtpService {
   constructor(
     private readonly users: UserRepository,
-    private readonly identities: CustomerIdentityRepository,
     private readonly store: RedisMemoryPinResetOtpStore,
     private readonly config: ConfigService,
     @Inject(EMAIL_SENDER) private readonly sender: EmailSender,
@@ -53,10 +56,11 @@ export class DeliveryQrOtpService {
         HttpStatus.TOO_MANY_REQUESTS,
       );
     await this.sender.send({
-      template: 'security-notice',
+      template: 'email-verification',
       to: subject.email,
-      subject: 'MEMORA – Mã cấp lại QR nhận nhẫn',
-      text: `Mã cấp lại QR nhận nhẫn là ${otp}. Mã có hiệu lực trong 5 phút.`,
+      code: otp,
+      title: 'Cấp lại mã QR nhận nhẫn',
+      body: 'Dùng mã dưới đây để lấy lại mã QR nhận nhẫn.',
     });
     return {
       challengeId,
@@ -91,40 +95,28 @@ export class DeliveryQrOtpService {
 
   private async subject(request: DeliveryQrOtpRequest) {
     const actor = parseVerifiedActor(request.actor);
-    const identityId = requireCustomerIdentity(actor);
+    // `users.id` of the order owner; the field keeps its old name until step 3 of V3.
+    const ownerId = requireCustomerIdentity(actor);
     if (
       !isUUID(request.orderId) ||
       !isUUID(request.sessionId) ||
       !/^[a-f0-9]{64}$/.test(request.qrBinding)
     )
       throw new BadRequestException('Invalid delivery QR verification scope');
-    const identity = await this.identities.findById(identityId);
-    let email: string | undefined;
-    if (
-      actor.kind === 'VERIFIED_GUEST' &&
-      !identity?.userId &&
-      identity?.status === 'ACTIVE' &&
-      identity.emailVerifiedAt
-    )
-      email = identity.contactEmail;
-    if (
-      actor.kind === 'USER' &&
-      identity?.userId === actor.userId &&
-      identity.status === 'ACTIVE'
-    ) {
-      const user = await this.users.findById(actor.userId);
-      if (
-        user &&
-        isActiveUserStatus(user.status) &&
-        hasVerifiedEmail(user.emailVerifiedAt)
-      )
-        email = user.email;
-    }
+    const owner = await this.users.findById(ownerId);
+    const isOwner =
+      owner !== null &&
+      (actor.kind === 'USER'
+        ? owner.id === actor.userId && canHoldSession(owner)
+        : owner.accountType === ACCOUNT_TYPE.GUEST &&
+          isActiveUserStatus(owner.status) &&
+          hasVerifiedEmail(owner.emailVerifiedAt));
+    const email = isOwner ? owner.email : null;
     if (!email)
       throw new ForbiddenException('A verified owner email is required');
     const normalized = email.trim().toLowerCase();
     return {
-      identityId,
+      ownerId,
       email: normalized,
       key:
         'delivery-qr-' + createHash('sha256').update(normalized).digest('hex'),
@@ -132,7 +124,7 @@ export class DeliveryQrOtpService {
   }
 
   private hash(
-    subject: { identityId: string; email: string },
+    subject: { ownerId: string; email: string },
     request: DeliveryQrOtpRequest,
     challengeId: string,
     otp: string,
@@ -144,7 +136,7 @@ export class DeliveryQrOtpService {
       .update(
         JSON.stringify([
           'DELIVERY_QR_REISSUE',
-          subject.identityId,
+          subject.ownerId,
           subject.email,
           request.orderId,
           request.sessionId,

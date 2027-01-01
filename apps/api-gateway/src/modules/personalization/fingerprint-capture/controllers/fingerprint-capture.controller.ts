@@ -3,33 +3,29 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Param,
   ParseIntPipe,
   ParseUUIDPipe,
   Post,
-  Res,
 } from '@nestjs/common';
-import type { Response } from 'express';
 import { ApiTags } from '@nestjs/swagger';
-import { RequirePermissions } from '@app/auth';
-import type { AuthenticatedPrincipal } from '@app/auth';
+import { RequirePermissions, type AuthenticatedPrincipal } from '@app/auth';
 import { CAPTURE_MAX_ATTEMPTS, PERMISSIONS } from '@app/contracts';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import { toVerifiedActor } from '../../../../common/grpc/verified-actor';
-import { PersonalizationGrpcClient } from '../../clients/personalization-grpc.client';
+import { PrintCaptureGrpcClient } from '../../clients/print-capture-grpc.client';
 import {
   ApiCloseCaptureSessionDocs,
   ApiCompleteCaptureSessionDocs,
   ApiCreateCaptureSessionDocs,
   ApiGetCaptureAttemptImageDocs,
   ApiGetCaptureSessionDocs,
+  ApiListOrderCaptureSessionsDocs,
   ApiNextCaptureAttemptDocs,
   ApiRejectCaptureAttemptDocs,
-  ApiRetrySourceProcessingDocs,
-  ApiListOrderCaptureSessionsDocs,
-  ApiListActiveOrderConsentsDocs,
 } from '../docs/fingerprint-capture.swagger';
 import type { CaptureAttemptImageResponseDto } from '../dto/capture-attempt-image.response.dto';
 import type {
@@ -41,12 +37,8 @@ import {
   CreateCaptureSessionRequestDto,
   NextCaptureAttemptRequestDto,
 } from '../dto/create-capture-session.request.dto';
-import type { ConsentListResponseDto } from '../../consent/dto/consent.response.dto';
-import { toConsentListResponse } from '../../consent/mappers/consent-http.mapper';
 import { toCaptureAttemptImageResponse } from '../mappers/capture-attempt-image-http.mapper';
 import { toCaptureSessionResponse } from '../mappers/capture-session-http.mapper';
-import type { SourceProcessingResponseDto } from '../../sources/dto/source-processing.response.dto';
-import { toSourceProcessingResponse } from '../../sources/mappers/source-processing-http.mapper';
 
 const ATTEMPT_NO_MESSAGE = `attemptNo must be an integer between 1 and ${CAPTURE_MAX_ATTEMPTS}`;
 
@@ -70,175 +62,134 @@ export class AttemptNoPipe extends ParseIntPipe {
   }
 }
 
+/** The staff take the print of a customer who has agreed to it. */
 @ApiTags('fingerprint-capture')
 @Controller()
-@RequirePermissions(PERMISSIONS.SOURCE_CAPTURE)
+@RequirePermissions(PERMISSIONS.FINGERPRINT_CAPTURE)
 export class FingerprintCaptureController {
-  constructor(
-    private readonly personalizationClient: PersonalizationGrpcClient,
-  ) {}
+  constructor(private readonly prints: PrintCaptureGrpcClient) {}
 
-  // [PERSO-005] POST /api/v1/orders/:orderId/fingerprint/capture-sessions
   @Post('orders/:orderId/fingerprint/capture-sessions')
-  @HttpCode(HttpStatus.CREATED)
   @ApiCreateCaptureSessionDocs()
   async createCaptureSession(
-    @CurrentUser() principal: AuthenticatedPrincipal,
+    @CurrentUser() user: AuthenticatedPrincipal,
     @Param('orderId', ParseUUIDPipe) orderId: string,
     @Body() body: CreateCaptureSessionRequestDto,
   ): Promise<CaptureSessionResponseDto> {
-    const session = await this.personalizationClient.createCaptureSession({
-      actor: toVerifiedActor(principal),
-      orderId,
-      consentId: body.consentId,
-      deviceCode: body.deviceCode,
-      requestId: body.requestId,
-    });
-    return toCaptureSessionResponse(session);
+    return toCaptureSessionResponse(
+      await this.prints.openSession({
+        actor: toVerifiedActor(user),
+        orderId,
+        engravings: body.engravings.map(({ ringItemId, zoneCode }) => ({
+          ringItemId,
+          zoneCode,
+        })),
+        deviceCode: body.deviceCode,
+        consentVersion: body.consentVersion,
+        consentAccepted: body.consentAccepted,
+        requestId: body.requestId,
+      }),
+    );
   }
 
-  // [PERSO-006] GET /api/v1/fingerprint/capture-sessions/:sessionId
+  @Get('orders/:orderId/fingerprint/capture-sessions')
+  @ApiListOrderCaptureSessionsDocs()
+  async listOrderCaptureSessions(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+  ): Promise<CaptureSessionResponseDto[]> {
+    const { items = [] } = await this.prints.listSessions({
+      actor: toVerifiedActor(user),
+      orderId,
+    });
+    return items.map(toCaptureSessionResponse);
+  }
+
   @Get('fingerprint/capture-sessions/:sessionId')
   @ApiGetCaptureSessionDocs()
   async getCaptureSession(
-    @CurrentUser() principal: AuthenticatedPrincipal,
+    @CurrentUser() user: AuthenticatedPrincipal,
     @Param('sessionId', ParseUUIDPipe) sessionId: string,
   ): Promise<CaptureSessionResponseDto> {
-    const session = await this.personalizationClient.getCaptureSession({
-      actor: toVerifiedActor(principal),
-      sessionId,
-    });
-    return toCaptureSessionResponse(session);
+    const actor = toVerifiedActor(user);
+    return toCaptureSessionResponse(
+      await this.prints.getSession({ actor, sessionId }),
+    );
   }
 
-  // [PERSO-008] POST /api/v1/fingerprint/capture-sessions/:sessionId/complete
-  @Post('fingerprint/capture-sessions/:sessionId/complete')
-  @HttpCode(HttpStatus.OK)
-  @ApiCompleteCaptureSessionDocs()
-  async completeCaptureSession(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Param('sessionId', ParseUUIDPipe) sessionId: string,
-    @Body() body: CompleteCaptureSessionRequestDto,
-  ): Promise<CaptureSessionResponseDto> {
-    const session = await this.personalizationClient.completeCaptureSession({
-      actor: toVerifiedActor(principal),
-      sessionId,
-      attemptNo: body.attemptNo,
-    });
-    return toCaptureSessionResponse(session);
-  }
-
-  // [PERSO-026] GET /api/v1/fingerprint/capture-sessions/:sessionId/attempts/:attemptNo/image
+  // The link is a credential for one minute.
   @Get('fingerprint/capture-sessions/:sessionId/attempts/:attemptNo/image')
+  @Header('Cache-Control', 'no-store')
   @ApiGetCaptureAttemptImageDocs()
   async getCaptureAttemptImage(
-    @CurrentUser() principal: AuthenticatedPrincipal,
+    @CurrentUser() user: AuthenticatedPrincipal,
     @Param('sessionId', ParseUUIDPipe) sessionId: string,
     @Param('attemptNo', AttemptNoPipe) attemptNo: number,
-    @Res({ passthrough: true }) response: Response,
   ): Promise<CaptureAttemptImageResponseDto> {
-    // The presigned URL is a short-lived credential: never cache it.
-    response.setHeader('Cache-Control', 'no-store');
-    const image = await this.personalizationClient.getCaptureAttemptImage({
-      actor: toVerifiedActor(principal),
-      sessionId,
-      attemptNo,
-    });
-    return toCaptureAttemptImageResponse(image);
+    const actor = toVerifiedActor(user);
+    return toCaptureAttemptImageResponse(
+      await this.prints.getAttemptImage({ actor, sessionId, attemptNo }),
+    );
   }
 
-  // [PERSO-027] POST /api/v1/fingerprint/capture-sessions/:sessionId/attempts/:attemptNo/reject
   @Post('fingerprint/capture-sessions/:sessionId/attempts/:attemptNo/reject')
   @HttpCode(HttpStatus.OK)
   @ApiRejectCaptureAttemptDocs()
   async rejectCaptureAttempt(
-    @CurrentUser() principal: AuthenticatedPrincipal,
+    @CurrentUser() user: AuthenticatedPrincipal,
     @Param('sessionId', ParseUUIDPipe) sessionId: string,
     @Param('attemptNo', AttemptNoPipe) attemptNo: number,
   ): Promise<CaptureSessionResponseDto> {
-    const session = await this.personalizationClient.rejectCaptureAttempt({
-      actor: toVerifiedActor(principal),
-      sessionId,
-      attemptNo,
-    });
-    return toCaptureSessionResponse(session);
+    const actor = toVerifiedActor(user);
+    return toCaptureSessionResponse(
+      await this.prints.rejectAttempt({ actor, sessionId, attemptNo }),
+    );
   }
 
-  // [PERSO-028] POST /api/v1/fingerprint/capture-sessions/:sessionId/next-attempt
   @Post('fingerprint/capture-sessions/:sessionId/next-attempt')
   @HttpCode(HttpStatus.OK)
   @ApiNextCaptureAttemptDocs()
   async nextCaptureAttempt(
-    @CurrentUser() principal: AuthenticatedPrincipal,
+    @CurrentUser() user: AuthenticatedPrincipal,
     @Param('sessionId', ParseUUIDPipe) sessionId: string,
-    @Body() body: NextCaptureAttemptRequestDto,
+    @Body() { requestId }: NextCaptureAttemptRequestDto,
   ): Promise<NextCaptureAttemptResponseDto> {
-    const session = await this.personalizationClient.nextCaptureAttempt({
-      actor: toVerifiedActor(principal),
+    const actor = toVerifiedActor(user);
+    const session = await this.prints.requestAttempt({
+      actor,
       sessionId,
-      requestId: body.requestId,
+      requestId,
     });
     return {
       ...toCaptureSessionResponse(session),
-      commandDelivered: session.commandDelivered === true,
+      commandDelivered: session.commandDelivered ?? false,
     };
   }
 
-  // [PERSO-029] POST /api/v1/fingerprint/capture-sessions/:sessionId/close
   @Post('fingerprint/capture-sessions/:sessionId/close')
   @HttpCode(HttpStatus.OK)
   @ApiCloseCaptureSessionDocs()
   async closeCaptureSession(
-    @CurrentUser() principal: AuthenticatedPrincipal,
+    @CurrentUser() user: AuthenticatedPrincipal,
     @Param('sessionId', ParseUUIDPipe) sessionId: string,
   ): Promise<CaptureSessionResponseDto> {
-    const session = await this.personalizationClient.closeCaptureSession({
-      actor: toVerifiedActor(principal),
-      sessionId,
-    });
-    return toCaptureSessionResponse(session);
+    const actor = toVerifiedActor(user);
+    return toCaptureSessionResponse(
+      await this.prints.closeSession({ actor, sessionId }),
+    );
   }
 
-  // [PERSO-043] GET /api/v1/orders/:orderId/fingerprint/capture-sessions
-  @Get('orders/:orderId/fingerprint/capture-sessions')
-  @ApiListOrderCaptureSessionsDocs()
-  async listOrderCaptureSessions(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Param('orderId', ParseUUIDPipe) orderId: string,
-  ): Promise<CaptureSessionResponseDto[]> {
-    const response = await this.personalizationClient.listOrderCaptureSessions({
-      actor: toVerifiedActor(principal),
-      orderId,
-    });
-    return (response.items ?? []).map(toCaptureSessionResponse);
-  }
-
-  // [PERSO-044] GET /api/v1/admin/orders/:orderId/consents
-  @Get('admin/orders/:orderId/consents')
-  @ApiListActiveOrderConsentsDocs()
-  async listActiveOrderConsents(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Param('orderId', ParseUUIDPipe) orderId: string,
-  ): Promise<ConsentListResponseDto> {
-    const response = await this.personalizationClient.listActiveOrderConsents({
-      actor: toVerifiedActor(principal),
-      orderId,
-    });
-    return toConsentListResponse(response);
-  }
-
-  // [PERSO-040] POST /api/v1/personalization-sources/:sourceId/processing/retry
-  @Post('personalization-sources/:sourceId/processing/retry')
+  @Post('fingerprint/capture-sessions/:sessionId/complete')
   @HttpCode(HttpStatus.OK)
-  @ApiRetrySourceProcessingDocs()
-  async retrySourceProcessing(
-    @CurrentUser() principal: AuthenticatedPrincipal,
-    @Param('sourceId', ParseUUIDPipe) sourceId: string,
-  ): Promise<SourceProcessingResponseDto> {
-    const response = await this.personalizationClient.retrySourceProcessing({
-      actor: toVerifiedActor(principal),
-      sourceId,
-    });
-    return toSourceProcessingResponse(response);
+  @ApiCompleteCaptureSessionDocs()
+  async completeCaptureSession(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param('sessionId', ParseUUIDPipe) sessionId: string,
+    @Body() { attemptNo, name }: CompleteCaptureSessionRequestDto,
+  ): Promise<CaptureSessionResponseDto> {
+    const actor = toVerifiedActor(user);
+    return toCaptureSessionResponse(
+      await this.prints.completeSession({ actor, sessionId, attemptNo, name }),
+    );
   }
 }

@@ -21,5 +21,4 @@ Gateway HTTP: `http://127.0.0.1:3000` — Swagger `/api/docs`. Mini PC: Arcane p
 npm run lint:check
 npm run typecheck
 npm test
-npm run iam:rbac-v1:validate
 ```

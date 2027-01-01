@@ -1,86 +1,43 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class AuditLogItemDto {
-  @ApiProperty({
-    description: 'Định danh bản ghi kiểm toán',
-    example: '11111111-1111-4111-8111-111111111111',
-  })
+  @ApiProperty({ format: 'uuid' })
   id!: string;
 
   @ApiPropertyOptional({
-    description: 'ID người dùng thực hiện',
-    example: '22222222-2222-4222-8222-222222222222',
+    format: 'uuid',
+    description: 'Người thực hiện. Không có: hệ thống tự làm.',
   })
   actorUserId?: string;
 
-  @ApiPropertyOptional({
-    description:
-      'ID danh tính khách hàng thực hiện (khách vãng lai đã xác minh, hoặc danh tính chính của tài khoản)',
-    example: '44444444-4444-4444-8444-444444444444',
-  })
-  actorCustomerIdentityId?: string;
-
-  @ApiProperty({
-    description: 'Mã hành vi kiểm toán',
-    example: 'USER_ROLE_ASSIGNED',
-  })
+  @ApiProperty({ example: 'ROLE_ASSIGNED', description: 'Việc đã làm' })
   action!: string;
 
   @ApiProperty({
-    description: 'Loại thực thể chịu tác động',
-    example: 'USER',
+    example: 'users',
+    description: 'Tên bảng bị tác động (users, roles, settings...)',
   })
   entityType!: string;
 
   @ApiPropertyOptional({
-    description: 'ID của thực thể',
-    example: '33333333-3333-4333-8333-333333333333',
+    format: 'uuid',
+    description: 'ID bản ghi bị tác động. Cài đặt không có ID.',
   })
   entityId?: string;
 
   @ApiPropertyOptional({
-    description: 'ID request truy vết',
-    example: 'req-xyz-123',
+    type: 'object',
+    additionalProperties: true,
+    example: { deposit_percent: [50, 40] },
+    description:
+      'Mỗi trường đã đổi là `[trước, sau]`; ngoài ra có thể có thông tin đi kèm',
   })
-  requestId?: string;
+  changes?: Record<string, unknown>;
 
-  @ApiPropertyOptional({
-    description: 'ID trace phân tán',
-    example: 'trace-abc-456',
-  })
-  traceId?: string;
-
-  @ApiPropertyOptional({
-    description: 'Trạng thái kết quả',
-    example: 'SUCCESS',
-  })
-  resultStatus?: string;
-
-  @ApiPropertyOptional({
-    description: 'Chi tiết thay đổi dữ liệu',
-  })
-  changeSummary?: Record<string, unknown>;
-
-  @ApiPropertyOptional({
-    description: 'Metadata bổ trợ (IP, user agent, client info...)',
-  })
-  metadata?: Record<string, unknown>;
-
-  @ApiPropertyOptional({
-    description: 'Địa chỉ IP của client',
-    example: '203.0.113.10',
-  })
+  @ApiPropertyOptional({ example: '203.0.113.10' })
   ipAddress?: string;
 
-  @ApiPropertyOptional({
-    description: 'User agent của client (tối đa 500 ký tự)',
-  })
-  userAgent?: string;
-
-  @ApiProperty({
-    description: 'Thời điểm tạo sự kiện (ISO 8601)',
-    example: '2026-11-24T14:00:00.000Z',
-  })
+  @ApiProperty({ format: 'date-time' })
   createdAt!: string;
 }
 
@@ -101,7 +58,7 @@ export class AuditPaginationMetaDto {
 export class ListAuditLogsResponseDto {
   @ApiProperty({
     type: [AuditLogItemDto],
-    description: 'Danh sách bản ghi kiểm toán',
+    description: 'Danh sách bản ghi, mới nhất trước',
   })
   items!: AuditLogItemDto[];
 

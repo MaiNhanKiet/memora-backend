@@ -11,13 +11,28 @@ import { ERROR_CODES } from '@app/common';
 import {
   ADDRESS_LOOKUP_UNAVAILABLE,
   DELIVERY_AREA_SERVICE_NAME,
+  FULFILLMENT_PACKAGE,
   type DeliveryAreaServiceClient,
   type GetDeliveryPlaceRequest,
   type ReverseDeliveryAddressRequest,
   type SuggestDeliveryAddressesRequest,
 } from '@app/contracts';
-import { DomainGrpcClient } from '../../../common/grpc/domain-grpc';
-import { PICKUP_HANDOVER_GRPC_CLIENT } from './pickup-handover-grpc.client';
+import {
+  DomainGrpcClient,
+  domainGrpcClientOptions,
+} from '../../../common/grpc/domain-grpc';
+
+const DELIVERY_AREA_GRPC_CLIENT = 'DELIVERY_AREA_GRPC_CLIENT';
+
+export function deliveryAreaGrpcClientOptions() {
+  return domainGrpcClientOptions({
+    name: DELIVERY_AREA_GRPC_CLIENT,
+    urlConfigKey: 'apiGateway.commerceGrpcUrl',
+    protoPackage: FULFILLMENT_PACKAGE,
+    protoFile: 'fulfillment/v1/delivery-area.proto',
+    optional: true,
+  });
+}
 
 @Injectable()
 export class DeliveryAreaGrpcClient
@@ -28,9 +43,9 @@ export class DeliveryAreaGrpcClient
 
   constructor(
     config: ConfigService,
-    @Inject(PICKUP_HANDOVER_GRPC_CLIENT) private readonly client: ClientGrpc,
+    @Inject(DELIVERY_AREA_GRPC_CLIENT) private readonly client: ClientGrpc,
   ) {
-    super(config, 'apiGateway.operationsInternalGrpcSecret', {
+    super(config, 'apiGateway.commerceInternalGrpcSecret', {
       optional: true,
     });
   }

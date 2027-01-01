@@ -10,7 +10,7 @@ name: memora-infra
 # Garage (S3-compatible object storage, D-P-08) holds fingerprint/audio sources.
 # Containers use http://garage:3900. Only the S3 port is published, on the Tailscale IP
 # (dev backend on a laptop); RPC 3901 and admin 3903 stay inside the container.
-# Mosquitto (MQTT broker, D-P-07) talks to fingerprint capture devices and operations-service.
+# Mosquitto (MQTT broker, D-P-07) talks to fingerprint capture devices and commerce-service.
 # Containers use mqtt://mosquitto:1883. Port 1883 is published only on the Tailscale IP. Devices outside the
 # tailnet use MQTT over WebSocket: listener 9001 is NOT published on the host; Cloudflare Tunnel terminates TLS
 # (public hostname e.g. mqtt.memora.style -> origin http://mosquitto:9001). Users come from this project's .env (MQTT_OPERATIONS_PASSWORD, MQTT_DEVICE_USERS); the
@@ -18,7 +18,7 @@ name: memora-infra
 # Qdrant + Neo4j (LightRAG knowledge index) need QDRANT_API_KEY and NEO4J_PASSWORD in .env. Ports 6333 (Qdrant),
 # 7474 (Neo4j Browser) and 7687 (Bolt) are published only on the Tailscale IP. Add them with
 # `up -d qdrant neo4j` so the other services are left untouched.
-# OSRM (road travel times for home delivery, operations-service only) reads prebuilt Ho Chi Minh City data
+# OSRM (road travel times for home delivery, commerce-service only) reads prebuilt Ho Chi Minh City data
 # from the osrmdata volume. The data covers the whole post-2025 city (old HCMC, Binh Duong, Ba Ria-Vung Tau;
 # Con Dao excluded: no road link), so the delivery radius (OPERATIONS_DELIVERY_MAX_ROAD_KM) can change
 # without rebuilding the map. Containers use http://osrm:5000; port 5000 is published only on the Tailscale IP
@@ -104,7 +104,7 @@ configs:
       connection_messages true
   mosquitto_acl:
     content: |
-      # Operations service: full access to the capture namespace.
+      # Commerce service: full access to the capture namespace.
       user memora-operations
       topic readwrite memora/capture/#
 

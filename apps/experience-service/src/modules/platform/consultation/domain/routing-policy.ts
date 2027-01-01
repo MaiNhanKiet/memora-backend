@@ -2,6 +2,7 @@ import type { AiActionCode, AiLanguage } from '@app/contracts';
 import { defaultClarifyingQuestion } from './consultation-templates';
 import type {
   AnalysisResult,
+  Audience,
   IntentName,
   IntentScore,
   NeedProfile,
@@ -71,8 +72,7 @@ export interface RoutingInput {
   analysis: AnalysisResult;
   /** Profile after merging this turn's slots. */
   profile: NeedProfile;
-  /** Anonymous guest session: a link that needs a login becomes SIGN_IN. */
-  isGuest: boolean;
+  audience: Audience;
   language: AiLanguage;
 }
 
@@ -83,68 +83,93 @@ function partFor(name: RoutedIntent): RoutePart {
     : { kind: 'TEMPLATE', intent: name, template };
 }
 
-function loginAction(isGuest: boolean, code: AiActionCode): AiActionCode[] {
-  return isGuest ? ['SIGN_IN'] : [code];
+/**
+ * The link, or the way to it for somebody who may not open it. A guest who proved an email
+ * sees their orders and claims; the design studio and a new claim need an account (MF01 step 02,
+ * MF04 step 01).
+ */
+function linkFor(code: AiActionCode, audience: Audience): AiActionCode {
+  switch (code) {
+    case 'VIEW_ORDERS':
+    case 'VIEW_CLAIMS':
+      return audience === 'ANONYMOUS' ? 'SIGN_IN' : code;
+    case 'CONFIGURE_RING':
+    case 'CREATE_AFTER_SALES_CLAIM':
+      return audience === 'ACCOUNT' ? code : 'SIGN_IN';
+    default:
+      return code;
+  }
 }
 
-function topicActions(topic: Topic | null, isGuest: boolean): AiActionCode[] {
+/** Where a price or size is chosen: a guest buys a Preset ring from the catalog, without the studio. */
+function chooseRing(audience: Audience): AiActionCode {
+  return audience === 'ACCOUNT' ? 'CONFIGURE_RING' : 'BROWSE_CATALOG';
+}
+
+function topicActions(topic: Topic | null, audience: Audience): AiActionCode[] {
   if (topic === null) {
     return [];
   }
   if (CATALOG_TOPICS.has(topic)) {
     return ['BROWSE_CATALOG'];
   }
-  if (topic === 'size' || topic === 'personalization') {
+  if (topic === 'size') {
+    return [chooseRing(audience)];
+  }
+  if (topic === 'personalization') {
     return ['CONFIGURE_RING'];
   }
   if (topic === 'store_info') {
     return ['CONTACT_STORE'];
   }
   if (topic === 'account') {
-    return isGuest ? ['SIGN_IN'] : [];
+    return audience === 'ACCOUNT' ? [] : ['SIGN_IN'];
   }
   if (ORDER_TOPICS.has(topic)) {
-    return isGuest ? [] : ['VIEW_ORDERS'];
+    return audience === 'ANONYMOUS' ? [] : ['VIEW_ORDERS'];
   }
   if (AFTER_SALES_TOPICS.has(topic)) {
-    return isGuest ? ['CONTACT_STORE'] : ['CREATE_AFTER_SALES_CLAIM'];
+    return audience === 'ACCOUNT'
+      ? ['CREATE_AFTER_SALES_CLAIM']
+      : ['CONTACT_STORE'];
   }
   return [];
 }
 
-/** Links offered for one intent. Guests never get a link that needs a login. */
+/** Links offered for one intent, before `linkFor`. */
 function actionsFor(
   intent: RoutedIntent,
   topic: Topic | null,
-  isGuest: boolean,
+  audience: Audience,
 ): AiActionCode[] {
   switch (intent) {
     case 'recommend_ring':
       return ['BROWSE_CATALOG', 'CONFIGURE_RING'];
     case 'price_question':
-      return ['CONFIGURE_RING'];
+      return [chooseRing(audience)];
     case 'after_sales_issue':
-      return [
-        ...loginAction(isGuest, 'CREATE_AFTER_SALES_CLAIM'),
-        'CONTACT_STORE',
-      ];
+      return ['CREATE_AFTER_SALES_CLAIM', 'CONTACT_STORE'];
     case 'order_status':
-      return loginAction(isGuest, 'VIEW_ORDERS');
+      return ['VIEW_ORDERS'];
     case 'claim_status':
-      return loginAction(isGuest, 'VIEW_CLAIMS');
+      return ['VIEW_CLAIMS'];
     case 'availability_check':
       return ['BROWSE_CATALOG', 'CONTACT_STORE'];
     case 'human_handoff':
       return ['CONTACT_STORE'];
     case 'knowledge_question':
-      return topicActions(topic, isGuest);
+      return topicActions(topic, audience);
     default:
       return [];
   }
 }
 
-function uniqueActions(codes: AiActionCode[]): AiActionCode[] {
-  return [...new Set(codes)].slice(0, MAX_ACTIONS);
+function uniqueActions(
+  codes: AiActionCode[],
+  audience: Audience,
+): AiActionCode[] {
+  const links = codes.map((code) => linkFor(code, audience));
+  return [...new Set(links)].slice(0, MAX_ACTIONS);
 }
 
 /** At most 2 questions, so a long model text cannot interrogate the user. */
@@ -219,7 +244,7 @@ function guardTemplate(analysis: AnalysisResult): TemplateKey | null {
  * this function decides the route. Phase 1: S intents are link-only, no candidates.
  */
 export function decideRoute(input: RoutingInput): RouteDecision {
-  const { analysis, isGuest } = input;
+  const { analysis, audience } = input;
   const { flags } = analysis;
   const topic = analysis.slots.topic;
   const scored = analysis.intents.slice(0, 2);
@@ -238,24 +263,23 @@ export function decideRoute(input: RoutingInput): RouteDecision {
     clarifyingQuestions: [] as string[],
   };
   const complaintActions: AiActionCode[] = flags.complaint
-    ? [...loginAction(isGuest, 'CREATE_AFTER_SALES_CLAIM'), 'CONTACT_STORE']
+    ? ['CREATE_AFTER_SALES_CLAIM', 'CONTACT_STORE']
     : [];
 
   // 1. Flags first: guard answers, never a model answer.
   const guard = guardTemplate(analysis);
   if (guard !== null) {
     const refusalActions: AiActionCode[] = flags.action_request
-      ? [
-          'CONFIGURE_RING',
-          'CONTACT_STORE',
-          ...loginAction(isGuest, 'VIEW_ORDERS'),
-        ]
+      ? [chooseRing(audience), 'CONTACT_STORE', 'VIEW_ORDERS']
       : [];
     return {
       ...base,
       parts: [{ kind: 'TEMPLATE', intent: primaryIntent, template: guard }],
       sensitiveReminder: flags.sensitive_data && guard !== 'sensitive_data',
-      actionCodes: uniqueActions([...refusalActions, ...complaintActions]),
+      actionCodes: uniqueActions(
+        [...refusalActions, ...complaintActions],
+        audience,
+      ),
     };
   }
 
@@ -264,7 +288,7 @@ export function decideRoute(input: RoutingInput): RouteDecision {
     return {
       ...base,
       parts: [{ kind: 'KNOWLEDGE', intent: 'general_question' }],
-      actionCodes: uniqueActions(complaintActions),
+      actionCodes: uniqueActions(complaintActions, audience),
     };
   }
 
@@ -282,7 +306,7 @@ export function decideRoute(input: RoutingInput): RouteDecision {
     return {
       ...base,
       parts: [{ kind: 'TEMPLATE', intent: primaryIntent, template }],
-      actionCodes: uniqueActions(complaintActions),
+      actionCodes: uniqueActions(complaintActions, audience),
     };
   }
 
@@ -313,10 +337,13 @@ export function decideRoute(input: RoutingInput): RouteDecision {
     parts,
     confirm,
     queryMode: queryModeFor(knowledgeIntent, topic),
-    actionCodes: uniqueActions([
-      ...parts.flatMap((part) => actionsFor(part.intent, topic, isGuest)),
-      ...complaintActions,
-    ]),
+    actionCodes: uniqueActions(
+      [
+        ...parts.flatMap((part) => actionsFor(part.intent, topic, audience)),
+        ...complaintActions,
+      ],
+      audience,
+    ),
     // A confirmation already asks the user something: skip the follow-up question.
     clarifyingQuestions: confirm ? [] : clarifyingQuestionsFor(parts, input),
   };

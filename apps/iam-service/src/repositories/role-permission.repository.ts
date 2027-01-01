@@ -1,55 +1,31 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma, type RolePermission } from '../../generated/prisma/client';
+import type { Permission } from '../../generated/prisma/client';
 import { PrismaService } from '../persistence/prisma/prisma.service';
 
-export type RolePermissionWithPermission = Prisma.RolePermissionGetPayload<{
-  include: { permission: true };
-}>;
-
+/** A `role_permissions` row is a grant; revoking deletes it. */
 @Injectable()
 export class RolePermissionRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  findByRoleId(roleId: string): Promise<RolePermission[]> {
-    return this.prisma.rolePermission.findMany({
-      where: { roleId },
-      orderBy: { grantedAt: 'asc' },
-    });
-  }
-
-  findActivePermissionsByRoleIds(
-    roleIds: string[],
-  ): Promise<RolePermissionWithPermission[]> {
+  findPermissionsByRoleIds(roleIds: string[]): Promise<Permission[]> {
     if (roleIds.length === 0) {
       return Promise.resolve([]);
     }
-
-    return this.prisma.rolePermission.findMany({
-      where: {
-        roleId: { in: roleIds },
-        permission: { isActive: true },
-      },
-      include: { permission: true },
-      orderBy: { grantedAt: 'asc' },
+    return this.prisma.permission.findMany({
+      where: { rolePermissions: { some: { roleId: { in: roleIds } } } },
+      orderBy: { code: 'asc' },
     });
   }
 
-  grant(
-    data: Prisma.RolePermissionUncheckedCreateInput,
-  ): Promise<RolePermission> {
-    return this.prisma.rolePermission.create({ data });
+  async grant(roleId: string, permissionId: string): Promise<void> {
+    await this.prisma.rolePermission.create({ data: { roleId, permissionId } });
   }
 
-  findByRoleAndPermission(
-    roleId: string,
-    permissionId: string,
-  ): Promise<RolePermission | null> {
-    return this.prisma.rolePermission.findFirst({
+  /** False when the role did not have the permission. */
+  async revoke(roleId: string, permissionId: string): Promise<boolean> {
+    const { count } = await this.prisma.rolePermission.deleteMany({
       where: { roleId, permissionId },
     });
-  }
-
-  deleteById(id: string): Promise<RolePermission> {
-    return this.prisma.rolePermission.delete({ where: { id } });
+    return count > 0;
   }
 }

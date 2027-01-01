@@ -4,6 +4,7 @@ import { registerAs } from '@nestjs/config';
 import {
   EnvHostname,
   EnvHttpUrl,
+  EnvNonEmptyText,
   EnvPort,
   EnvPostgresUrl,
   EnvSecret,
@@ -14,9 +15,14 @@ import {
 import { validateEnv } from '../validation/validate-env';
 import { type CacheRedisEnv, validateCacheRedisEnv } from './cache-redis.env';
 import { loadEnvFile } from './load-env-file';
-import { NodeEnvironment, type NodeEnvName } from './node-environment';
-
-export const COMMERCE_DATABASE_NAME = 'memora';
+import type { NodeEnvName } from './node-environment';
+import {
+  OperationsSettingsEnvironment,
+  operationsSettingsDefaults,
+  readOperationsSettings,
+  toOperationsSettingsConfig,
+  type OperationsSettings,
+} from './operations-settings.env';
 
 export const COMMERCE_OWNED_SCHEMAS = [
   'catalog',
@@ -24,23 +30,23 @@ export const COMMERCE_OWNED_SCHEMAS = [
   'inventory',
   'design',
   'ordering',
+  'personalization',
+  'production',
+  'fulfillment',
+  'after_sales',
 ] as const;
 
 export type CommerceOwnedSchema = (typeof COMMERCE_OWNED_SCHEMAS)[number];
 
 export const COMMERCE_FORBIDDEN_SCHEMAS = [
   'iam',
-  'personalization',
-  'production',
-  'fulfillment',
-  'after_sales',
   'memory',
   'platform',
 ] as const;
 
 const POSTGRES_SUPERUSER_ROLES = new Set(['postgres']);
 
-export class CommerceEnvironment extends NodeEnvironment {
+export class CommerceEnvironment extends OperationsSettingsEnvironment {
   @Expose()
   @EnvHostname()
   COMMERCE_GRPC_HOST!: string;
@@ -65,15 +71,25 @@ export class CommerceEnvironment extends NodeEnvironment {
   @EnvSecret(32)
   COMMERCE_INTERNAL_GRPC_SECRET!: string;
 
+  /**
+   * This service's own gRPC address (host:port). The domains of the former operations-service and
+   * the older Commerce domains still call each other over gRPC until each one is rewritten.
+   */
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => parseEnvText(value))
+  @Validate(GrpcUrlConstraint)
+  COMMERCE_GRPC_URL!: string;
+
+  /** Optional: IAM profile checks and the pickup and delivery QR codes. */
   @Expose()
   @IsOptional()
   @Validate(GrpcUrlConstraint)
-  OPERATIONS_GRPC_URL?: string;
+  IAM_GRPC_URL?: string;
 
   @Expose()
   @IsOptional()
   @EnvSecret(32)
-  OPERATIONS_INTERNAL_GRPC_SECRET?: string;
+  IAM_INTERNAL_GRPC_SECRET?: string;
 
   /** Optional: Experience notifications (phase 5 inbox events). Unset = events are skipped. */
   @Expose()
@@ -90,6 +106,12 @@ export class CommerceEnvironment extends NodeEnvironment {
   @EnvHttpUrl()
   CATALOG_CDN_BASE_URL!: string;
 
+  /** Optional: the web shop. A printed invoice shows a QR code to its order there. */
+  @Expose()
+  @IsOptional()
+  @EnvHttpUrl()
+  COMMERCE_WEB_BASE_URL?: string;
+
   @Expose()
   @IsOptional()
   @EnvSecret(1)
@@ -104,6 +126,12 @@ export class CommerceEnvironment extends NodeEnvironment {
   @IsOptional()
   @EnvSecret(1)
   PAYOS_CHECKSUM_KEY?: string;
+
+  /** Only to talk to a stand-in of PayOS. Absent: the real one. */
+  @Expose()
+  @IsOptional()
+  @EnvHttpUrl()
+  PAYOS_BASE_URL?: string;
 
   // C3 (WP10): PayOS Payout ("chi ho") channel, separate from the collection keys above.
   @Expose()
@@ -147,6 +175,12 @@ export class CommerceEnvironment extends NodeEnvironment {
   @IsOptional()
   @EnvSecret(1)
   VIETQR_API_KEY?: string;
+
+  /** Only to talk to a stand-in of VietQR: the bank list, and the lookup of a name. */
+  @Expose()
+  @IsOptional()
+  @EnvHttpUrl()
+  VIETQR_BASE_URL?: string;
 
   @Expose()
   @IsOptional()
@@ -193,9 +227,47 @@ export class CommerceEnvironment extends NodeEnvironment {
   @IsOptional()
   @EnvSecret(1)
   COMMERCE_CATALOG_STORAGE_SECRET_ACCESS_KEY?: string;
+
+  // Optional: blanks made by AI. The key, the address of LightRAG and its secret go together.
+  @Expose()
+  @IsOptional()
+  @EnvSecret(1)
+  COMMERCE_MESHY_API_KEY?: string;
+
+  @Expose()
+  @EnvHttpUrl()
+  COMMERCE_MESHY_BASE_URL!: string;
+
+  @Expose()
+  @EnvNonEmptyText()
+  COMMERCE_MESHY_IMAGE_MODEL!: string;
+
+  @Expose()
+  @EnvNonEmptyText()
+  COMMERCE_MESHY_3D_MODEL!: string;
+
+  @Expose()
+  @IsOptional()
+  @EnvHttpUrl()
+  COMMERCE_LIGHTRAG_URL?: string;
+
+  @Expose()
+  @IsOptional()
+  @EnvSecret(16)
+  COMMERCE_LIGHTRAG_SECRET?: string;
 }
 
-export interface CommerceEnv {
+/** Meshy makes the model of a blank, LightRAG turns the talk with the customer into its prompt. */
+export interface AiBlanksConfig {
+  readonly meshyApiKey: string;
+  readonly meshyBaseUrl: string;
+  readonly imageModel: string;
+  readonly model3d: string;
+  readonly lightragUrl: string;
+  readonly lightragSecret: string;
+}
+
+export interface CommerceEnv extends OperationsSettings {
   NODE_ENV: NodeEnvName;
   COMMERCE_GRPC_HOST: string;
   COMMERCE_GRPC_PORT: number;
@@ -203,14 +275,17 @@ export interface CommerceEnv {
   COMMERCE_HEALTH_PORT: number;
   COMMERCE_DATABASE_URL: string;
   COMMERCE_INTERNAL_GRPC_SECRET: string;
-  OPERATIONS_GRPC_URL?: string;
-  OPERATIONS_INTERNAL_GRPC_SECRET?: string;
+  COMMERCE_GRPC_URL: string;
+  IAM_GRPC_URL?: string;
+  IAM_INTERNAL_GRPC_SECRET?: string;
   EXPERIENCE_GRPC_URL?: string;
   EXPERIENCE_INTERNAL_GRPC_SECRET?: string;
   CATALOG_CDN_BASE_URL: string;
+  COMMERCE_WEB_BASE_URL?: string;
   PAYOS_CLIENT_ID?: string;
   PAYOS_API_KEY?: string;
   PAYOS_CHECKSUM_KEY?: string;
+  PAYOS_BASE_URL?: string;
   PAYOS_PAYOUT_CLIENT_ID?: string;
   PAYOS_PAYOUT_API_KEY?: string;
   PAYOS_PAYOUT_CHECKSUM_KEY?: string;
@@ -219,6 +294,7 @@ export interface CommerceEnv {
   CASSO_APP_SECRET?: string;
   VIETQR_CLIENT_ID?: string;
   VIETQR_API_KEY?: string;
+  VIETQR_BASE_URL?: string;
   COMMERCE_SALES_STORAGE_ENDPOINT?: string;
   COMMERCE_SALES_STORAGE_BUCKET?: string;
   COMMERCE_SALES_STORAGE_ACCESS_KEY_ID?: string;
@@ -228,6 +304,7 @@ export interface CommerceEnv {
   COMMERCE_CATALOG_STORAGE_BUCKET?: string;
   COMMERCE_CATALOG_STORAGE_ACCESS_KEY_ID?: string;
   COMMERCE_CATALOG_STORAGE_SECRET_ACCESS_KEY?: string;
+  aiBlanks: AiBlanksConfig | undefined;
   /** Cache Redis for public catalog reads (`CACHE_REDIS_*`). Undefined when CACHE_REDIS_HOST is not set. */
   catalogCache: CacheRedisEnv | undefined;
 }
@@ -237,18 +314,18 @@ export function validateCommerceEnv(
 ): CommerceEnv {
   const validated = validateEnv(CommerceEnvironment, {
     ...source,
+    ...operationsSettingsDefaults(source),
     COMMERCE_GRPC_HOST: defaultText(source.COMMERCE_GRPC_HOST, '0.0.0.0'),
     COMMERCE_GRPC_PORT: defaultText(source.COMMERCE_GRPC_PORT, '50052'),
     COMMERCE_HEALTH_HOST: defaultText(source.COMMERCE_HEALTH_HOST, '127.0.0.1'),
     COMMERCE_HEALTH_PORT: defaultText(source.COMMERCE_HEALTH_PORT, '5052'),
+    COMMERCE_WEB_BASE_URL: optionalText(source.COMMERCE_WEB_BASE_URL),
     CATALOG_CDN_BASE_URL: defaultText(
       source.CATALOG_CDN_BASE_URL,
       'https://cdn.memora.style',
     ),
-    OPERATIONS_GRPC_URL: optionalText(source.OPERATIONS_GRPC_URL),
-    OPERATIONS_INTERNAL_GRPC_SECRET: optionalText(
-      source.OPERATIONS_INTERNAL_GRPC_SECRET,
-    ),
+    IAM_GRPC_URL: optionalText(source.IAM_GRPC_URL),
+    IAM_INTERNAL_GRPC_SECRET: optionalText(source.IAM_INTERNAL_GRPC_SECRET),
     EXPERIENCE_GRPC_URL: optionalText(source.EXPERIENCE_GRPC_URL),
     EXPERIENCE_INTERNAL_GRPC_SECRET: optionalText(
       source.EXPERIENCE_INTERNAL_GRPC_SECRET,
@@ -256,6 +333,7 @@ export function validateCommerceEnv(
     PAYOS_CLIENT_ID: optionalText(source.PAYOS_CLIENT_ID),
     PAYOS_API_KEY: optionalText(source.PAYOS_API_KEY),
     PAYOS_CHECKSUM_KEY: optionalText(source.PAYOS_CHECKSUM_KEY),
+    PAYOS_BASE_URL: optionalText(source.PAYOS_BASE_URL),
     PAYOS_PAYOUT_CLIENT_ID: optionalText(source.PAYOS_PAYOUT_CLIENT_ID),
     PAYOS_PAYOUT_API_KEY: optionalText(source.PAYOS_PAYOUT_API_KEY),
     PAYOS_PAYOUT_CHECKSUM_KEY: optionalText(source.PAYOS_PAYOUT_CHECKSUM_KEY),
@@ -267,6 +345,7 @@ export function validateCommerceEnv(
     CASSO_APP_SECRET: optionalText(source.CASSO_APP_SECRET),
     VIETQR_CLIENT_ID: optionalText(source.VIETQR_CLIENT_ID),
     VIETQR_API_KEY: optionalText(source.VIETQR_API_KEY),
+    VIETQR_BASE_URL: optionalText(source.VIETQR_BASE_URL),
     COMMERCE_SALES_STORAGE_ENDPOINT: optionalText(
       source.COMMERCE_SALES_STORAGE_ENDPOINT,
     ),
@@ -294,6 +373,21 @@ export function validateCommerceEnv(
     COMMERCE_CATALOG_STORAGE_SECRET_ACCESS_KEY: optionalText(
       source.COMMERCE_CATALOG_STORAGE_SECRET_ACCESS_KEY,
     ),
+    COMMERCE_MESHY_API_KEY: optionalText(source.COMMERCE_MESHY_API_KEY),
+    COMMERCE_MESHY_BASE_URL: defaultText(
+      source.COMMERCE_MESHY_BASE_URL,
+      'https://api.meshy.ai/openapi/v2',
+    ),
+    COMMERCE_MESHY_IMAGE_MODEL: defaultText(
+      source.COMMERCE_MESHY_IMAGE_MODEL,
+      'nano-banana-2-lite',
+    ),
+    COMMERCE_MESHY_3D_MODEL: defaultText(
+      source.COMMERCE_MESHY_3D_MODEL,
+      'meshy-7.5',
+    ),
+    COMMERCE_LIGHTRAG_URL: optionalText(source.COMMERCE_LIGHTRAG_URL),
+    COMMERCE_LIGHTRAG_SECRET: optionalText(source.COMMERCE_LIGHTRAG_SECRET),
   });
   const storage = [
     validated.COMMERCE_SALES_STORAGE_ENDPOINT,
@@ -317,12 +411,9 @@ export function validateCommerceEnv(
       'Commerce catalog gallery storage requires all COMMERCE_CATALOG_STORAGE_* settings',
     );
   }
-  if (
-    validated.OPERATIONS_GRPC_URL &&
-    !validated.OPERATIONS_INTERNAL_GRPC_SECRET
-  ) {
+  if (validated.IAM_GRPC_URL && !validated.IAM_INTERNAL_GRPC_SECRET) {
     throw new Error(
-      'OPERATIONS_GRPC_URL requires OPERATIONS_INTERNAL_GRPC_SECRET',
+      'IAM_GRPC_URL requires IAM_INTERNAL_GRPC_SECRET for Commerce',
     );
   }
   if (
@@ -338,6 +429,7 @@ export function validateCommerceEnv(
     validated.NODE_ENV,
   );
   return {
+    ...readOperationsSettings(validated),
     NODE_ENV: validated.NODE_ENV,
     COMMERCE_GRPC_HOST: validated.COMMERCE_GRPC_HOST,
     COMMERCE_GRPC_PORT: validated.COMMERCE_GRPC_PORT,
@@ -345,14 +437,17 @@ export function validateCommerceEnv(
     COMMERCE_HEALTH_PORT: validated.COMMERCE_HEALTH_PORT,
     COMMERCE_DATABASE_URL: validated.COMMERCE_DATABASE_URL,
     COMMERCE_INTERNAL_GRPC_SECRET: validated.COMMERCE_INTERNAL_GRPC_SECRET,
-    OPERATIONS_GRPC_URL: validated.OPERATIONS_GRPC_URL,
-    OPERATIONS_INTERNAL_GRPC_SECRET: validated.OPERATIONS_INTERNAL_GRPC_SECRET,
+    COMMERCE_GRPC_URL: validated.COMMERCE_GRPC_URL,
+    IAM_GRPC_URL: validated.IAM_GRPC_URL,
+    IAM_INTERNAL_GRPC_SECRET: validated.IAM_INTERNAL_GRPC_SECRET,
     EXPERIENCE_GRPC_URL: validated.EXPERIENCE_GRPC_URL,
     EXPERIENCE_INTERNAL_GRPC_SECRET: validated.EXPERIENCE_INTERNAL_GRPC_SECRET,
     CATALOG_CDN_BASE_URL: validated.CATALOG_CDN_BASE_URL,
+    COMMERCE_WEB_BASE_URL: validated.COMMERCE_WEB_BASE_URL?.replace(/\/+$/, ''),
     PAYOS_CLIENT_ID: validated.PAYOS_CLIENT_ID,
     PAYOS_API_KEY: validated.PAYOS_API_KEY,
     PAYOS_CHECKSUM_KEY: validated.PAYOS_CHECKSUM_KEY,
+    PAYOS_BASE_URL: validated.PAYOS_BASE_URL,
     PAYOS_PAYOUT_CLIENT_ID: validated.PAYOS_PAYOUT_CLIENT_ID,
     PAYOS_PAYOUT_API_KEY: validated.PAYOS_PAYOUT_API_KEY,
     PAYOS_PAYOUT_CHECKSUM_KEY: validated.PAYOS_PAYOUT_CHECKSUM_KEY,
@@ -361,6 +456,7 @@ export function validateCommerceEnv(
     CASSO_APP_SECRET: validated.CASSO_APP_SECRET,
     VIETQR_CLIENT_ID: validated.VIETQR_CLIENT_ID,
     VIETQR_API_KEY: validated.VIETQR_API_KEY,
+    VIETQR_BASE_URL: validated.VIETQR_BASE_URL,
     COMMERCE_SALES_STORAGE_ENDPOINT: validated.COMMERCE_SALES_STORAGE_ENDPOINT,
     COMMERCE_SALES_STORAGE_BUCKET: validated.COMMERCE_SALES_STORAGE_BUCKET,
     COMMERCE_SALES_STORAGE_ACCESS_KEY_ID:
@@ -376,8 +472,35 @@ export function validateCommerceEnv(
       validated.COMMERCE_CATALOG_STORAGE_ACCESS_KEY_ID,
     COMMERCE_CATALOG_STORAGE_SECRET_ACCESS_KEY:
       validated.COMMERCE_CATALOG_STORAGE_SECRET_ACCESS_KEY,
+    aiBlanks: readAiBlanks(validated),
     catalogCache: readCatalogCache(source),
   };
+}
+
+function readAiBlanks(env: CommerceEnvironment): AiBlanksConfig | undefined {
+  const {
+    COMMERCE_MESHY_API_KEY: meshyApiKey,
+    COMMERCE_LIGHTRAG_URL: lightragUrl,
+    COMMERCE_LIGHTRAG_SECRET: lightragSecret,
+  } = env;
+  if (!meshyApiKey && !lightragUrl && !lightragSecret) return undefined;
+  if (!meshyApiKey || !lightragUrl || !lightragSecret) {
+    throw new Error(
+      'AI blanks require COMMERCE_MESHY_API_KEY, COMMERCE_LIGHTRAG_URL and COMMERCE_LIGHTRAG_SECRET together',
+    );
+  }
+  return {
+    meshyApiKey,
+    meshyBaseUrl: withoutEndSlash(env.COMMERCE_MESHY_BASE_URL),
+    imageModel: env.COMMERCE_MESHY_IMAGE_MODEL,
+    model3d: env.COMMERCE_MESHY_3D_MODEL,
+    lightragUrl: withoutEndSlash(lightragUrl),
+    lightragSecret,
+  };
+}
+
+function withoutEndSlash(url: string): string {
+  return url.replace(/\/+$/, '');
 }
 
 /** Optional; once CACHE_REDIS_HOST is set the whole group is validated, so a half-set group fails at boot. */
@@ -396,6 +519,9 @@ export function loadCommerceRuntimeConfig(): CommerceEnv {
   return validateCommerceEnv(process.env);
 }
 
+const PAYOS_DEFAULT_BASE_URL = 'https://api-merchant.payos.vn';
+const VIETQR_DEFAULT_BASE_URL = 'https://api.vietqr.io';
+
 export const commerceConfig = registerAs('commerce', () => {
   const env = validateCommerceEnv(process.env);
   const { PAYOS_CLIENT_ID, PAYOS_API_KEY, PAYOS_CHECKSUM_KEY } = env;
@@ -411,6 +537,7 @@ export const commerceConfig = registerAs('commerce', () => {
     COMMERCE_CATALOG_STORAGE_SECRET_ACCESS_KEY: catalogSecretAccessKey,
   } = env;
   return {
+    ...toOperationsSettingsConfig(env),
     nodeEnv: env.NODE_ENV,
     grpcHost: env.COMMERCE_GRPC_HOST,
     grpcPort: env.COMMERCE_GRPC_PORT,
@@ -418,13 +545,12 @@ export const commerceConfig = registerAs('commerce', () => {
     healthPort: env.COMMERCE_HEALTH_PORT,
     databaseUrl: env.COMMERCE_DATABASE_URL,
     internalGrpcSecret: env.COMMERCE_INTERNAL_GRPC_SECRET,
-    operationsClaimAccess:
-      env.OPERATIONS_GRPC_URL && env.OPERATIONS_INTERNAL_GRPC_SECRET
-        ? {
-            url: env.OPERATIONS_GRPC_URL,
-            secret: env.OPERATIONS_INTERNAL_GRPC_SECRET,
-          }
-        : undefined,
+    selfGrpc: {
+      url: env.COMMERCE_GRPC_URL,
+      secret: env.COMMERCE_INTERNAL_GRPC_SECRET,
+    },
+    iamGrpcUrl: env.IAM_GRPC_URL,
+    iamInternalGrpcSecret: env.IAM_INTERNAL_GRPC_SECRET,
     experienceNotifications:
       env.EXPERIENCE_GRPC_URL && env.EXPERIENCE_INTERNAL_GRPC_SECRET
         ? {
@@ -433,7 +559,9 @@ export const commerceConfig = registerAs('commerce', () => {
           }
         : undefined,
     catalogCdnBaseUrl: env.CATALOG_CDN_BASE_URL,
+    webBaseUrl: env.COMMERCE_WEB_BASE_URL,
     catalogCache: env.catalogCache,
+    aiBlanks: env.aiBlanks,
     salesStorage:
       endpoint && bucket && accessKeyId && secretAccessKey
         ? { endpoint, bucket, accessKeyId, secretAccessKey }
@@ -457,6 +585,7 @@ export const commerceConfig = registerAs('commerce', () => {
             clientId: PAYOS_CLIENT_ID,
             apiKey: PAYOS_API_KEY,
             checksumKey: PAYOS_CHECKSUM_KEY,
+            baseUrl: env.PAYOS_BASE_URL ?? PAYOS_DEFAULT_BASE_URL,
           }
         : undefined,
     payosPayout: readPayosPayoutConfig(env),
@@ -490,6 +619,8 @@ export interface PayosPayoutConfig {
   };
   /** Half-configured or both lookup pairs set: payouts are blocked, the service still boots. */
   readonly lookup: AccountLookupConfig;
+  readonly baseUrl: string;
+  readonly vietqrBaseUrl: string;
 }
 
 /** C3 (WP10). Read once; a partial group does not stop the service, it blocks payouts. */
@@ -504,6 +635,8 @@ export function readPayosPayoutConfig(
     | 'CASSO_APP_SECRET'
     | 'VIETQR_CLIENT_ID'
     | 'VIETQR_API_KEY'
+    | 'PAYOS_BASE_URL'
+    | 'VIETQR_BASE_URL'
   >,
 ): PayosPayoutConfig {
   const {
@@ -518,6 +651,8 @@ export function readPayosPayoutConfig(
         ? { clientId, apiKey, checksumKey }
         : undefined,
     lookup: readAccountLookupConfig(env),
+    baseUrl: env.PAYOS_BASE_URL ?? PAYOS_DEFAULT_BASE_URL,
+    vietqrBaseUrl: env.VIETQR_BASE_URL ?? VIETQR_DEFAULT_BASE_URL,
   };
 }
 
@@ -567,9 +702,9 @@ export function assertCommerceDatabaseUrl(
   const database = decodeURIComponent(
     parsed.pathname.replace(/^\/+|\/+$/g, ''),
   );
-  if (database !== COMMERCE_DATABASE_NAME) {
+  if (database === '') {
     throw new Error(
-      'Environment validation failed: COMMERCE_DATABASE_URL: must use database memora',
+      'Environment validation failed: COMMERCE_DATABASE_URL: must name a database',
     );
   }
 

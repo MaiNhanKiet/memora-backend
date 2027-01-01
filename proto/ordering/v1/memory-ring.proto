@@ -1,0 +1,122 @@
+syntax = "proto3";
+
+package memora.ordering.v1;
+
+import "catalog/v1/catalog.proto";
+import "common/v1/actor.proto";
+
+// What experience-service asks about the rings of a Digital Memory (docs/plans/active/after-sales-v3.md,
+// section 6). Internal: the Gateway never calls it.
+service MemoryRingService {
+  // Rings of the orders of this signed-in customer, the newest order first. A ring of somebody else is
+  // left out.
+  rpc ListOwnRings (OwnRingsRequest) returns (OwnRingsResponse);
+  // Which of these rings a camera frame shows. Only rings with a sound wave engraving are compared.
+  // The frame is never stored nor logged.
+  rpc MatchRing (RingMatchRequest) returns (RingMatch);
+  // Which of these files a claim or an engraving source still points to.
+  rpc ListUsedFiles (UsedFilesRequest) returns (UsedFilesResponse);
+  // The engraving that can be shown on the memory of this ring. The caller has checked who may see it.
+  rpc GetRingSignature (RingSignatureRequest) returns (RingSignature);
+}
+
+message OwnRingsRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  // Empty: all of them.
+  repeated string ring_item_ids = 2;
+}
+
+message OwnRingsResponse {
+  repeated MemoryRing items = 1;
+}
+
+message MemoryRing {
+  string ring_item_id = 1;
+  string order_id = 2;
+  string order_code = 3;
+  int32 item_no = 4;
+  string template_name = 5;
+  string material_name = 6;
+  string ring_size_code = 7;
+  // Absent: not made yet.
+  optional string serial_no = 8;
+}
+
+message RingMatchRequest {
+  // JPEG or PNG, at most 3 MB.
+  bytes frame = 1;
+  // The best candidates first: at most 200 of those that can be scanned are compared.
+  repeated string ring_item_ids = 2;
+}
+
+message RingMatch {
+  // Absent: no ring was recognised, and so are the four below.
+  optional string ring_item_id = 1;
+  optional double confidence = 2;
+  // x0, y0, ..., x3, y3 in pixels of the frame.
+  repeated double quad = 3;
+  // Absent when it cannot be read now.
+  optional ScannedRing ring = 4;
+  uint32 frame_width = 5;
+  uint32 frame_height = 6;
+}
+
+// What a scanner needs to draw the ring. Everybody with a camera sees it, so no text, no fingerprint,
+// no order and no serial number.
+message ScannedRing {
+  string design_type = 1;
+  optional string template_id = 2;
+  string template_name = 3;
+  optional string material_id = 4;
+  string material_name = 5;
+  optional string material_color_hex = 6;
+  string ring_size_code = 7;
+  // Of the ring as it was ordered; the links end after ten minutes.
+  optional memora.catalog.v1.CatalogAssetLink model = 8;
+  optional double glb_scale = 9;
+  repeated ScannedStone stones = 10;
+  optional ScannedEngraving engraving = 11;
+}
+
+message ScannedStone {
+  string position_code = 1;
+  string gemstone_id = 2;
+  string name = 3;
+  int32 quantity = 4;
+  repeated ScannedPlacement placements = 5;
+}
+
+// The sound wave the camera has seen.
+message ScannedEngraving {
+  string zone_code = 1;
+  optional string style = 2;
+  memora.catalog.v1.CatalogAssetLink artwork = 3;
+  optional ScannedPlacement placement = 4;
+  optional double width_mm = 5;
+}
+
+// x, y, z: millimetres for the position, degrees for the rotation.
+message ScannedPlacement {
+  repeated double position = 1;
+  repeated double rotation = 2;
+}
+
+message UsedFilesRequest {
+  repeated string asset_ids = 1;
+}
+
+message UsedFilesResponse {
+  repeated string asset_ids = 1;
+}
+
+message RingSignatureRequest {
+  string ring_item_id = 1;
+}
+
+// Both or none: a ring without such an engraving, or it is not drawn yet.
+message RingSignature {
+  // SOUNDWAVE, FINGERPRINT.
+  optional string engraving_type = 1;
+  // The drawing that is engraved, never the raw print or sound.
+  optional string artwork_asset_id = 2;
+}

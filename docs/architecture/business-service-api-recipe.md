@@ -1,9 +1,9 @@
-# Adding an API to Commerce, Operations or Experience
+# Adding an API to Commerce or Experience
 
 This is the step-by-step recipe for one new API in a business service. The shared
 infrastructure is already wired, so a new API touches **feature files only**.
 IAM is the reference implementation for behavior and wire format. It is **not**
-the folder template for these three services (see `business-service-structure.md`).
+the folder template for these two services (see `business-service-structure.md`).
 
 Read `docs/plans/active/<feature>.md` first when it exists. Use the
 `implement-business-api` skill to run this recipe.
@@ -16,14 +16,14 @@ Read `docs/plans/active/<feature>.md` first when it exists. Use the
 | Proto registry | `apps/<svc>-service/src/grpc/<svc>-grpc.registry.ts` | Add one entry per business proto. No `main.ts` edit |
 | Caller authentication | `apps/<svc>-service/src/grpc/<svc>-internal-grpc-auth.guard.ts` | `@UseGuards(<Svc>InternalGrpcAuthGuard)` on each gRPC controller. Built on `createInternalGrpcAuthGuard` in `libs/common` |
 | Internal secret env | `<SVC>_INTERNAL_GRPC_SECRET` (required, 32+ chars) | Validated in `libs/config/src/env/<svc>.env.ts`. Read as `<svc>.internalGrpcSecret` |
-| Database access | `PrismaService` in `apps/<svc>-service/src/persistence/prisma/` | Global provider. One pool per process, shared with the health probe. Connects on first query |
-| Prisma schema | `apps/<svc>-service/prisma/schema.prisma` | Models match the BM04 baseline in `db/`. Cross-service ids are plain UUID columns |
-| Prisma migrations | `apps/<svc>-service/prisma/migrations/0_baseline` | The service's part of `db/` (same-service FKs only). `_prisma_migrations` lives in the service's own schema (`catalog`, `after_sales`, `memory`), set in `prisma.config.ts`. `npm run prisma:<svc>:migrate:status` / `:migrate:deploy` |
+| Database access | `PrismaService` in `apps/<svc>-service/src/persistence/prisma/` | Global provider. One pool per process, shared with the health probe. Connects on first query. |
+| Prisma schema | `apps/<svc>-service/prisma/schema.prisma` | Models match the BM04 baseline in `db/`. Cross-service ids are plain UUID columns. The schema of the old Commerce database stays in `prisma/legacy/schema.prisma`; no service code uses it |
+| Prisma migrations | `apps/<svc>-service/prisma/migrations/0_baseline` | The service's part of `db/` (same-service FKs only). `_prisma_migrations` lives in the service's own schema (`catalog`, `memory`), set in `prisma.config.ts`. `npm run prisma:<svc>:migrate:status` / `:migrate:deploy` |
 | Gateway target config | `<SVC>_GRPC_URL` + `<SVC>_INTERNAL_GRPC_SECRET` | Optional until used, set together. Config keys `apiGateway.<svc>GrpcUrl` and `apiGateway.<svc>InternalGrpcSecret` |
 | Gateway client helpers | `apps/api-gateway/src/common/grpc/domain-grpc.ts` | `domainGrpcClientOptions(...)` and the `DomainGrpcClient` base class (secret, correlation metadata, timeout, error mapping) |
 | Proto validation | `npm run proto:check` | Loads every `proto/**/*.proto`. No list to edit |
 | Health, logging, observability, error filter | each service's `main.ts` and module | Already registered |
-| CI, image, deploy | `.github/workflows/ci.yml`, `docker/<svc>-service.Dockerfile` | Build, smoke and publish already include all three services |
+| CI, image, deploy | `.github/workflows/ci.yml`, `docker/<svc>-service.Dockerfile` | Build, smoke and publish already include both services |
 
 ## 2. IAM reference map
 
@@ -106,8 +106,8 @@ Stop and ask before any step marked **ASK**.
 
 ## 5. Actor context: Gateway to business service (decided 2026-11-13)
 
-Decision D-P-03 applies to every RPC that acts for a signed-in user in Commerce,
-Operations and Experience. The Gateway authenticates the user, then passes the verified
+Decision D-P-03 applies to every RPC that acts for a signed-in user in Commerce
+and Experience. The Gateway authenticates the user, then passes the verified
 identity as a typed field in the gRPC request. The service does not receive or validate
 the access token.
 
@@ -165,7 +165,7 @@ Both files exist. Reuse them; nobody defines a per-domain actor message.
 
 - Build `actor` only from the authenticated principal (`@CurrentUser()`, `request.user`).
   Never copy it from the body, query, path or a header.
-- Do not forward the access token to Commerce, Operations or Experience.
+- Do not forward the access token to Commerce or Experience.
 - An `@Public()` route has no actor. Its RPC does not take `VerifiedActor`, and it needs an
   approved anonymous flow.
 
@@ -217,9 +217,9 @@ The Gateway test shows that a client-supplied actor field is ignored.
 - The service must be deployed before the API is reachable on the server: database
   grants for `<svc>_app`, secret files and the `domain-services` profile are separate
   operations steps.
-- RBAC permission codes for Commerce, Operations and Experience come from the approved
+- RBAC permission codes for Commerce and Experience come from the approved
   catalog. If one is missing, ask for approval.
-- CD does not run Commerce, Operations or Experience migrations. Only IAM has a migrate image.
+- CD does not run Commerce or Experience migrations. Only IAM has a migrate image.
   On the server, the baseline must be marked applied once with
   `prisma migrate resolve --applied 0_baseline`. Every later migration needs an approved
   apply step. Both need explicit authorization.

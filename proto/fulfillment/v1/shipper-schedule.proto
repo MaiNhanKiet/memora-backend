@@ -1,0 +1,84 @@
+syntax = "proto3";
+
+package memora.fulfillment.v1;
+
+import "common/v1/actor.proto";
+
+// When the shippers work (docs/plans/active/fulfillment-v3.md, section 3.2). Days are YYYY-MM-DD.
+// Shifts are MORNING, AFTERNOON, ALL_DAY, OFF; weekdays go from 1 (Monday) to 7 (Sunday).
+// Errors carry a stable code as the message: SCHEDULE_REASONS in
+// libs/contracts/src/fulfillment/shipper-schedule.grpc.ts.
+
+// The Gateway has checked `delivery.manage`.
+service ShipperScheduleService {
+  rpc ListShipperSchedules (ShipperScheduleListRequest) returns (ShipperScheduleListResponse);
+  // From tomorrow on. The same effective_from again replaces those seven days.
+  rpc SetWeeklySchedule (WeeklyScheduleSetRequest) returns (ShipperSchedule);
+  // One day, from today on. It wins over the weekly schedule.
+  rpc SetSpecialDay (SpecialDaySetRequest) returns (ShipperSchedule);
+  // Back to the weekly schedule. Nothing happens when the day is not a special one.
+  rpc RemoveSpecialDay (SpecialDayRemoveRequest) returns (ShipperSchedule);
+}
+
+message ShipperScheduleListRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  // Absent: today.
+  optional string from = 2;
+  // Absent: 7.
+  optional int32 days = 3;
+}
+
+message WeekdayShift {
+  int32 weekday = 1;
+  string shift = 2;
+}
+
+message WeeklySchedule {
+  string effective_from = 1;
+  repeated WeekdayShift days = 2;
+}
+
+// What a day really is.
+message ShipperDay {
+  string date = 1;
+  int32 weekday = 2;
+  string shift = 3;
+  bool is_special = 4;
+  optional string reason = 5;
+  // The shop delivers nothing on this day, whoever works.
+  bool is_holiday = 6;
+}
+
+message ShipperSchedule {
+  string shipper_user_id = 1;
+  string full_name = 2;
+  // In force on the first day and those to come, the earliest first.
+  repeated WeeklySchedule weekly = 3;
+  repeated ShipperDay days = 4;
+}
+
+message ShipperScheduleListResponse {
+  repeated ShipperSchedule items = 1;
+}
+
+message WeeklyScheduleSetRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string shipper_user_id = 2;
+  string effective_from = 3;
+  // All seven.
+  repeated WeekdayShift days = 4;
+}
+
+message SpecialDaySetRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string shipper_user_id = 2;
+  string date = 3;
+  string shift = 4;
+  string reason = 5;
+}
+
+message SpecialDayRemoveRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string shipper_user_id = 2;
+  string date = 3;
+}

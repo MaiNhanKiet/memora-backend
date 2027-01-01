@@ -9,14 +9,13 @@ Implement **one approved API at a time**. Match existing code. Do not invent a c
 
 ## Ownership
 
-ADR-001 approves four business services plus the API Gateway. All five applications exist under `apps/`. Do not create a second copy of `commerce-service`, `operations-service`, or `experience-service`.
+ADR-001 (amended 2026-12-28) approves three business services plus the API Gateway. All four applications exist under `apps/`. Do not create a second copy of `commerce-service` or `experience-service`.
 
 | Service | Owned domains | In `apps/` | Business API |
 | --- | --- | --- | --- |
 | `api-gateway` | none | yes | HTTP for implemented IAM features |
 | `iam-service` | `iam` | yes | Implemented. Keep its current `application/`, `presentation/`, and `repositories/` layout. Do not refactor IAM into the new layer tree. |
-| `commerce-service` | `catalog`, `pricing`, `inventory`, `design`, `ordering` | yes | Foundation only. Empty domain modules. No business RPC. |
-| `operations-service` | `personalization`, `production`, `fulfillment`, `after_sales` | yes | Foundation only. Empty domain modules. No business RPC. |
+| `commerce-service` | `catalog`, `pricing`, `inventory`, `design`, `ordering`, `personalization`, `production`, `fulfillment`, `after_sales` | yes | Foundation only. Empty domain modules. No business RPC. |
 | `experience-service` | `memory`, `platform` | yes | Foundation only. Empty domain modules. No business RPC. |
 
 Default production deploy still starts only Gateway and IAM. An empty domain module or a CI image is not a completed business API.
@@ -56,7 +55,7 @@ Add a schema migration only when this API needs a schema change. Inspect existin
 
 ### 3. Owning service
 
-For Commerce, Operations, and Experience, place the feature at `apps/<service>/src/modules/<domain>/<feature>/`. Create only the layers that have code:
+For Commerce and Experience, place the feature at `apps/<service>/src/modules/<domain>/<feature>/`. Create only the layers that have code:
 
 - `presentation/`: gRPC controllers and event consumers. Validate the typed request, check the internal caller secret, delegate, and map errors. No Prisma here.
 - `application/`: use cases. Status transitions, transactions, uniqueness, idempotency, and audit or business history when this action requires them.

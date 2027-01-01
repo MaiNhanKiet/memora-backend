@@ -9,7 +9,7 @@ export function ApiListPermissionsDocs() {
     ApiOperation({
       summary: 'List the permission catalog',
       description:
-        'Requires permission `IAM_RBAC_MANAGE`. This route does not create codes.',
+        'Requires permission `role.manage`. This route does not create codes.',
     }),
     ApiSuccessResponse({
       type: PermissionCatalogItemResponseDto,
@@ -19,6 +19,6 @@ export function ApiListPermissionsDocs() {
       status: 401,
       description: 'Missing or invalid access token',
     }),
-    ApiResponse({ status: 403, description: 'Caller lacks IAM_RBAC_MANAGE' }),
+    ApiResponse({ status: 403, description: 'Caller lacks role.manage' }),
   );
 }

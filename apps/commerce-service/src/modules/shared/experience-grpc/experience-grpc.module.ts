@@ -1,12 +1,13 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OutboundGrpcConnection, type OutboundGrpcTarget } from '@app/common';
-
-/**
- * The shared gRPC connection from Commerce to Experience (platform notifications).
- * Optional: unset EXPERIENCE_GRPC_URL / EXPERIENCE_INTERNAL_GRPC_SECRET means notifications are skipped.
- */
-export const EXPERIENCE_GRPC = Symbol('EXPERIENCE_GRPC');
+import { EXPERIENCE_PACKAGE } from '@app/contracts';
+import { AssetFiles } from './asset-files';
+import { EvidenceFiles } from './evidence-files';
+import { EXPERIENCE_GRPC } from './experience-grpc.token';
+import { Notices } from './notices';
+import { PlatformSettings } from './platform-settings';
+import { RingMemories } from './ring-memories';
 
 @Module({
   providers: [
@@ -18,11 +19,27 @@ export const EXPERIENCE_GRPC = Symbol('EXPERIENCE_GRPC');
           target: config.get<OutboundGrpcTarget>(
             'commerce.experienceNotifications',
           ),
-          packages: ['memora.experience.v1'],
-          protoFiles: ['experience/v1/notification.proto'],
+          packages: [EXPERIENCE_PACKAGE],
+          protoFiles: [
+            'experience/v1/platform.proto',
+            'experience/v1/notification.proto',
+            'experience/v1/memory.proto',
+          ],
         }),
     },
+    AssetFiles,
+    EvidenceFiles,
+    Notices,
+    PlatformSettings,
+    RingMemories,
   ],
-  exports: [EXPERIENCE_GRPC],
+  exports: [
+    EXPERIENCE_GRPC,
+    AssetFiles,
+    EvidenceFiles,
+    Notices,
+    PlatformSettings,
+    RingMemories,
+  ],
 })
 export class ExperienceGrpcModule {}

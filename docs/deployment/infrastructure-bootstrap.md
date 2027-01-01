@@ -13,7 +13,7 @@ One-time path. **Not** tied to `push` on `main`. Live bootstrap is **not** claim
 | Project | File on host | Containers | Volumes |
 |---|---|---|---|
 | `memora-infra` | `/opt/memora/infra/compose.yaml` | `memora-postgres`, `memora-redis`, `memora-redis-cache` (catalog read cache, no volume), `memora-cloudflared` | `memora-infra_pgdata`, `memora-infra_redisdata` |
-| `memora-backend` | `/opt/memora/backend/compose.yaml` | Default: `memora-api-gateway`, `memora-iam-service`. Profile `domain-services` defines Commerce, Operations, and Experience and is not started here | none |
+| `memora-backend` | `/opt/memora/backend/compose.yaml` | Default: `memora-api-gateway`, `memora-iam-service`. Profile `domain-services` defines Commerce and Experience and is not started here | none |
 
 Shared network: `memora-network` (created by project `memora-infra`; Docker DNS: `postgres`, `redis`, `iam-service`, `api-gateway`). Backend compose marks that network `external`.
 
@@ -51,15 +51,15 @@ No checkout, no `npm`, no image build. The job calls:
 - `release_sha` (40 hex) whose GHCR tags already exist
 - `confirm_bootstrap` = `BOOTSTRAP`
 - `confirm_migrate` = `MIGRATE` to run Prisma deploy
-- `run_seed` / `run_rbac` + `confirm_rbac` = `MEMORA_RBAC_V1_2026_10_15`
+- `run_seed`: write the IAM V3 roles and permissions (`apps/iam-service/prisma/seed.ts`)
 
-Idempotent: existing managed containers are not recreated; volumes are never `-v` removed; secrets files are not overwritten; Prisma migrate deploy is additive; RBAC apply is insert-only with marker.
+Idempotent: existing managed containers are not recreated; volumes are never `-v` removed; secrets files are not overwritten; Prisma migrate deploy is additive; the IAM seed never restores a grant an Admin removed.
 
-## Prisma / RBAC
+## Prisma / IAM seed
 
 Runtime Gateway/IAM images **do not** include Prisma CLI. Migrations run in `ghcr.io/mainhankiet/memora-iam-migrate@digest`.
 
-RBAC apply on Mini PC requires `MEMORA_RBAC_PRODUCTION_CONFIRM=MEMORA_RBAC_V1_2026_10_15` (same marker) so `NODE_ENV=production` and host `postgres` are allowed. Grants/checksums are unchanged.
+IAM uses the V3 migrations in `apps/iam-service/prisma/migrations-v3` on the database `memora`. They refuse to run on a database of the system before V3, and so do the seed and the service itself.
 
 ## GHCR
 

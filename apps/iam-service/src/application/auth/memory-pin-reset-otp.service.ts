@@ -18,17 +18,15 @@ import type {
 import { isEmail, isUUID } from 'class-validator';
 import { createHash, createHmac, randomInt, randomUUID } from 'node:crypto';
 import { RedisMemoryPinResetOtpStore } from '../../persistence/redis/memory-pin-reset-otp.store';
-import { OTP_TTL_SECONDS } from '../../persistence/redis/registration-otp.store';
-import { CustomerIdentityRepository } from '../../repositories/customer-identity.repository';
+import { OTP_TTL_SECONDS } from '../../persistence/redis/otp.constants';
 import { UserRepository } from '../../repositories/user.repository';
-import { hasVerifiedEmail, isActiveUserStatus } from '../constants/iam-status';
+import { canHoldSession } from '../constants/iam-status';
 import { EMAIL_SENDER, type EmailSender } from './email-sender';
 
 @Injectable()
 export class MemoryPinResetOtpService {
   constructor(
     private readonly users: UserRepository,
-    private readonly identities: CustomerIdentityRepository,
     private readonly store: RedisMemoryPinResetOtpStore,
     private readonly config: ConfigService,
     @Inject(EMAIL_SENDER) private readonly sender: EmailSender,
@@ -55,10 +53,11 @@ export class MemoryPinResetOtpService {
         HttpStatus.TOO_MANY_REQUESTS,
       );
     await this.sender.send({
-      template: 'security-notice',
+      template: 'email-verification',
       to: subject.email,
-      subject: 'MEMORA – Mã đặt lại PIN Ký Ức Số',
-      text: `Mã đặt lại PIN của bạn là ${otp}. Mã có hiệu lực trong 5 phút.`,
+      code: otp,
+      title: 'Đặt lại PIN Ký Ức Số',
+      body: 'Dùng mã dưới đây để đặt lại mã PIN của bạn.',
     });
     return {
       challengeId,
@@ -89,10 +88,11 @@ export class MemoryPinResetOtpService {
         HttpStatus.TOO_MANY_REQUESTS,
       );
     await this.sender.send({
-      template: 'security-notice',
+      template: 'email-verification',
       to: invitation.granteeEmail,
-      subject: 'MEMORA – Mã xác minh lời mời Ký Ức Số',
-      text: `Mã xác minh lời mời của bạn là ${otp}. Mã có hiệu lực trong 5 phút.`,
+      code: otp,
+      title: 'Xác minh lời mời Ký Ức Số',
+      body: 'Dùng mã dưới đây để mở Ký Ức Số được chia sẻ với bạn.',
     });
     return {
       challengeId,
@@ -194,15 +194,12 @@ export class MemoryPinResetOtpService {
     if (!isUUID(request.cardId) || !/^[a-f0-9]{64}$/.test(request.pinBinding)) {
       throw new BadRequestException('Invalid Memory PIN reset scope');
     }
-    const [user, identity] = await Promise.all([
-      this.users.findById(actor.userId),
-      this.identities.findPrimaryByUserId(actor.userId),
-    ]);
+    const user = await this.users.findById(actor.userId);
     if (
-      !user ||
-      !isActiveUserStatus(user.status) ||
-      !hasVerifiedEmail(user.emailVerifiedAt) ||
-      identity?.id !== actor.customerIdentityId
+      user === null ||
+      !canHoldSession(user) ||
+      user.email === null ||
+      user.id !== actor.customerIdentityId
     ) {
       throw new ForbiddenException('A verified account email is required');
     }

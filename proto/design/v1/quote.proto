@@ -1,0 +1,291 @@
+syntax = "proto3";
+
+package memora.design.v1;
+
+import "catalog/v1/catalog.proto";
+import "common/v1/actor.proto";
+import "common/v1/pagination.proto";
+import "design/v1/design.proto";
+import "personalization/v1/engraving.proto";
+import "pricing/v1/pricing.proto";
+
+// The price of a Custom ring (docs/plans/active/design-v3-studio-quotes.md, part B): the customer
+// sends a version of the design, a Jeweler says whether it can be made, a Manager quotes it, the
+// customer answers.
+// The Gateway checks the permission and calls the method of that role, so each message holds only
+// what its reader may see.
+// Errors carry a stable code as the message: QUOTE_REASONS in libs/contracts/src/design/quote.grpc.ts.
+
+service QuoteService {
+  // The customer. The design, request or quote of somebody else is "not found".
+  rpc RequestQuote (QuoteCreateRequest) returns (QuoteVersion);
+  // Newest version first.
+  rpc ListQuoteVersions (DesignRequest) returns (QuoteVersionListResponse);
+  rpc CancelQuoteRequest (QuoteRequestActionRequest) returns (QuoteVersion);
+  // The design becomes this version again, to be worked on. In the cart it leaves the cart.
+  rpc RestoreQuoteVersion (QuoteRequestActionRequest) returns (QuoteVersion);
+  // The design becomes this version again and goes into the cart.
+  rpc AcceptQuote (QuoteAnswerRequest) returns (QuoteVersion);
+  rpc RejectQuote (QuoteAnswerRequest) returns (QuoteVersion);
+  // A new price for a version whose last quote expired: at once, or the version waits for a Manager
+  // (WAITING_PRICE). Waiting already: the same answer.
+  rpc RenewQuote (QuoteAnswerRequest) returns (QuoteVersion);
+
+  // The Jeweler. No amount and no supplier in any answer. The longest waiting first.
+  rpc ListQuoteReviews (QuoteStaffListRequest) returns (QuoteReviewListResponse);
+  rpc GetQuoteReview (QuoteRequestActionRequest) returns (QuoteReview);
+  rpc AssessQuoteRequest (QuoteAssessRequest) returns (QuoteReview);
+
+  // A Jeweler or a Manager: a sound wave of a version as it will be engraved. Never the recording.
+  rpc DrawQuoteWave (QuoteWaveRequest) returns (memora.personalization.v1.EngravingWave);
+
+  // The Manager.
+  rpc ListQuotePricings (QuoteStaffListRequest) returns (QuotePricingListResponse);
+  rpc GetQuotePricing (QuoteRequestActionRequest) returns (QuotePricing);
+  // What SendQuote would send, or why it would not. Nothing is saved.
+  rpc PreviewQuote (QuoteDraftRequest) returns (QuotePreview);
+  rpc SendQuote (QuoteDraftRequest) returns (QuotePricing);
+  // Back to the Jeweler, because the weight or a measure looks wrong.
+  rpc ReturnQuoteRequest (QuoteReturnRequest) returns (QuotePricing);
+}
+
+// The design as it was sent. Names of materials, stones and rings are those of today.
+message QuotedDesign {
+  optional string name = 1;
+  optional string ring_variant_id = 2;
+  // When they differ from the blank, or there is no blank.
+  optional string material_id = 3;
+  optional string material_name = 4;
+  optional string ring_size_id = 5;
+  optional string ring_size_code = 6;
+  DesignChanges changes = 7;
+  optional double glb_scale = 8;
+  repeated DesignStone stones = 9;
+  // For staff: never which recording.
+  repeated DesignEngraving engravings = 10;
+  bool memory_enabled = 11;
+  // The blank made by AI. `url` only in GetQuoteReview and GetQuotePricing, for ten minutes.
+  optional memora.catalog.v1.CatalogAssetLink glb = 12;
+  // Absent when there is no `ring_variant_id`.
+  optional DesignRing ring = 13;
+}
+
+message Quote {
+  string quote_id = 1;
+  // What the customer calls it by: BG and six characters.
+  string quote_code = 2;
+  // SENT, ACCEPTED, REJECTED, EXPIRED, CANCELLED.
+  string status = 3;
+  // One ring.
+  int64 price_vnd = 4;
+  repeated memora.pricing.v1.PriceEstimateLine lines = 5;
+  optional string manager_note = 6;
+  // YYYY-MM-DD.
+  string expected_completion_date = 7;
+  string valid_until = 8;
+  string created_at = 9;
+  optional string responded_at = 10;
+}
+
+// One request as its customer sees it.
+message QuoteVersion {
+  string request_id = 1;
+  string design_id = 2;
+  // The place of the request among those of the design.
+  int32 version_no = 3;
+  // WAITING_REVIEW, WAITING_PRICE, NEEDS_CHANGES, REJECTED, CANCELLED, QUOTED.
+  string stage = 4;
+  QuotedDesign design = 5;
+  // What the customer was told when sending it.
+  optional CustomRingEstimate estimate = 6;
+  optional string customer_note = 7;
+  // Only for NEEDS_CHANGES and REJECTED.
+  optional string review_note = 8;
+  // Newest first.
+  repeated Quote quotes = 9;
+  string created_at = 10;
+  // Until when the store means to answer. Past it nothing closes. Absent: no answer is due.
+  optional string respond_by = 11;
+  // Only for QUOTED: the newest quote is for a ring of these measures. They may differ from `design`.
+  optional ApprovedMeasures approved_measures = 12;
+}
+
+// The part of TechnicalSpec the customer may read.
+message ApprovedMeasures {
+  double band_width_mm = 1;
+  double band_thickness_mm = 2;
+  optional double face_width_mm = 3;
+}
+
+message QuoteVersionListResponse {
+  repeated QuoteVersion data = 1;
+}
+
+message TechnicalSpec {
+  // One ring, without its stones.
+  double weight_g = 1;
+  double band_width_mm = 2;
+  double band_thickness_mm = 3;
+  optional double face_width_mm = 4;
+  // Days the Jeweler needs, without waiting for a workshop. Always there in a new review.
+  optional int32 craft_days = 5;
+}
+
+message QuotePerson {
+  string user_id = 1;
+  string full_name = 2;
+}
+
+// A blank of the catalog the Jeweler wants to use.
+message ApprovedBlank {
+  string ring_variant_id = 1;
+  DesignRing ring = 2;
+}
+
+// One request as a Jeweler sees it.
+message QuoteReview {
+  string request_id = 1;
+  string design_id = 2;
+  int32 version_no = 3;
+  string stage = 4;
+  QuotePerson customer = 5;
+  QuotedDesign design = 6;
+  // Rings the customer wants, as the design says now.
+  int32 quantity = 7;
+  optional string customer_note = 8;
+  optional TechnicalSpec technical_spec = 9;
+  // Absent for a request that waits for its price: the blank comes from a workshop.
+  optional ApprovedBlank approved_blank = 10;
+  // What the Jeweler wrote.
+  optional string review_note = 11;
+  // Why a Manager sent it back. Only for WAITING_REVIEW.
+  optional string return_reason = 12;
+  optional QuotePerson reviewed_by = 13;
+  optional string reviewed_at = 14;
+  string created_at = 15;
+  // As in QuoteVersion.
+  optional string respond_by = 16;
+}
+
+message QuoteReviewListResponse {
+  repeated QuoteReview data = 1;
+  memora.common.v1.PaginationMeta pagination = 2;
+}
+
+// What a workshop asks for the blank. A cost: it never adds to the price.
+message WorkshopQuote {
+  string supplier_name = 1;
+  int64 blank_cost_vnd = 2;
+  int32 lead_time_days = 3;
+}
+
+message SentQuote {
+  Quote quote = 1;
+  optional WorkshopQuote workshop_quote = 2;
+  // Why it was cancelled, or what the customer said when rejecting it. With EXPIRED: the customer asked
+  // for a new one.
+  optional string reason = 3;
+  QuotePerson created_by = 4;
+  // Made when the customer asked for a new price. `created_by` is who made the quote before it.
+  bool is_automatic = 5;
+}
+
+// What the next quote starts from when the customer asked for a new one.
+message QuoteRenewal {
+  // Of the last quote.
+  int64 labor_vnd = 1;
+  // YYYY-MM-DD. As many days from today as the last quote had from the day it was sent.
+  string expected_completion_date = 2;
+}
+
+// One request as a Manager sees it.
+message QuotePricing {
+  QuoteReview review = 1;
+  // What the customer was told when sending it.
+  optional CustomRingEstimate estimate = 2;
+  // Newest first.
+  repeated SentQuote quotes = 3;
+  // Days a quote is valid when none are typed. Only for one request, not in a list.
+  optional int32 default_valid_days = 4;
+  // Only while the customer waits for a new price.
+  optional QuoteRenewal renewal = 5;
+}
+
+message QuotePricingListResponse {
+  repeated QuotePricing data = 1;
+  memora.common.v1.PaginationMeta pagination = 2;
+}
+
+message QuotePreview {
+  repeated memora.pricing.v1.PriceEstimateLine lines = 1;
+  // Absent when a part has no price.
+  optional int64 total_vnd = 2;
+  // Why the quote cannot be sent now. Empty when it can.
+  repeated memora.catalog.v1.CatalogIssue issues = 3;
+  string valid_until = 4;
+  string priced_at = 5;
+}
+
+message QuoteCreateRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string design_id = 2;
+  optional string customer_note = 3;
+}
+
+message QuoteRequestActionRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string request_id = 2;
+}
+
+message QuoteWaveRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string request_id = 2;
+  // Of the design as it was sent.
+  string zone_code = 3;
+}
+
+message QuoteAnswerRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string quote_id = 2;
+  // Only for RejectQuote.
+  optional string reason = 3;
+}
+
+message QuoteStaffListRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  memora.common.v1.PaginationRequest pagination = 2;
+  optional string stage = 3;
+}
+
+message QuoteAssessRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string request_id = 2;
+  // APPROVED, NEEDS_CHANGES, REJECTED.
+  string result = 3;
+  // Exactly for APPROVED.
+  optional TechnicalSpec technical_spec = 4;
+  // Only for APPROVED. Absent: a workshop makes the blank.
+  optional string approved_variant_id = 5;
+  // Required for NEEDS_CHANGES and REJECTED: the customer reads it.
+  optional string review_note = 6;
+}
+
+message QuoteDraftRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string request_id = 2;
+  int64 labor_vnd = 3;
+  // YYYY-MM-DD, today or later.
+  string expected_completion_date = 4;
+  // The customer reads it: no supplier and no cost (DES-15).
+  optional string manager_note = 5;
+  // Exactly when the request has no approved blank.
+  optional WorkshopQuote workshop_quote = 6;
+  // Absent: the setting quote_valid_days.
+  optional int32 valid_days = 7;
+}
+
+message QuoteReturnRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string request_id = 2;
+  string reason = 3;
+}

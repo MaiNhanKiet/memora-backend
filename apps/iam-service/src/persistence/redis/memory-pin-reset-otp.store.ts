@@ -1,6 +1,6 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { RedisService } from './redis.service';
-import { OTP_MAX_ATTEMPTS, OTP_TTL_SECONDS } from './registration-otp.store';
+import { OTP_MAX_ATTEMPTS, OTP_TTL_SECONDS } from './otp.constants';
 
 // All keys for the same account use one Redis Cluster slot.
 function keyFor(userId: string, purpose: string) {

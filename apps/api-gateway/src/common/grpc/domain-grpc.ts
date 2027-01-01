@@ -1,8 +1,14 @@
-import { HttpException, ServiceUnavailableException } from '@nestjs/common';
+import {
+  HttpException,
+  HttpStatus,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ClientsProviderAsyncOptions, Transport } from '@nestjs/microservices';
 import {
+  ERROR_CODES,
   INTERNAL_GRPC_AUTH_METADATA_KEY,
+  isRecord,
   mapGrpcErrorToHttpException,
 } from '@app/common';
 import { createOutgoingGrpcMetadata } from '@app/logger';
@@ -74,8 +80,22 @@ export abstract class DomainGrpcClient {
   protected constructor(
     configService: ConfigService,
     secretConfigKey: string,
-    options?: { readonly optional?: boolean },
+    options?: {
+      readonly optional?: boolean;
+      /**
+       * Codes of a 503 the screen must tell apart from "the service is down", also listed in
+       * `PUBLIC_SERVER_ERROR_MESSAGES`. The shared mapper drops the message of every other 5xx.
+       */
+      readonly outageReasons?: readonly string[];
+      /**
+       * Codes sent as INVALID_ARGUMENT that are answered as 422: the request is right, what it points
+       * to cannot be used. gRPC has no status of its own for it.
+       */
+      readonly unprocessableReasons?: readonly string[];
+    },
   ) {
+    this.outageReasons = options?.outageReasons ?? [];
+    this.unprocessableReasons = options?.unprocessableReasons ?? [];
     this.internalSecret =
       options?.optional === true
         ? configService.get<string>(secretConfigKey)
@@ -83,9 +103,34 @@ export abstract class DomainGrpcClient {
   }
 
   private readonly internalSecret: string | undefined;
+  private readonly outageReasons: readonly string[];
+  private readonly unprocessableReasons: readonly string[];
 
   /** Override to adapt gRPC failures of one domain; default is the shared mapper. */
   protected mapError(error: unknown): HttpException {
+    const details = isRecord(error) ? error.details : undefined;
+    const isOneOf = (codes: readonly string[]) =>
+      codes.some((code) => code === details);
+    if (isOneOf(this.outageReasons)) {
+      return new HttpException(
+        {
+          statusCode: HttpStatus.SERVICE_UNAVAILABLE,
+          code: ERROR_CODES.SERVICE_UNAVAILABLE,
+          message: details,
+        },
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+    if (isOneOf(this.unprocessableReasons)) {
+      return new HttpException(
+        {
+          statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+          code: ERROR_CODES.BAD_REQUEST,
+          message: details,
+        },
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
     return mapGrpcErrorToHttpException(error);
   }
 

@@ -1,9 +1,11 @@
 import type {
+  AiMessageItem,
   ListAiConversationsResponse,
   ListAiMessagesResponse,
   SendAiMessageResponse,
 } from '@app/contracts';
 import type {
+  AiMessageItemDto,
   ListAiConversationsResponseDto,
   ListAiMessagesResponseDto,
   SendAiMessageResponseDto,
@@ -19,12 +21,11 @@ export function toSendAiMessageHttp(
   return {
     messageId: response.messageId,
     answer: response.answer,
-    answered: response.answered,
+    answered: response.answered ?? false,
     intent: response.intent,
     clarifyingQuestion: emptyToNull(response.clarifyingQuestion),
     actions: response.actions ?? [],
     references: response.references ?? [],
-    // D-AI-02 phase 2: suggestions from Commerce (recommend_ring only).
     productCandidates: (response.productCandidates ?? []).map((c) => ({
       templateId: c.templateId,
       code: c.code,
@@ -35,7 +36,7 @@ export function toSendAiMessageHttp(
       priceFromMaterial: c.priceFromMaterial ?? '',
       materials: c.materials ?? [],
       personalizationPackages: c.personalizationPackages ?? [],
-      availability: c.availability ?? '',
+      availability: c.availability,
       materialPrices: (c.materialPrices ?? []).map((m) => ({
         name: m.name,
         family: m.family,
@@ -50,12 +51,24 @@ export function toListAiMessagesHttp(
   response: ListAiMessagesResponse,
 ): ListAiMessagesResponseDto {
   return {
-    items: (response.items ?? []).map((item) => ({
-      ...item,
-      clarifyingQuestion: emptyToNull(item.clarifyingQuestion),
-      references: item.references ?? [],
-    })),
+    items: (response.items ?? []).map(toAiMessageItemDto),
     nextCursor: emptyToNull(response.nextCursor),
+  };
+}
+
+export function toAiMessageItemDto(item: AiMessageItem): AiMessageItemDto {
+  return {
+    id: item.id,
+    role: item.role,
+    content: item.content,
+    clarifyingQuestion: emptyToNull(item.clarifyingQuestion),
+    references: item.references ?? [],
+    ringTemplateIds: item.ringTemplateIds ?? [],
+    createdAt: item.createdAt,
+    actions: item.actions ?? [],
+    isFailed: item.isFailed ?? false,
+    storeQuestionStatus: item.storeQuestionStatus ?? null,
+    answersMessageId: item.answersMessageId ?? null,
   };
 }
 
@@ -65,10 +78,9 @@ export function toListAiConversationsHttp(
   return {
     items: (response.items ?? []).map((item) => ({
       id: item.id,
-      title: emptyToNull(item.title),
-      status: item.status,
+      title: item.title,
       startedAt: item.startedAt,
-      lastMessageAt: emptyToNull(item.lastMessageAt),
+      lastMessageAt: item.lastMessageAt,
     })),
     nextCursor: emptyToNull(response.nextCursor),
   };

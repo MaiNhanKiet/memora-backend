@@ -36,17 +36,8 @@ import type {
   UpdateMyProfileRequest,
   GetMyAuthorizationRequest,
   GetUserAuthorizationResponse,
-  RequestGuestIdentityVerificationRequest,
-  RequestGuestIdentityVerificationResponse,
-  ConfirmGuestIdentityVerificationRequest,
-  ConfirmGuestIdentityVerificationResponse,
-  GetMyCustomerIdentityRequest,
-  GetMyCustomerIdentityResponse,
-  GetMyGuestOrderSyncRequest,
-  GetMyGuestOrderSyncResponse,
-  SyncMyGuestOrdersRequest,
-  LinkGuestIdentityToMyAccountRequest,
-  LinkGuestIdentityToMyAccountResponse,
+  EmailCodeChallenge,
+  SendRequesterCodeRequest,
   CreateGuestSessionRequest,
   CreateGuestSessionResponse,
   ValidateGuestSessionRequest,
@@ -66,10 +57,6 @@ import type {
   ListRolePermissionsRequest,
   ListRolePermissionsResponse,
   ListRolesResponse,
-  ListUserRolesRequest,
-  ListUserRolesResponse,
-  ListUserSecurityAuditEventsRequest,
-  ListUserSecurityAuditEventsResponse,
   ListUsersRequest,
   ListUsersResponse,
   LoginRequest,
@@ -79,6 +66,7 @@ import type {
   ResetUserPasswordResponse,
   RevokeUserRoleRequest,
   RevokeUserRoleResponse,
+  UpdateUserRequest,
   UpdateUserStatusRequest,
   UpdateUserStatusResponse,
   LogoutAllRequest,
@@ -90,6 +78,8 @@ import type {
   ResendVerificationEmailResponse,
   ResetPasswordRequest,
   UserResponse,
+  VerifyGuestEmailRequest,
+  VerifyGuestEmailResponse,
 } from '@app/contracts';
 import { createOutgoingGrpcMetadata } from '@app/logger';
 import type { Metadata } from '@grpc/grpc-js';
@@ -189,30 +179,18 @@ interface IamServiceClient {
     request: GetMyAuthorizationRequest,
     metadata?: Metadata,
   ): Observable<GetUserAuthorizationResponse>;
-  requestGuestIdentityVerification(
-    request: RequestGuestIdentityVerificationRequest,
+  sendGuestEmailCode(
+    request: { email: string },
     metadata?: Metadata,
-  ): Observable<RequestGuestIdentityVerificationResponse>;
-  confirmGuestIdentityVerification(
-    request: ConfirmGuestIdentityVerificationRequest,
+  ): Observable<EmailCodeChallenge>;
+  verifyGuestEmail(
+    request: VerifyGuestEmailRequest,
     metadata?: Metadata,
-  ): Observable<ConfirmGuestIdentityVerificationResponse>;
-  getMyCustomerIdentity(
-    request: GetMyCustomerIdentityRequest,
+  ): Observable<VerifyGuestEmailResponse>;
+  sendRequesterCode(
+    request: SendRequesterCodeRequest,
     metadata?: Metadata,
-  ): Observable<GetMyCustomerIdentityResponse>;
-  linkGuestIdentityToMyAccount(
-    request: LinkGuestIdentityToMyAccountRequest,
-    metadata?: Metadata,
-  ): Observable<LinkGuestIdentityToMyAccountResponse>;
-  getMyGuestOrderSync(
-    request: GetMyGuestOrderSyncRequest,
-    metadata?: Metadata,
-  ): Observable<GetMyGuestOrderSyncResponse>;
-  syncMyGuestOrders(
-    request: SyncMyGuestOrdersRequest,
-    metadata?: Metadata,
-  ): Observable<LinkGuestIdentityToMyAccountResponse>;
+  ): Observable<EmailCodeChallenge>;
   createGuestSession(
     request: CreateGuestSessionRequest,
     metadata?: Metadata,
@@ -237,6 +215,10 @@ interface IamServiceClient {
     request: ListUsersRequest,
     metadata?: Metadata,
   ): Observable<ListUsersResponse>;
+  updateUser(
+    request: UpdateUserRequest,
+    metadata?: Metadata,
+  ): Observable<UserResponse>;
   updateUserStatus(
     request: UpdateUserStatusRequest,
     metadata?: Metadata,
@@ -257,10 +239,6 @@ interface IamServiceClient {
     request: Record<string, never>,
     metadata?: Metadata,
   ): Observable<ListPermissionsResponse>;
-  listUserRoles(
-    request: ListUserRolesRequest,
-    metadata?: Metadata,
-  ): Observable<ListUserRolesResponse>;
   assignUserRole(
     request: AssignUserRoleRequest,
     metadata?: Metadata,
@@ -285,10 +263,6 @@ interface IamServiceClient {
     request: RevokeRolePermissionRequest,
     metadata?: Metadata,
   ): Observable<RolePermissionGrantResponse>;
-  listUserSecurityAuditEvents(
-    request: ListUserSecurityAuditEventsRequest,
-    metadata?: Metadata,
-  ): Observable<ListUserSecurityAuditEventsResponse>;
   validateAccessToken(
     request: { accessCredential: string },
     metadata?: Metadata,
@@ -330,11 +304,11 @@ export class IamGrpcClient implements OnModuleInit {
   }
 
   confirmRegistration(
-    email: string,
+    registrationId: string,
     otp: string,
   ): Promise<AuthSessionResponse> {
     return this.unary((metadata) =>
-      this.iamService.confirmRegistration({ email, otp }, metadata),
+      this.iamService.confirmRegistration({ registrationId, otp }, metadata),
     );
   }
 
@@ -367,10 +341,10 @@ export class IamGrpcClient implements OnModuleInit {
   }
 
   resendVerificationEmail(
-    email: string,
+    registrationId: string,
   ): Promise<ResendVerificationEmailResponse> {
     return this.unary((metadata) =>
-      this.iamService.resendVerificationEmail({ email }, metadata),
+      this.iamService.resendVerificationEmail({ registrationId }, metadata),
     );
   }
 
@@ -521,20 +495,9 @@ export class IamGrpcClient implements OnModuleInit {
     );
   }
 
-  updateMyProfile(
-    accessCredential: string,
-    patch: { fullName?: string; phone?: string; clearPhone: boolean },
-  ): Promise<UserResponse> {
+  updateMyProfile(request: UpdateMyProfileRequest): Promise<UserResponse> {
     return this.unary((metadata) =>
-      this.iamService.updateMyProfile(
-        {
-          accessCredential,
-          clearPhone: patch.clearPhone,
-          ...(patch.fullName === undefined ? {} : { fullName: patch.fullName }),
-          ...(patch.phone === undefined ? {} : { phone: patch.phone }),
-        },
-        metadata,
-      ),
+      this.iamService.updateMyProfile(request, metadata),
     );
   }
 
@@ -546,68 +509,25 @@ export class IamGrpcClient implements OnModuleInit {
     );
   }
 
-  requestGuestIdentityVerification(
-    contactEmail: string,
-    clientIp: string,
-  ): Promise<RequestGuestIdentityVerificationResponse> {
+  sendGuestEmailCode(email: string): Promise<EmailCodeChallenge> {
     return this.unary((metadata) =>
-      this.iamService.requestGuestIdentityVerification(
-        { contactEmail, clientIp },
-        metadata,
-      ),
+      this.iamService.sendGuestEmailCode({ email }, metadata),
     );
   }
 
-  confirmGuestIdentityVerification(
-    challengeId: string,
-    otp: string,
-    guestSessionToken?: string,
-  ): Promise<ConfirmGuestIdentityVerificationResponse> {
+  verifyGuestEmail(
+    request: VerifyGuestEmailRequest,
+  ): Promise<VerifyGuestEmailResponse> {
     return this.unary((metadata) =>
-      this.iamService.confirmGuestIdentityVerification(
-        { challengeId, otp, guestSessionToken },
-        metadata,
-      ),
+      this.iamService.verifyGuestEmail(request, metadata),
     );
   }
 
-  getMyCustomerIdentity(
-    accessCredential: string,
-  ): Promise<GetMyCustomerIdentityResponse> {
+  sendRequesterCode(
+    request: SendRequesterCodeRequest,
+  ): Promise<EmailCodeChallenge> {
     return this.unary((metadata) =>
-      this.iamService.getMyCustomerIdentity({ accessCredential }, metadata),
-    );
-  }
-
-  linkGuestIdentityToMyAccount(
-    accessCredential: string,
-    guestProof: string,
-  ): Promise<LinkGuestIdentityToMyAccountResponse> {
-    return this.unary((metadata) =>
-      this.iamService.linkGuestIdentityToMyAccount(
-        { accessCredential, guestProof },
-        metadata,
-      ),
-    );
-  }
-
-  getMyGuestOrderSync(
-    accessCredential: string,
-  ): Promise<GetMyGuestOrderSyncResponse> {
-    return this.unary((metadata) =>
-      this.iamService.getMyGuestOrderSync({ accessCredential }, metadata),
-    );
-  }
-
-  syncMyGuestOrders(
-    accessCredential: string,
-    requestId: string,
-  ): Promise<LinkGuestIdentityToMyAccountResponse> {
-    return this.unary((metadata) =>
-      this.iamService.syncMyGuestOrders(
-        { accessCredential, requestId },
-        metadata,
-      ),
+      this.iamService.sendRequesterCode(request, metadata),
     );
   }
 
@@ -653,6 +573,12 @@ export class IamGrpcClient implements OnModuleInit {
     );
   }
 
+  updateUser(request: UpdateUserRequest): Promise<UserResponse> {
+    return this.unary((metadata) =>
+      this.iamService.updateUser(request, metadata),
+    );
+  }
+
   updateUserStatus(
     request: UpdateUserStatusRequest,
   ): Promise<UpdateUserStatusResponse> {
@@ -682,12 +608,6 @@ export class IamGrpcClient implements OnModuleInit {
   listPermissions(): Promise<ListPermissionsResponse> {
     return this.unary((metadata) =>
       this.iamService.listPermissions({}, metadata),
-    );
-  }
-
-  listUserRoles(userId: string): Promise<ListUserRolesResponse> {
-    return this.unary((metadata) =>
-      this.iamService.listUserRoles({ userId }, metadata),
     );
   }
 
@@ -732,14 +652,6 @@ export class IamGrpcClient implements OnModuleInit {
   ): Promise<RolePermissionGrantResponse> {
     return this.unary((metadata) =>
       this.iamService.revokeRolePermission(request, metadata),
-    );
-  }
-
-  listUserSecurityAuditEvents(
-    request: ListUserSecurityAuditEventsRequest,
-  ): Promise<ListUserSecurityAuditEventsResponse> {
-    return this.unary((metadata) =>
-      this.iamService.listUserSecurityAuditEvents(request, metadata),
     );
   }
 

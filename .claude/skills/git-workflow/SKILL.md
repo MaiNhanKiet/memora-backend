@@ -59,8 +59,7 @@ Use the PRIMARY owning business domain whenever possible:
 | Service | Allowed domain scopes |
 | --- | --- |
 | `iam-service` | `iam` |
-| `commerce-service` | `catalog`, `pricing`, `inventory`, `design`, `ordering` |
-| `operations-service` | `personalization`, `production`, `fulfillment`, `after-sales` |
+| `commerce-service` | `catalog`, `pricing`, `inventory`, `design`, `ordering`, `personalization`, `production`, `fulfillment`, `after-sales` |
 | `experience-service` | `memory`, `platform` |
 
 Technical or cross-cutting scopes:

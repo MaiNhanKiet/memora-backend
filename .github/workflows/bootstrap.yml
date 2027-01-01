@@ -21,16 +21,6 @@ on:
         required: true
         type: boolean
         default: true
-      run_rbac:
-        description: Apply approved RBAC v1 grants
-        required: true
-        type: boolean
-        default: false
-      confirm_rbac:
-        description: MEMORA_RBAC_V1_2026_10_15 if run_rbac is true
-        required: false
-        type: string
-        default: ''
 
 permissions:
   contents: read
@@ -60,8 +50,6 @@ jobs:
           CONFIRM_BOOTSTRAP: ${{ inputs.confirm_bootstrap }}
           CONFIRM_MIGRATE: ${{ inputs.confirm_migrate }}
           RUN_SEED: ${{ inputs.run_seed }}
-          RUN_RBAC: ${{ inputs.run_rbac }}
-          CONFIRM_RBAC: ${{ inputs.confirm_rbac }}
         run: |
           set -euo pipefail
           ARGS=(
@@ -75,8 +63,5 @@ jobs:
           fi
           if [[ "${RUN_SEED}" == "true" ]]; then
             ARGS+=(--run-seed)
-          fi
-          if [[ "${RUN_RBAC}" == "true" ]]; then
-            ARGS+=(--run-rbac --confirm-rbac "${CONFIRM_RBAC}")
           fi
           sudo -n /opt/memora/bin/memora-deploy "${ARGS[@]}"

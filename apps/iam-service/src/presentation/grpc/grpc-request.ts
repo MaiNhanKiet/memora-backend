@@ -57,21 +57,21 @@ export function requireGoogleIdToken(value: string | undefined): string {
   return requireText(value, 'Google credential', MAX_ID_TOKEN_LENGTH);
 }
 
+export function requireRegistrationId(value: string | undefined): string {
+  return requireText(value, 'Registration id', 128);
+}
+
+export function requireChallengeId(value: string | undefined): string {
+  return requireText(value, 'Challenge id', 128);
+}
+
 export function requireUserId(value: string | undefined): string {
   const userId = requireText(value, 'User id', 36);
   if (!USER_ID_PATTERN.test(userId)) {
     throw new BadRequestException('User id is invalid');
   }
-  return userId;
-}
-
-/** Client idempotency key (UUID), for example the guest order sync request id. */
-export function requireRequestId(value: string | undefined): string {
-  const id = requireText(value, 'Request id', 36);
-  if (!USER_ID_PATTERN.test(id)) {
-    throw new BadRequestException('Request id is invalid');
-  }
-  return id.toLowerCase();
+  // As PostgreSQL returns it, so "is this the caller" is a plain comparison.
+  return userId.toLowerCase();
 }
 
 export function requireCustomerIdentityId(value: string | undefined): string {

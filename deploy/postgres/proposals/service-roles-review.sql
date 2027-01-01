@@ -17,10 +17,8 @@ FROM pg_roles
 WHERE rolname IN (
   'memora',
   'commerce_app',
-  'operations_app',
   'experience_app',
   'commerce_migrate',
-  'operations_migrate',
   'experience_migrate'
 )
 ORDER BY rolname;
@@ -33,18 +31,14 @@ JOIN pg_roles member_role ON member_role.oid = membership.member
 JOIN pg_roles granted_role ON granted_role.oid = membership.roleid
 WHERE member_role.rolname IN (
   'commerce_app',
-  'operations_app',
   'experience_app',
   'commerce_migrate',
-  'operations_migrate',
   'experience_migrate'
 )
    OR granted_role.rolname IN (
      'commerce_app',
-     'operations_app',
      'experience_app',
      'commerce_migrate',
-     'operations_migrate',
      'experience_migrate'
    )
 ORDER BY member_name, granted_name;
@@ -136,10 +130,8 @@ LEFT JOIN pg_namespace n ON n.oid = default_acl.defaclnamespace
 WHERE owner_role.rolname IN (
   'memora',
   'commerce_app',
-  'operations_app',
   'experience_app',
   'commerce_migrate',
-  'operations_migrate',
   'experience_migrate'
 )
    OR n.nspname IN (
@@ -158,7 +150,8 @@ WHERE owner_role.rolname IN (
    )
 ORDER BY owner_name, schema_name, object_type;
 
--- A6. Foreign keys whose referenced schema is outside the source service.
+-- A6. Foreign keys whose referenced schema is outside the source service. V3 has them on purpose: to
+-- iam.users, platform.assets and ordering.ring_items. A row for another table is worth a look.
 SELECT source_schema.nspname AS source_schema,
        source_table.relname AS source_table,
        referenced_schema.nspname AS referenced_schema,
@@ -172,12 +165,8 @@ JOIN pg_namespace referenced_schema ON referenced_schema.oid = referenced_table.
 WHERE con.contype = 'f'
   AND (
     (
-      source_schema.nspname IN ('catalog', 'pricing', 'inventory', 'design', 'ordering')
-      AND referenced_schema.nspname NOT IN ('catalog', 'pricing', 'inventory', 'design', 'ordering')
-    )
-    OR (
-      source_schema.nspname IN ('personalization', 'production', 'fulfillment', 'after_sales')
-      AND referenced_schema.nspname NOT IN ('personalization', 'production', 'fulfillment', 'after_sales')
+      source_schema.nspname IN ('catalog', 'pricing', 'inventory', 'design', 'ordering', 'personalization', 'production', 'fulfillment', 'after_sales')
+      AND referenced_schema.nspname NOT IN ('catalog', 'pricing', 'inventory', 'design', 'ordering', 'personalization', 'production', 'fulfillment', 'after_sales')
     )
     OR (
       source_schema.nspname IN ('memory', 'platform')
@@ -186,7 +175,8 @@ WHERE con.contype = 'f'
   )
 ORDER BY source_schema, source_table, constraint_name;
 
--- B1. Run after service-roles.sql. Schema privileges outside the owning service must be false.
+-- B1. Run after service-roles.sql. Schema privileges outside the owning service must be false, except
+-- schema_usage: commerce_app and commerce_migrate on iam and platform, experience_migrate on iam and ordering.
 SELECT role_name,
        schema_name,
        has_schema_privilege(role_name, schema_name, 'USAGE') AS schema_usage,
@@ -194,10 +184,8 @@ SELECT role_name,
 FROM (
   VALUES
     ('commerce_app'),
-    ('operations_app'),
     ('experience_app'),
     ('commerce_migrate'),
-    ('operations_migrate'),
     ('experience_migrate')
 ) AS roles(role_name)
 CROSS JOIN (
@@ -218,33 +206,20 @@ CROSS JOIN (
 ) AS schemas(schema_name)
 ORDER BY role_name, schema_name;
 
--- B2. Any table privilege outside the role's own schemas. Expected: no rows.
+-- B2. Any table privilege outside the role's own schemas. Expected: only platform.assets and
+-- platform.audit_events for commerce_app. iam.users is granted by column, see B3.
 SELECT 'commerce_app' AS role_name,
        n.nspname AS schema_name,
        c.relname AS table_name
 FROM pg_class c
 JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE c.relkind IN ('r', 'p', 'v', 'm')
-  AND n.nspname NOT IN ('catalog', 'pricing', 'inventory', 'design', 'ordering', 'information_schema', 'pg_catalog', 'pg_toast')
+  AND n.nspname NOT IN ('catalog', 'pricing', 'inventory', 'design', 'ordering', 'personalization', 'production', 'fulfillment', 'after_sales', 'information_schema', 'pg_catalog', 'pg_toast')
   AND (
     has_table_privilege('commerce_app', c.oid, 'SELECT')
     OR has_table_privilege('commerce_app', c.oid, 'INSERT')
     OR has_table_privilege('commerce_app', c.oid, 'UPDATE')
     OR has_table_privilege('commerce_app', c.oid, 'DELETE')
-  )
-UNION ALL
-SELECT 'operations_app',
-       n.nspname,
-       c.relname
-FROM pg_class c
-JOIN pg_namespace n ON n.oid = c.relnamespace
-WHERE c.relkind IN ('r', 'p', 'v', 'm')
-  AND n.nspname NOT IN ('personalization', 'production', 'fulfillment', 'after_sales', 'information_schema', 'pg_catalog', 'pg_toast')
-  AND (
-    has_table_privilege('operations_app', c.oid, 'SELECT')
-    OR has_table_privilege('operations_app', c.oid, 'INSERT')
-    OR has_table_privilege('operations_app', c.oid, 'UPDATE')
-    OR has_table_privilege('operations_app', c.oid, 'DELETE')
   )
 UNION ALL
 SELECT 'experience_app',
@@ -261,5 +236,16 @@ WHERE c.relkind IN ('r', 'p', 'v', 'm')
     OR has_table_privilege('experience_app', c.oid, 'DELETE')
   )
 ORDER BY role_name, schema_name, table_name;
+
+-- B3. Columns of schema iam a role can read. Expected: iam.users for commerce_app, without password_hash
+-- and google_sub.
+SELECT role_name, c.relname AS table_name, a.attname AS column_name
+FROM (VALUES ('commerce_app'), ('experience_app')) AS roles(role_name)
+CROSS JOIN pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'iam'
+JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+WHERE c.relkind IN ('r', 'p')
+  AND has_column_privilege(role_name, c.oid, a.attnum, 'SELECT')
+ORDER BY role_name, table_name, a.attnum;
 
 ROLLBACK;

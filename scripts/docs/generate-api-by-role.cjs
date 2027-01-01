@@ -12,7 +12,9 @@ const ts = require('typescript');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const GATEWAY_SRC = path.join(ROOT, 'apps', 'api-gateway', 'src');
-const PERMISSIONS_FILE = path.join(ROOT, 'libs', 'contracts', 'src', 'iam', 'permissions.ts');
+const IAM_CONTRACTS = path.join(ROOT, 'libs', 'contracts', 'src', 'iam');
+const PERMISSIONS_FILE = path.join(IAM_CONTRACTS, 'permissions.ts');
+const LEGACY_PERMISSIONS_FILE = path.join(IAM_CONTRACTS, 'legacy-permissions.ts');
 const OUT_FILE = path.join(ROOT, 'docs', 'api', 'api-by-role.md');
 const CMD = 'npm run docs:api-by-role';
 const DATE_PREFIX = 'Ngày sinh: ';
@@ -54,7 +56,8 @@ function strOf(node, consts) {
   if (!node) return undefined;
   if (ts.isStringLiteralLike(node)) return node.text;
   if (ts.isPropertyAccessExpression(node) && node.expression.getText() === 'PERMISSIONS') {
-    return node.name.text;
+    // Tên lạ là undefined: route đó vào mục "chưa phân loại".
+    return permissionCodes()[node.name.text];
   }
   if (ts.isIdentifier(node) && consts.has(node.text)) return consts.get(node.text);
   if (ts.isAsExpression(node) || ts.isParenthesizedExpression(node) || ts.isSatisfiesExpression(node)) {
@@ -117,13 +120,13 @@ function authOf(decs, consts, issues) {
   const r = {};
   for (const d of decs) {
     if (d.name === 'Public') r.public = true;
-    else if (d.name === 'AllowGuest') {
+    else if (d.name === 'AllowGuest' || d.name === 'ApiAllowGuest') {
       let o = d.args[0];
       if (o && ts.isIdentifier(o) && consts.objects.has(o.text)) o = consts.objects.get(o.text);
-      const g = { session: false, verified: false };
+      const g = { session: false, verified: false, claims: false };
       if (o && ts.isObjectLiteralExpression(o)) {
         for (const p of o.properties) {
-          if (ts.isPropertyAssignment(p) && (p.name.getText() === 'session' || p.name.getText() === 'verified')) {
+          if (ts.isPropertyAssignment(p) && p.name.getText() in g) {
             g[p.name.getText()] = p.initializer.kind === ts.SyntaxKind.TrueKeyword;
           }
         }
@@ -151,28 +154,34 @@ function joinPath(...parts) {
   return '/' + segs.join('/');
 }
 
+/** Object literal của `const <name> = { … }` (bỏ qua `as const`, `satisfies`). */
+function objectConst(file, name) {
+  const object = collectConsts(parse(file)).objects.get(name);
+  if (!object) throw new Error(`Không đọc được ${name} trong ${path.relative(ROOT, file)}`);
+  return object.properties
+    .filter((p) => ts.isPropertyAssignment(p))
+    .map((p) => [p.name.getText().replace(/['"]/g, ''), p.initializer]);
+}
+
+let codesByName;
+/** Tên trong `PERMISSIONS` (V3 và tên cũ tạm giữ) -> mã quyền V3. */
+function permissionCodes() {
+  codesByName ??= Object.fromEntries(
+    [
+      ...objectConst(LEGACY_PERMISSIONS_FILE, 'LEGACY_PERMISSIONS'),
+      ...objectConst(PERMISSIONS_FILE, 'V3_PERMISSIONS'),
+    ].map(([name, value]) => [name, value.text]),
+  );
+  return codesByName;
+}
+
 function loadRbac() {
-  const sf = parse(PERMISSIONS_FILE);
-  let result = null;
-  const visit = (n) => {
-    if (ts.isVariableDeclaration(n) && n.name.getText() === 'RBAC_V1_ROLE_PERMISSIONS' && n.initializer) {
-      let init = n.initializer;
-      while (ts.isAsExpression(init) || ts.isSatisfiesExpression(init) || ts.isParenthesizedExpression(init)) init = init.expression;
-      if (ts.isObjectLiteralExpression(init)) {
-        result = {};
-        for (const p of init.properties) {
-          if (!ts.isPropertyAssignment(p)) continue;
-          let arr = p.initializer;
-          while (ts.isAsExpression(arr) || ts.isSatisfiesExpression(arr)) arr = arr.expression;
-          result[p.name.getText().replace(/['"]/g, '')] = arr.elements.map((e) => e.text);
-        }
-      }
-    }
-    ts.forEachChild(n, visit);
-  };
-  visit(sf);
-  if (!result) throw new Error('Không đọc được RBAC_V1_ROLE_PERMISSIONS');
-  return result;
+  return Object.fromEntries(
+    objectConst(PERMISSIONS_FILE, 'SYSTEM_ROLE_PERMISSIONS').map(([role, list]) => [
+      role,
+      list.elements.map((e) => e.text),
+    ]),
+  );
 }
 
 function extractRoutes() {
@@ -238,7 +247,7 @@ function classify(r, rbac) {
   }
   if (a.guest && hasRbac) return { kind: 'unclassified', reason: '@AllowGuest kết hợp RBAC' };
   if (a.guest) {
-    const k = [a.guest.session ? 'session' : null, a.guest.verified ? 'verified' : null].filter(Boolean).join(' + ');
+    const k = [a.guest.session ? 'session' : null, a.guest.verified ? 'verified' : null, a.guest.claims ? 'chỉ email' : null].filter(Boolean).join(' + ');
     r.check = `khách (${k || 'không có'}) hoặc đã đăng nhập (chủ sở hữu)`;
     return { kind: 'guest' };
   }
@@ -290,10 +299,10 @@ function render(routes, rbac, date) {
   o.push('');
   o.push('## Cách tính quyền');
   o.push('');
-  o.push('- Quyền của role trên một route = quyền route yêu cầu ∩ quyền của role trong `RBAC_V1_ROLE_PERMISSIONS` (`libs/contracts/src/iam/permissions.ts`). `@RequirePermissions` = cần đủ tất cả; `@RequireAnyPermissions` = cần một trong các quyền.');
+  o.push('- Quyền của role trên một route = quyền route yêu cầu ∩ quyền của role trong `SYSTEM_ROLE_PERMISSIONS` (`libs/contracts/src/iam/permissions.ts`). `@RequirePermissions` = cần đủ tất cả; `@RequireAnyPermissions` = cần một trong các quyền. Tên quyền cũ trong code được đổi sang mã V3 (`legacy-permissions.ts`).');
   o.push('- `@Roles(...)` thu hẹp thêm: role phải nằm trong danh sách VÀ có quyền. Decorator ở method ghi đè decorator cùng loại ở class.');
   o.push('- Route chỉ yêu cầu đăng nhập (không có quyền) nằm ở mục "Mọi user đã đăng nhập (service kiểm chủ sở hữu)", không lặp lại ở từng role; service sở hữu dữ liệu kiểm tra chủ sở hữu.');
-  o.push('- Route `@AllowGuest` nhận khách (`X-Guest-Session` / `X-Guest-Access` đã xác minh) và cả user đã đăng nhập (Bearer).');
+  o.push('- Route `@AllowGuest` nhận khách (`X-Guest-Session` / `X-Guest-Access` đã xác minh) và cả user đã đăng nhập (Bearer). `chỉ email`: nhận cả khách mới xác minh email, dành cho hậu mãi.');
   o.push('- Route `@Public` không cần xác thực. Prefix toàn cục `/api/v1`, trừ `GET /health/live` và `GET /health/ready`.');
   o.push('- Một route có thể xuất hiện ở nhiều role nếu nhiều role cùng thỏa quyền; tổng theo role vì vậy lớn hơn số route phân biệt.');
   o.push('');

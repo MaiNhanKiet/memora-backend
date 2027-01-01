@@ -86,8 +86,6 @@ export interface ApiGatewayEnv {
   IAM_INTERNAL_GRPC_SECRET: string;
   COMMERCE_GRPC_URL: string | undefined;
   COMMERCE_INTERNAL_GRPC_SECRET: string | undefined;
-  OPERATIONS_GRPC_URL: string | undefined;
-  OPERATIONS_INTERNAL_GRPC_SECRET: string | undefined;
   EXPERIENCE_GRPC_URL: string | undefined;
   EXPERIENCE_INTERNAL_GRPC_SECRET: string | undefined;
   AUTH_REFRESH_COOKIE_NAME: string;
@@ -110,7 +108,6 @@ export interface ApiGatewayEnv {
   AUTH_THROTTLE_DISABLED: boolean;
   /** Optional HMAC secret of the signed browser IP forwarded by a trusted server (min 32). */
   TRUSTED_CLIENT_IP_SECRET: string | undefined;
-  API_GATEWAY_WEB_PUBLIC_BASE_URL: string;
   MOBILE_APP_LINK_BASE_URL: string | undefined;
   MOBILE_REDIRECT_URIS: string[];
   /**
@@ -160,7 +157,6 @@ export function validateApiGatewayEnv(
     IAM_GRPC_URL: validated.IAM_GRPC_URL,
     IAM_INTERNAL_GRPC_SECRET: validated.IAM_INTERNAL_GRPC_SECRET,
     ...parseDomainServiceTarget(source, 'COMMERCE'),
-    ...parseDomainServiceTarget(source, 'OPERATIONS'),
     ...parseDomainServiceTarget(source, 'EXPERIENCE'),
     AUTH_REFRESH_COOKIE_NAME: optionalCookieName(
       source.AUTH_REFRESH_COOKIE_NAME,
@@ -187,9 +183,6 @@ export function validateApiGatewayEnv(
     TRUSTED_CLIENT_IP_SECRET: parseTrustedClientIpSecret(
       source.TRUSTED_CLIENT_IP_SECRET,
     ),
-    API_GATEWAY_WEB_PUBLIC_BASE_URL: parseWebPublicBaseUrl(
-      source.API_GATEWAY_WEB_PUBLIC_BASE_URL,
-    ),
     MOBILE_APP_LINK_BASE_URL: parseMobileAppLinkBaseUrl(
       source.MOBILE_APP_LINK_BASE_URL,
     ),
@@ -215,8 +208,6 @@ export const apiGatewayConfig = registerAs('apiGateway', () => {
     internalGrpcSecret: env.IAM_INTERNAL_GRPC_SECRET,
     commerceGrpcUrl: env.COMMERCE_GRPC_URL,
     commerceInternalGrpcSecret: env.COMMERCE_INTERNAL_GRPC_SECRET,
-    operationsGrpcUrl: env.OPERATIONS_GRPC_URL,
-    operationsInternalGrpcSecret: env.OPERATIONS_INTERNAL_GRPC_SECRET,
     experienceGrpcUrl: env.EXPERIENCE_GRPC_URL,
     experienceInternalGrpcSecret: env.EXPERIENCE_INTERNAL_GRPC_SECRET,
     refreshCookieName: env.AUTH_REFRESH_COOKIE_NAME,
@@ -238,14 +229,13 @@ export const apiGatewayConfig = registerAs('apiGateway', () => {
     trustProxyHops: env.TRUST_PROXY_HOPS,
     throttleDisabled: env.AUTH_THROTTLE_DISABLED,
     trustedClientIpSecret: env.TRUSTED_CLIENT_IP_SECRET,
-    webPublicBaseUrl: env.API_GATEWAY_WEB_PUBLIC_BASE_URL,
     mobileAppLinkBaseUrl: env.MOBILE_APP_LINK_BASE_URL,
     mobileRedirectUris: env.MOBILE_REDIRECT_URIS,
     queueRedis: env.QUEUE_REDIS,
   };
 });
 
-type DomainServicePrefix = 'COMMERCE' | 'OPERATIONS' | 'EXPERIENCE';
+type DomainServicePrefix = 'COMMERCE' | 'EXPERIENCE';
 
 /**
  * Optional Gateway -> domain service target. Both `<PREFIX>_GRPC_URL` and
@@ -538,28 +528,6 @@ function parseMobileRedirectUris(
     }
   }
   return entries;
-}
-
-const DEFAULT_WEB_PUBLIC_BASE_URL = 'https://memora.vn';
-
-// Public web origin used to build links the customer shares (for example the
-// design share URL). Optional; unset keeps the production default.
-function parseWebPublicBaseUrl(value: unknown): string {
-  if (value === undefined || value === null || value === '') {
-    return DEFAULT_WEB_PUBLIC_BASE_URL;
-  }
-  if (typeof value !== 'string') {
-    throw new Error(
-      'Environment validation failed: API_GATEWAY_WEB_PUBLIC_BASE_URL must be an absolute http(s) origin',
-    );
-  }
-  try {
-    return requireAbsoluteOrigin(value.trim());
-  } catch {
-    throw new Error(
-      'Environment validation failed: API_GATEWAY_WEB_PUBLIC_BASE_URL must be an absolute http(s) origin without path or credentials',
-    );
-  }
 }
 
 function parseOptionalBoolean(

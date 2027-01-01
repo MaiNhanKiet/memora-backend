@@ -12,7 +12,7 @@ async function authenticateActor(client: TestHttpClient, email: string, password
   if (!password) {
     // Thử tạo Guest Session nếu không có mật khẩu
     try {
-      const guestRes = await client.post<{ accessToken?: string; data?: { accessToken?: string } }>('/api/v1/identities/guest/sessions', {});
+      const guestRes = await client.post<{ accessToken?: string; data?: { accessToken?: string } }>('/api/v1/guest/sessions', {});
       if (guestRes.status === 201) {
         return guestRes.data.data?.accessToken || guestRes.data.accessToken || null;
       }

@@ -19,10 +19,10 @@ import {
 import { PLATFORM_AUDIT_WORKER_CONCURRENCY } from '../audit.constants';
 
 /**
- * Consumer of the `platform-audit` queue (Gateway write requests and IAM security events, plan
- * B2/B4), own worker connection, only with QUEUE_REDIS_*. Database failures throw so BullMQ
- * retries (5 attempts, exponential backoff, set by the producer); an invalid job fails at once
- * and stays in the failed set for inspection. Payload fields are never logged.
+ * Consumer of the `platform-audit` queue (important actions of IAM), own worker connection, only
+ * with QUEUE_REDIS_*. Database failures throw so BullMQ retries (5 attempts, exponential backoff,
+ * set by the producer); an invalid job fails at once and stays in the failed set for inspection.
+ * Payload fields are never logged.
  */
 @Injectable()
 export class PlatformAuditWorker implements OnModuleInit, OnModuleDestroy {

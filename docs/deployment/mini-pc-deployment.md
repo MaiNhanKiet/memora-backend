@@ -24,33 +24,37 @@ Re-run the **CI** workflow job **Deploy Mini PC**, or on the Mini PC:
 
 Optional omit `--confirm-migrate` if that SHA has no new Prisma migrations.
 
-## Commerce, Operations and Experience migrations (manual)
+## Commerce and Experience migrations (manual)
 
 `--confirm-migrate` runs **IAM migrations only** (image `memora-iam-migrate`). The helper has no
-migrate step for Commerce, Operations or Experience: their migration roles
-(`commerce_migrate`, `operations_migrate`, `experience_migrate` in
+migrate step for Commerce or Experience: their migration roles
+(`commerce_migrate`, `experience_migrate` in
 `deploy/postgres/proposals/service-roles.sql`) are still a proposal and no migrate image exists
 for them. Until that is decided, a developer applies them by hand **before** deploying a release
-that contains a new folder under `apps/<service>/prisma/migrations/`:
+that contains a new folder under `apps/<service>/prisma/migrations-v3*/`. The histories of the database
+before V3 (`apps/commerce-service/prisma/legacy/`, `apps/*/prisma/migrations/`) are frozen and are never
+applied again:
 
 1. Connect to the Mini PC network (Tailscale) and use a local `.env` whose
-   `COMMERCE_DATABASE_URL`, `OPERATIONS_DATABASE_URL` and `EXPERIENCE_DATABASE_URL` point at the
+   `COMMERCE_DATABASE_URL` and `EXPERIENCE_DATABASE_URL` point at the
    server `memora` database with a role that may run DDL on that schema.
 2. Check out the release commit, then check what is pending (read-only):
 
    ```bash
    npm run prisma:commerce:migrate:status
-   npm run prisma:operations:migrate:status
    npm run prisma:experience:migrate:status
+   npm run prisma:experience:memory:migrate:status
    ```
 
 3. Take a backup first (`sudo /opt/memora/bin/memora-deploy backup` on the Mini PC).
-4. Apply only the services that report pending migrations:
+4. Apply what is pending. The services depend on each other, so the order is fixed: IAM, Experience,
+   Commerce, and then the memories, which belong to the rings of Commerce:
 
    ```bash
-   npm run prisma:commerce:migrate:deploy
-   npm run prisma:operations:migrate:deploy
+   npm run prisma:iam:migrate:deploy
    npm run prisma:experience:migrate:deploy
+   npm run prisma:commerce:migrate:deploy
+   npm run prisma:experience:memory:migrate:deploy
    ```
 
 5. Run the status commands again: each must print `Database schema is up to date!`.
@@ -62,10 +66,11 @@ that contains a new folder under `apps/<service>/prisma/migrations/`:
 With `--enable-domain-services`, `memora-deploy deploy` checks this **before any container
 change**:
 
-- **Shipped:** the migration names in the pinned `memora-iam-migrate` image, which now also
-  carries `apps/{commerce,operations,experience}-service/prisma/migrations`.
-- **Applied:** the finished, not rolled-back rows of `catalog._prisma_migrations`,
-  `after_sales._prisma_migrations` and `memory._prisma_migrations`.
+- **Shipped:** the migration names in the pinned `memora-iam-migrate` image, which also carries
+  `apps/experience-service/prisma/migrations-v3`, `apps/commerce-service/prisma/migrations-v3` and
+  `apps/experience-service/prisma/migrations-v3-memory`.
+- **Applied:** the finished, not rolled-back rows of `platform._prisma_migrations`,
+  `catalog._prisma_migrations` and `memory._prisma_migrations` in `memora`.
 
 If a shipped migration is not applied, the deploy stops with `pending business migrations` and
 lists them. Production keeps running the previous images. Apply them (steps above), then re-run
@@ -76,19 +81,56 @@ A migrate image built before this change has no manifest, so its deploy stops wi
 PC (`sudo bash deploy/host/install-deploy-helper.sh` from a fresh `deploy/` copy).
 
 Never run `prisma migrate dev` or `prisma migrate reset` against the server database.
-Status on 2026-11-29: Commerce 3, Operations 2 and Experience 2 migrations applied, all up to date.
+
+## Moving the server to V3 (once)
+
+The V3 database is named `memora`, like the one it replaces. **The deploy is not done yet.** Do not push to `main`
+and do not start the old containers before it: the helper on the server is still the old one, and the old code would
+write into the V3 tables.
+
+Done on 2026-12-31: the old containers stopped, a backup copied off the server, the old data removed, `memora` made
+again with the four V3 migration sets, the IAM seed and the rights of the services.
+
+1. Move the dumps of the old system out of `/opt/memora/backups/postgres`: the names are the same, and the backup
+   deletes `memora-*.dump` after 7 days.
+2. Reinstall the helper from a `deploy/` copy of the V3 release (`sudo bash deploy/host/install-deploy-helper.sh`).
+   From here the helper only deploys V3 releases.
+3. Check the rights with `deploy/postgres/proposals/service-roles-review.sql`. After a migration that adds a schema,
+   run `service-roles.sql` again.
+4. Add what is new in `deploy/secrets/*.env.example` to the settings files. The database name does not change.
+5. Look that nothing waits in Redis DB 2, then deploy.
+
+**Going back.** The helper refuses a release from before V3 (no `database=` line in
+`/opt/memora/state/current-release`), also after a failed deploy: its database is gone. If the first V3 deploy fails,
+correct it and deploy again. Going back to the old system means restoring its backup by hand.
+
+## First data of an empty V3 system (once)
+
+After the deploy, with the services running. The data is in an Excel workbook that is not in the repository.
+
+1. Create the first Admin: `node scripts/data/create-first-admin.mjs --email=... --name="..."`, with
+   `IAM_DATABASE_URL` and `FIRST_ADMIN_PASSWORD` in the environment. It refuses when an Admin exists.
+2. Check the workbook, nothing is written: `node scripts/data/load-workbook.mjs <file.xlsx>`.
+3. Load it from the computer that has the 3D files, with `LOAD_ADMIN_EMAIL` and `LOAD_ADMIN_PASSWORD` in the
+   environment: `... <file.xlsx> --apply --api=https://<host>/api/v1 --allow-host=<host>`. It takes about 10 minutes,
+   because the Gateway accepts 120 calls a minute on one route.
+
+Only rows with the status "Đã chốt" are loaded, always through the public API. A second run adds what is missing;
+values that differ from the workbook are listed and left alone. Passwords of new staff are written to
+`MEMORA_Mat_Khau_Nhan_Vien.txt` beside the workbook: hand them over, then delete that file.
+For a demo, `LOAD_STAFF_PASSWORD` gives all new staff, never an Admin, the same password instead.
 
 ## What it does
 
 1. Preflight (Docker, disk, helper ownership).
-2. Backup Postgres (`pg_dump -Fc`) + Redis RDB to `/opt/memora/backups`.
+2. Backup Postgres (`pg_dump -Fc`, database `memora`) + Redis RDB to `/opt/memora/backups`.
 3. GHCR login from host `ghcr.env`.
 4. Pull pinned digests (never `latest`).
 5. `docker compose … up -d --pull never` on **backend project only**.
 6. Wait for container **health**, then Gateway `/health/ready` and IAM `/health/ready`.
 7. Record `/opt/memora/state/current-release`.
 
-On application health failure the helper rolls **images** back to `previous-release`. It does **not** reverse migrations.
+On application health failure the helper starts the **images** of the last recorded release again. It does **not** reverse migrations.
 
 ## Images
 
@@ -98,7 +140,7 @@ On application health failure the helper rolls **images** back to `previous-rele
 | IAM | `ghcr.io/mainhankiet/memora-iam-service@sha256:…` |
 | Migrate job | `ghcr.io/mainhankiet/memora-iam-migrate@sha256:…` |
 
-The publish matrix also builds Commerce, Operations, and Experience. Those containers are not part of this default deploy. Profile `domain-services` stays disabled until a separate approved change removes the helper blocker.
+The publish matrix also builds Commerce and Experience. Those containers are not part of this default deploy. Profile `domain-services` stays disabled until a separate approved change removes the helper blocker.
 
 Copy digests from the CI **Publish GHCR** job summary for the chosen SHA.
 

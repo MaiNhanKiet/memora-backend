@@ -1,7 +1,10 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { COMMERCE_OWNED_SCHEMAS, type NodeEnvName } from '@app/config';
-import { CommerceDatabaseService } from '../persistence/prisma/commerce-database.service';
+import {
+  CommerceDatabaseService,
+  type CommerceDatabaseProbe,
+} from '../persistence/commerce-database.service';
 import {
   buildCommerceReadinessReport,
   unavailableCommerceReport,
@@ -18,10 +21,10 @@ export class CommerceReadinessService implements OnModuleInit {
   ) {}
 
   async onModuleInit(): Promise<void> {
-    const report = await this.report();
-    if (report.ready) {
+    const probe = await this.database.probe();
+    if (this.toReport(probe).ready) {
       this.logger.log(
-        'Commerce PostgreSQL connected (database=memora, schemas=catalog,pricing,inventory,design,ordering)',
+        `Commerce PostgreSQL connected (database=${probe.database}, schemas=${COMMERCE_OWNED_SCHEMAS.join(',')})`,
       );
       return;
     }
@@ -29,10 +32,13 @@ export class CommerceReadinessService implements OnModuleInit {
   }
 
   async report(): Promise<CommerceHealthReport> {
-    const probe = await this.database.probe();
+    return this.toReport(await this.database.probe());
+  }
+
+  private toReport(probe: CommerceDatabaseProbe): CommerceHealthReport {
     if (
       !probe.connected ||
-      probe.database === undefined ||
+      probe.isV3 === undefined ||
       probe.superuser === undefined ||
       probe.presentSchemas === undefined
     ) {
@@ -40,12 +46,12 @@ export class CommerceReadinessService implements OnModuleInit {
     }
 
     const report = buildCommerceReadinessReport({
-      database: probe.database,
+      isV3: probe.isV3,
       superuser: probe.superuser,
       presentSchemas: probe.presentSchemas,
       nodeEnv: this.config.getOrThrow<NodeEnvName>('commerce.nodeEnv'),
     });
-    this.logReport(report);
+    this.logReport(report, probe.database);
     return report;
   }
 
@@ -54,9 +60,11 @@ export class CommerceReadinessService implements OnModuleInit {
     return report.ready;
   }
 
-  private logReport(report: CommerceHealthReport): void {
+  private logReport(report: CommerceHealthReport, database?: string): void {
     if (report.database === 'rejected') {
-      this.logger.warn('Commerce PostgreSQL database must be memora');
+      this.logger.warn(
+        `Database "${database}" is not a V3 database; run npm run prisma:commerce:migrate:deploy on the V3 one`,
+      );
     }
     if (report.runtimeRole === 'rejected') {
       this.logger.warn(

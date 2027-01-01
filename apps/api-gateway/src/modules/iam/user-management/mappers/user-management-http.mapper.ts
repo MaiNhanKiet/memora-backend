@@ -1,79 +1,52 @@
-import type { AuditLogItem, PublicUserMessage } from '@app/contracts';
+import type {
+  ProvisionUserResponse,
+  PublicUserMessage,
+  ResetUserPasswordResponse,
+} from '@app/contracts';
 import type { AdminUserResponseDto } from '../dto/response/admin-user.response.dto';
-import type { SecurityAuditEventResponseDto } from '../dto/response/security-audit-event.response.dto';
+import type { ProvisionUserResponseDto } from '../dto/response/provision-user.response.dto';
+import type { ResetUserPasswordResponseDto } from '../dto/response/reset-user-password.response.dto';
+
+/** An empty password on the wire means the Admin chose it, so there is nothing to show. */
+export function toProvisionUserResponse({
+  initialPassword,
+  ...account
+}: ProvisionUserResponse): ProvisionUserResponseDto {
+  return { ...account, ...(initialPassword ? { initialPassword } : {}) };
+}
+
+export function toResetUserPasswordResponse({
+  userId,
+  temporaryPassword,
+}: ResetUserPasswordResponse): ResetUserPasswordResponseDto {
+  return { userId, ...(temporaryPassword ? { temporaryPassword } : {}) };
+}
 
 export function toAdminUserResponse(
   user: PublicUserMessage,
 ): AdminUserResponseDto {
+  // An empty string on the wire means "none".
+  const { emailVerifiedAt, lastLoginAt } = user;
   return {
     id: user.id,
-    email: user.email,
     fullName: user.fullName,
+    accountType: user.accountType,
     status: user.status,
-    authProvider: user.authProvider,
-    ...(user.emailVerifiedAt === undefined
-      ? {}
-      : { emailVerifiedAt: user.emailVerifiedAt }),
-    ...(user.lastLoginAt === undefined
-      ? {}
-      : { lastLoginAt: user.lastLoginAt }),
+    ...(user.email ? { email: user.email } : {}),
+    ...(emailVerifiedAt ? { emailVerifiedAt } : {}),
+    ...(user.phone ? { phoneMasked: maskPhone(user.phone) } : {}),
+    hasPassword: user.hasPassword,
+    googleLinked: user.googleLinked,
+    roleCodes: user.roleCodes ?? [],
+    ...(lastLoginAt ? { lastLoginAt } : {}),
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
-    ...(user.accountType === undefined
-      ? {}
-      : { accountType: user.accountType, roleCodes: user.roleCodes ?? [] }),
   };
 }
 
-/**
- * One IAM security event read from platform.audit_logs (plan platform-audit B4), in the response
- * shape the route had when IAM served it: `outcome` and the string `details` come from the
- * metadata the IAM producer wrote.
- */
-export function toSecurityAuditEventFromAuditLog(
-  item: AuditLogItem,
-): SecurityAuditEventResponseDto {
-  const metadata = readRecord(item.metadataJson);
-  const outcome =
-    typeof metadata.outcome === 'string'
-      ? metadata.outcome
-      : item.resultStatus === 'SUCCESS'
-        ? 'success'
-        : 'failure';
-  return {
-    id: item.id,
-    action: item.action,
-    outcome,
-    createdAt: item.createdAt,
-    metadata: stringEntries(metadata.details),
-  };
-}
-
-function readRecord(value: string | undefined): Record<string, unknown> {
-  if (value === undefined || value.length === 0) {
-    return {};
-  }
-  try {
-    const parsed: unknown = JSON.parse(value);
-    return parsed !== null &&
-      typeof parsed === 'object' &&
-      !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
-}
-
-function stringEntries(value: unknown): Record<string, string> {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-    return {};
-  }
-  const metadata: Record<string, string> = {};
-  for (const [key, entry] of Object.entries(value)) {
-    if (typeof entry === 'string') {
-      metadata[key] = entry;
-    }
-  }
-  return metadata;
+/** `+84912345678` becomes `+84******678`: enough to recognise a caller, not to call them. */
+export function maskPhone(phone: string): string {
+  const head = phone.slice(0, 3);
+  const tail = phone.slice(-3);
+  return `${head}${'*'.repeat(Math.max(phone.length - 6, 3))}${tail}`;
 }

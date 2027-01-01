@@ -8,18 +8,14 @@ import {
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
 import { AssignUserRoleRequestDto } from '../dto/request/assign-user-role.request.dto';
 import { ProvisionUserRequestDto } from '../dto/request/provision-user.request.dto';
-import { RevokeUserRoleRequestDto } from '../dto/request/revoke-user-role.request.dto';
+import { ResetUserPasswordRequestDto } from '../dto/request/reset-user-password.request.dto';
+import { UpdateUserRequestDto } from '../dto/request/update-user.request.dto';
 import { UpdateUserStatusRequestDto } from '../dto/request/update-user-status.request.dto';
 import { AdminUserResponseDto } from '../dto/response/admin-user.response.dto';
 import { ProvisionUserResponseDto } from '../dto/response/provision-user.response.dto';
 import { ResetUserPasswordResponseDto } from '../dto/response/reset-user-password.response.dto';
-import {
-  AssignUserRoleResponseDto,
-  RevokeUserRoleResponseDto,
-  UserRoleAssignmentResponseDto,
-} from '../dto/response/user-role-assignment.response.dto';
 import { UserAuthorizationResponseDto } from '../dto/response/user-authorization.response.dto';
-import { SecurityAuditEventResponseDto } from '../dto/response/security-audit-event.response.dto';
+import { UserRoleResponseDto } from '../dto/response/user-role.response.dto';
 import { UserStatusResponseDto } from '../dto/response/user-status.response.dto';
 
 const bearer = ApiBearerAuth('bearer');
@@ -41,7 +37,7 @@ export function ApiListUsersDocs() {
     ApiOperation({
       summary: 'List user accounts for administration',
       description:
-        'Requires permission `IAM_USER_READ`. Optional `q` does a case-insensitive partial match on email or full name, combined (AND) with `status`; pagination total reflects the filtered set.',
+        'Requires permission `user.manage`. Optional `q` does a case-insensitive partial match on email, full name or phone, combined (AND) with the other filters; pagination total reflects the filtered set.',
     }),
     ApiSuccessResponse({
       type: AdminUserResponseDto,
@@ -50,10 +46,11 @@ export function ApiListUsersDocs() {
     }),
     ApiResponse({
       status: 400,
-      description: 'Invalid page, limit, status, or q (2-100 chars)',
+      description:
+        'Invalid page, limit, status, accountType, isStaff, roleCode, or q (2-100 chars)',
     }),
     unauthorized,
-    forbidden('IAM_USER_READ'),
+    forbidden('user.manage'),
   );
 }
 
@@ -62,12 +59,12 @@ export function ApiGetUserDocs() {
     bearer,
     ApiOperation({
       summary: 'Get one user account for administration',
-      description: 'Requires permission `IAM_USER_READ`.',
+      description: 'Requires permission `user.manage`.',
     }),
     ApiSuccessResponse({ type: AdminUserResponseDto }),
     ApiResponse({ status: 400, description: 'userId is not a UUID' }),
     unauthorized,
-    forbidden('IAM_USER_READ'),
+    forbidden('user.manage'),
     ApiResponse({ status: 404, description: 'User not found' }),
   );
 }
@@ -78,13 +75,16 @@ export function ApiProvisionUserDocs() {
     ApiOperation({
       summary: 'Provision a staff account',
       description:
-        'Requires permission `IAM_USER_PROVISION`. CUSTOMER is rejected. initialPassword is returned once.',
+        'Requires permissions `user.manage` and `role.manage`. CUSTOMER is rejected. Send `password` to choose the first password; without it IAM generates one and returns it once as initialPassword (Cache-Control: no-store).',
     }),
     ApiBody({ type: ProvisionUserRequestDto }),
     ApiSuccessResponse({ type: ProvisionUserResponseDto, status: 201 }),
-    ApiResponse({ status: 400, description: 'Invalid body or CUSTOMER role' }),
+    ApiResponse({
+      status: 400,
+      description: 'Invalid body, weak password or CUSTOMER role',
+    }),
     unauthorized,
-    forbidden('IAM_USER_PROVISION'),
+    forbidden('user.manage or role.manage'),
     ApiResponse({ status: 404, description: 'Role not found' }),
     ApiResponse({ status: 409, description: 'Email already in use' }),
   );
@@ -96,39 +96,51 @@ export function ApiResetUserPasswordDocs() {
     ApiOperation({
       summary: 'Reset the password of a staff account',
       description:
-        'Requires permission `IAM_USER_STATUS_MANAGE`. IAM sets a random temporary password, returns it once (Cache-Control: no-store) and revokes every session of that user. Staff accounts only (an active non-CUSTOMER role); customers use POST /auth/password/forgot. You cannot reset your own password here (use POST /auth/password/change). The user signs in with the temporary password and should change it.',
+        'Requires permission `user.manage`. Send `password` to choose the new password; without a body IAM generates one and returns it once (Cache-Control: no-store). Every session of that user ends at once. Staff accounts only (a role other than CUSTOMER); customers use POST /auth/password/forgot. You cannot reset your own password here (use POST /auth/password/change). The user signs in with it and should change it.',
     }),
+    ApiBody({ type: ResetUserPasswordRequestDto, required: false }),
     ApiSuccessResponse({ type: ResetUserPasswordResponseDto }),
-    ApiResponse({ status: 400, description: 'userId is not a UUID' }),
-    unauthorized,
-    forbidden('IAM_USER_STATUS_MANAGE'),
     ApiResponse({
-      status: 403,
-      description:
-        'message CANNOT_RESET_OWN_PASSWORD: the target is the caller',
+      status: 400,
+      description: 'userId is not a UUID, or a weak password',
     }),
+    unauthorized,
+    forbidden(
+      'user.manage. CANNOT_MANAGE_OWN_ACCOUNT: the target is the caller. ADMIN_ROLE_REQUIRED: the target is an Admin and the caller is not',
+    ),
     ApiResponse({ status: 404, description: 'User not found' }),
     ApiResponse({
       status: 409,
       description:
-        'message STAFF_ACCOUNT_REQUIRED: the user has no active staff role (customer or former staff)',
+        'message STAFF_ACCOUNT_REQUIRED: the user has no role other than CUSTOMER',
     }),
   );
 }
 
-export function ApiListUserRolesDocs() {
+export function ApiUpdateUserDocs() {
   return applyDecorators(
     bearer,
     ApiOperation({
-      summary: 'List active role assignments for one user',
+      summary: 'Change the name or email of a staff account',
       description:
-        'Requires permission `IAM_USER_READ`. Revoked rows are omitted.',
+        'Requires permission `user.manage`. Send fullName, email or both. Staff accounts only; customers use PATCH /me. A new email counts as verified, ends every session of the user and cancels a password reset link sent to the old one. A phone is changed only by its owner (PATCH /me).',
     }),
-    ApiSuccessResponse({ type: UserRoleAssignmentResponseDto, isArray: true }),
-    ApiResponse({ status: 400, description: 'userId is not a UUID' }),
+    ApiBody({ type: UpdateUserRequestDto }),
+    ApiSuccessResponse({ type: AdminUserResponseDto }),
+    ApiResponse({
+      status: 400,
+      description: 'Invalid value, unknown field, or nothing to change',
+    }),
     unauthorized,
-    forbidden('IAM_USER_READ'),
+    forbidden(
+      'user.manage. CANNOT_MANAGE_OWN_ACCOUNT: the target is the caller. ADMIN_ROLE_REQUIRED: the target is an Admin and the caller is not',
+    ),
     ApiResponse({ status: 404, description: 'User not found' }),
+    ApiResponse({
+      status: 409,
+      description:
+        'Email already in use, or message STAFF_ACCOUNT_REQUIRED: the user has no role other than CUSTOMER',
+    }),
   );
 }
 
@@ -137,17 +149,20 @@ export function ApiAssignUserRoleDocs() {
     bearer,
     ApiOperation({
       summary: 'Assign one role to a user',
-      description: 'Requires permission `IAM_USER_ROLE_ASSIGN`.',
+      description: 'Requires permission `role.manage`.',
     }),
     ApiBody({ type: AssignUserRoleRequestDto }),
-    ApiSuccessResponse({ type: AssignUserRoleResponseDto, status: 201 }),
+    ApiSuccessResponse({ type: UserRoleResponseDto, status: 201 }),
     ApiResponse({ status: 400, description: 'Invalid userId or roleCode' }),
     unauthorized,
-    forbidden('IAM_USER_ROLE_ASSIGN'),
+    forbidden(
+      'role.manage. ADMIN_ROLE_REQUIRED: only an Admin gives the ADMIN role. CUSTOMER_ROLE_NOT_MANUAL: customers get their role at registration',
+    ),
     ApiResponse({ status: 404, description: 'User or role not found' }),
     ApiResponse({
       status: 409,
-      description: 'Active assignment already exists',
+      description:
+        'The user already has the role. GUEST_CANNOT_HAVE_ROLE: the user is a guest.',
     }),
   );
 }
@@ -156,19 +171,22 @@ export function ApiRevokeUserRoleDocs() {
   return applyDecorators(
     bearer,
     ApiOperation({
-      summary: 'Revoke one active role assignment',
-      description: 'Requires permission `IAM_USER_ROLE_ASSIGN`.',
+      summary: 'Remove one role from a user',
+      description: 'Requires permission `role.manage`.',
     }),
-    ApiBody({ type: RevokeUserRoleRequestDto }),
-    ApiSuccessResponse({ type: RevokeUserRoleResponseDto }),
+    ApiSuccessResponse({ type: UserRoleResponseDto }),
     ApiResponse({ status: 400, description: 'Invalid userId or roleCode' }),
     unauthorized,
-    forbidden('IAM_USER_ROLE_ASSIGN'),
-    ApiResponse({ status: 404, description: 'User or role not found' }),
+    forbidden(
+      'role.manage. CANNOT_REVOKE_OWN_ROLE: the target is the caller. ADMIN_ROLE_REQUIRED: only an Admin removes the ADMIN role. CUSTOMER_ROLE_NOT_MANUAL: CUSTOMER is not removed by hand',
+    ),
+    ApiResponse({
+      status: 404,
+      description: 'Role not found, or the user does not have it',
+    }),
     ApiResponse({
       status: 409,
-      description:
-        'No active assignment, or ASSIGNMENT_CHANGED:<currentAssignmentId> when expectedAssignmentId is not the active assignment',
+      description: 'LAST_ACTIVE_ADMIN: the last active Admin keeps the role',
     }),
   );
 }
@@ -178,42 +196,21 @@ export function ApiUpdateUserStatusDocs() {
     bearer,
     ApiOperation({
       summary: 'Change a user account status',
-      description: 'Requires permission `IAM_USER_STATUS_MANAGE`.',
+      description: 'Requires permission `user.manage`.',
     }),
     ApiBody({ type: UpdateUserStatusRequestDto }),
     ApiSuccessResponse({ type: UserStatusResponseDto }),
     ApiResponse({
       status: 409,
       description:
-        'STATUS_CHANGED:<currentStatus> when expectedStatus differs from the current account status',
+        'STATUS_CHANGED:<currentStatus> when expectedStatus differs from the current account status. LAST_ACTIVE_ADMIN: nobody else could manage accounts.',
     }),
     ApiResponse({ status: 400, description: 'Invalid userId or status' }),
     unauthorized,
-    forbidden('IAM_USER_STATUS_MANAGE'),
+    forbidden(
+      'user.manage. CANNOT_MANAGE_OWN_ACCOUNT: the target is the caller. ADMIN_ROLE_REQUIRED: the target is an Admin and the caller is not',
+    ),
     ApiResponse({ status: 404, description: 'User not found' }),
-  );
-}
-
-export function ApiListUserSecurityAuditEventsDocs() {
-  return applyDecorators(
-    bearer,
-    ApiOperation({
-      summary: 'List security audit events for one user',
-      description: 'Requires permission `IAM_SECURITY_AUDIT_READ`.',
-    }),
-    ApiSuccessResponse({
-      type: SecurityAuditEventResponseDto,
-      isArray: true,
-      paginated: true,
-    }),
-    ApiResponse({ status: 400, description: 'Invalid userId, page, or limit' }),
-    unauthorized,
-    forbidden('IAM_SECURITY_AUDIT_READ'),
-    ApiResponse({ status: 404, description: 'User not found' }),
-    ApiResponse({
-      status: 503,
-      description: 'Audit store (Experience) is unavailable',
-    }),
   );
 }
 
@@ -222,12 +219,12 @@ export function ApiGetUserAuthorizationDocs() {
     bearer,
     ApiOperation({
       summary: 'Read one user effective authorization',
-      description: 'Requires permission `IAM_USER_READ`.',
+      description: 'Requires permission `user.manage`.',
     }),
     ApiSuccessResponse({ type: UserAuthorizationResponseDto }),
     ApiResponse({ status: 400, description: 'userId is not a UUID' }),
     unauthorized,
-    forbidden('IAM_USER_READ'),
+    forbidden('user.manage'),
     ApiResponse({ status: 404, description: 'User not found' }),
   );
 }

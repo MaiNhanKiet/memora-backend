@@ -11,9 +11,11 @@ INFRA_COMPOSE="${INFRA_COMPOSE:-${MEMORA_ROOT}/infra/compose.yaml}"
 BACKEND_COMPOSE="${BACKEND_COMPOSE:-${MEMORA_ROOT}/backend/compose.yaml}"
 RELEASE_ENV="${RELEASE_ENV:-${MEMORA_ROOT}/backend/release.env}"
 BACKUP_RETAIN_DAYS="${MEMORA_BACKUP_RETAIN_DAYS:-7}"
+# Database of V3. The old system used the same name; its database was removed from the server on 2026-12-31.
+MEMORA_DATABASE="memora"
 
 RESERVED_CONTAINERS=(memora-postgres memora-redis memora-api-gateway memora-iam-service)
-DOMAIN_CONTAINERS=(memora-commerce-service memora-operations-service memora-experience-service)
+DOMAIN_CONTAINERS=(memora-commerce-service memora-experience-service)
 RESERVED_VOLUMES=(memora-infra_pgdata memora-infra_redisdata)
 LEGACY_VOLUMES=(memora_pgdata memora_redisdata)
 
@@ -181,6 +183,28 @@ ghcr_login() {
   fi
 }
 
+database_of_url() {
+  local rest="${1##*@}"
+  rest="${rest#*/}"
+  printf '%s\n' "${rest%%\?*}"
+}
+
+# Every service of a release must open the database that release was built for. The settings files are
+# changed by hand.
+# Reads in a subshell: nothing of the settings files stays in this script.
+assert_secrets_database() {
+  local expected="$1"
+  local entry file variable url
+  for entry in iam:IAM_DATABASE_URL commerce:COMMERCE_DATABASE_URL experience:EXPERIENCE_DATABASE_URL; do
+    file="${MEMORA_SECRETS_DIR}/${entry%%:*}.env"
+    variable="${entry#*:}"
+    [[ "$variable" == "IAM_DATABASE_URL" || "${MEMORA_DOMAIN_SERVICES:-0}" == "1" ]] || continue
+    url="$(unset "$variable"; load_env_file "$file"; printf '%s' "${!variable:-}")"
+    [[ -n "$url" ]] || die "${file} has no ${variable}"
+    [[ "$(database_of_url "$url")" == "$expected" ]] || die "${variable} in ${file} names database '$(database_of_url "$url")', but this release needs '${expected}'"
+  done
+}
+
 assert_domain_database_url() {
   local url="$1"
   local expected_user="$2"
@@ -197,10 +221,8 @@ assert_domain_database_url() {
   [[ "$user" != "postgres" && "$user" != "memora" ]] || die "${label} runtime user must not be the bootstrap superuser"
   [[ "$user" == "$expected_user" ]] || die "${label} runtime user must be ${expected_user}"
   local hostport="${hostpath%%/*}"
-  local database="${hostpath#*/}"
-  database="${database%%\?*}"
   [[ "$hostport" == "postgres:5432" ]] || die "${label} host must be postgres:5432"
-  [[ "$database" == "memora" ]] || die "${label} database must be memora"
+  [[ "$(database_of_url "$url")" == "$MEMORA_DATABASE" ]] || die "${label} database must be ${MEMORA_DATABASE}"
 }
 
 write_release_env() {
@@ -209,16 +231,14 @@ write_release_env() {
   local iam="$3"
   local migrate="$4"
   local commerce="${5:-}"
-  local operations="${6:-}"
-  local experience="${7:-}"
+  local experience="${6:-}"
   validate_digest "$gateway" gateway
   validate_digest "$iam" iam
   validate_digest "$migrate" migrate
   local domain_services=0
-  if [[ -n "$commerce" || -n "$operations" || -n "$experience" ]]; then
-    [[ -n "$commerce" && -n "$operations" && -n "$experience" ]] || die "domain release requires commerce, operations, and experience digests"
+  if [[ -n "$commerce" || -n "$experience" ]]; then
+    [[ -n "$commerce" && -n "$experience" ]] || die "domain release requires commerce and experience digests"
     validate_digest "$commerce" commerce
-    validate_digest "$operations" operations
     validate_digest "$experience" experience
     domain_services=1
   fi
@@ -232,7 +252,6 @@ EOF
   if [[ "$domain_services" == "1" ]]; then
     cat >> "${RELEASE_ENV}" <<EOF
 COMMERCE_IMAGE=ghcr.io/mainhankiet/memora-commerce-service@${commerce}
-OPERATIONS_IMAGE=ghcr.io/mainhankiet/memora-operations-service@${operations}
 EXPERIENCE_IMAGE=ghcr.io/mainhankiet/memora-experience-service@${experience}
 EOF
   fi
@@ -250,13 +269,11 @@ record_release() {
   local migrate="$4"
   local kind="$5"
   local commerce="${6:-}"
-  local operations="${7:-}"
-  local experience="${8:-}"
+  local experience="${7:-}"
   local domain_services=0
-  if [[ -n "$commerce" || -n "$operations" || -n "$experience" ]]; then
-    [[ -n "$commerce" && -n "$operations" && -n "$experience" ]] || die "domain release requires commerce, operations, and experience digests"
+  if [[ -n "$commerce" || -n "$experience" ]]; then
+    [[ -n "$commerce" && -n "$experience" ]] || die "domain release requires commerce and experience digests"
     validate_digest "$commerce" commerce
-    validate_digest "$operations" operations
     validate_digest "$experience" experience
     domain_services=1
   fi
@@ -271,13 +288,13 @@ sha=${sha}
 gateway=${gateway}
 iam=${iam}
 migrate=${migrate}
+database=${MEMORA_DATABASE}
 domain_services=${domain_services}
 recorded_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 EOF
   if [[ "$domain_services" == "1" ]]; then
     cat >> "${MEMORA_STATE_DIR}/current-release" <<EOF
 commerce=${commerce}
-operations=${operations}
 experience=${experience}
 EOF
   fi

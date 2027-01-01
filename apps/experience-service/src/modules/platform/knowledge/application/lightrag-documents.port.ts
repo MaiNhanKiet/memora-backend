@@ -3,12 +3,6 @@ export interface IndexDocumentInput {
   readonly sourceKey: string;
   readonly contentType: string;
   readonly title: string;
-  readonly documentType: string;
-}
-
-export interface IndexDocumentResult {
-  /** `data.workspace` of the Python response. */
-  readonly workspace: string | undefined;
 }
 
 /**
@@ -27,9 +21,9 @@ export class LightragRequestError extends Error {
   }
 }
 
-/** Client of the memora-lightrag documents API (KNOW-INT). */
+/** Client of the memora-lightrag documents API. */
 export interface LightragDocumentsPort {
-  indexDocument(input: IndexDocumentInput): Promise<IndexDocumentResult>;
+  indexDocument(input: IndexDocumentInput): Promise<void>;
   /** Idempotent: a document the service does not know counts as removed. */
   removeDocument(docId: string): Promise<void>;
 }

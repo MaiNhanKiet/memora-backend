@@ -4,6 +4,7 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   Inject,
   Post,
@@ -31,6 +32,7 @@ import {
   ApiAcceptedDocs,
   ApiAuthSessionDocs,
   ApiChangePasswordDocs,
+  ApiConfirmRegistrationDocs,
   ApiLinkGoogleDocs,
   ApiUnlinkGoogleDocs,
   ApiCookieCsrfDocs,
@@ -49,6 +51,7 @@ import { ResendVerificationRequestDto } from '../dto/request/resend-verification
 import { ResetPasswordRequestDto } from '../dto/request/reset-password.request.dto';
 import type { AuthSessionResponseDto } from '../dto/response/auth-session.response.dto';
 import type { RegisterChallengeResponseDto } from '../dto/response/register-challenge.response.dto';
+import type { ResendVerificationResponseDto } from '../dto/response/resend-verification.response.dto';
 import { CsrfTokenResponseDto } from '../dto/response/csrf-token.response.dto';
 import {
   toAuthSessionHttp,
@@ -78,12 +81,14 @@ export class AuthController {
   @ApiRegisterChallengeDocs()
   async register(
     @Body() body: RegisterRequestDto,
+    @Headers('x-guest-access') guestAccessToken?: string,
   ): Promise<RegisterChallengeResponseDto> {
     return this.iam.register({
       fullName: body.fullName,
       email: body.email,
       password: body.password,
       ...(body.phone === undefined ? {} : { phone: body.phone }),
+      ...(guestAccessToken === undefined ? {} : { guestAccessToken }),
     });
   }
 
@@ -92,12 +97,15 @@ export class AuthController {
   @AuthRateLimit(10, 15)
   @HttpCode(200)
   @SuccessMessage('Registered')
-  @ApiAuthSessionDocs('Confirm registration with the emailed code')
+  @ApiConfirmRegistrationDocs()
   async confirmRegistration(
     @Body() body: ConfirmRegistrationRequestDto,
     @Res({ passthrough: true }) response: Response,
   ): Promise<AuthSessionResponseDto> {
-    const session = await this.iam.confirmRegistration(body.email, body.otp);
+    const session = await this.iam.confirmRegistration(
+      body.registrationId,
+      body.otp,
+    );
     this.cookies.attachSession(
       response,
       session.refreshCredential,
@@ -193,13 +201,15 @@ export class AuthController {
     return null;
   }
 
-  @Post('resend-verification')
+  @Post('register/resend')
   @Public()
   @AuthRateLimit(5, 15)
   @HttpCode(200)
   @ApiResendVerificationDocs()
-  resendVerification(@Body() body: ResendVerificationRequestDto) {
-    return this.iam.resendVerificationEmail(body.email);
+  resendVerification(
+    @Body() body: ResendVerificationRequestDto,
+  ): Promise<ResendVerificationResponseDto> {
+    return this.iam.resendVerificationEmail(body.registrationId);
   }
 
   @Post('password/change')

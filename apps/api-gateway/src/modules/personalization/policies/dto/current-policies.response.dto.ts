@@ -4,7 +4,7 @@ export class CurrentPoliciesResponseDto {
   @ApiProperty({
     example: 'v1',
     description:
-      'Consent policy version in force. Send it as policyVersion in PERSO-001.',
+      'Consent policy version in force. Send it as consentVersion in `POST /engraving-sources`.',
   })
   consentPolicyVersion!: string;
 

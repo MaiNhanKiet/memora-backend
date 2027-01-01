@@ -1,6 +1,5 @@
 import { Expose, Transform } from 'class-transformer';
 import {
-  IsBoolean,
   IsInt,
   IsOptional,
   IsString,
@@ -18,7 +17,6 @@ import {
   EnvPostgresUrl,
   EnvSecret,
   GrpcUrlConstraint,
-  parseEnvBoolean,
 } from '../validation/env-constraints';
 import { validateEnv } from '../validation/validate-env';
 import { loadEnvFile } from './load-env-file';
@@ -48,8 +46,6 @@ function optionalInt(value: unknown): unknown {
 }
 
 const isPresent = (_: unknown, value: unknown): boolean => value !== undefined;
-
-export const EXPERIENCE_DATABASE_NAME = 'memora';
 
 export const EXPERIENCE_OWNED_SCHEMAS = ['memory', 'platform'] as const;
 
@@ -103,54 +99,8 @@ export class ExperienceEnvironment extends NodeEnvironment {
   @EnvSecret(32)
   EXPERIENCE_INTERNAL_GRPC_SECRET!: string;
 
-  // Knowledge documents (F-11, KNOW-001..007). Everything below is optional so the other
-  // Experience features keep booting without it. Unset knowledge settings answer 503 on use.
-  @Expose()
-  @Transform(({ value }: { value: unknown }) => optionalText(value))
-  @ValidateIf(isPresent)
-  @IsString()
-  @Matches(HTTP_URL_PATTERN, { message: 'must be an absolute http(s) URL' })
-  EXPERIENCE_KNOWLEDGE_S3_ENDPOINT?: string;
-
-  // Optional host used only to sign browser-reachable presigned URLs.
-  @Expose()
-  @Transform(({ value }: { value: unknown }) => optionalText(value))
-  @ValidateIf(isPresent)
-  @IsString()
-  @Matches(HTTP_URL_PATTERN, { message: 'must be an absolute http(s) URL' })
-  EXPERIENCE_KNOWLEDGE_S3_PUBLIC_ENDPOINT?: string;
-
-  @Expose()
-  @Transform(({ value }: { value: unknown }) => optionalText(value))
-  @ValidateIf(isPresent)
-  @IsString()
-  @MinLength(1)
-  EXPERIENCE_KNOWLEDGE_S3_REGION?: string;
-
-  @Expose()
-  @Transform(({ value }: { value: unknown }) => optionalText(value))
-  @ValidateIf(isPresent)
-  @IsString()
-  @Matches(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/, {
-    message: 'must be a valid bucket name',
-  })
-  EXPERIENCE_KNOWLEDGE_S3_BUCKET?: string;
-
-  @Expose()
-  @Transform(({ value }: { value: unknown }) => optionalText(value))
-  @ValidateIf(isPresent)
-  @IsString()
-  @MinLength(1)
-  EXPERIENCE_KNOWLEDGE_S3_ACCESS_KEY_ID?: string;
-
-  @Expose()
-  @Transform(({ value }: { value: unknown }) => optionalText(value))
-  @ValidateIf(isPresent)
-  @IsString()
-  @MinLength(1)
-  EXPERIENCE_KNOWLEDGE_S3_SECRET_ACCESS_KEY?: string;
-
-  // Python memora-lightrag service (documents index/remove).
+  // Python memora-lightrag service (documents index/remove, chat). Everything of it is optional, so
+  // the other Experience features keep booting without it.
   @Expose()
   @Transform(({ value }: { value: unknown }) => optionalText(value))
   @ValidateIf(isPresent)
@@ -193,18 +143,6 @@ export class ExperienceEnvironment extends NodeEnvironment {
   // D-AI-02 phase 2). Optional: without both, the chat answers without product data.
   @Expose()
   @Transform(({ value }: { value: unknown }) => optionalText(value))
-  @IsOptional()
-  @Validate(GrpcUrlConstraint)
-  OPERATIONS_GRPC_URL?: string;
-
-  @Expose()
-  @Transform(({ value }: { value: unknown }) => optionalText(value))
-  @IsOptional()
-  @EnvSecret(32)
-  OPERATIONS_INTERNAL_GRPC_SECRET?: string;
-
-  @Expose()
-  @Transform(({ value }: { value: unknown }) => optionalText(value))
   @ValidateIf(isPresent)
   @Validate(GrpcUrlConstraint)
   COMMERCE_GRPC_URL?: string;
@@ -227,14 +165,6 @@ export class ExperienceEnvironment extends NodeEnvironment {
   @IsOptional()
   @EnvSecret(32)
   IAM_INTERNAL_GRPC_SECRET?: string;
-
-  // HMAC key of the signed upload token (D-AI-06). Never reuse another secret.
-  @Expose()
-  @Transform(({ value }: { value: unknown }) => optionalText(value))
-  @ValidateIf(isPresent)
-  @IsString()
-  @MinLength(32)
-  EXPERIENCE_KNOWLEDGE_UPLOAD_TOKEN_SECRET?: string;
 
   @Expose()
   @Transform(({ value }: { value: unknown }) => optionalText(value))
@@ -278,8 +208,8 @@ export class ExperienceEnvironment extends NodeEnvironment {
   @MinLength(1)
   EXPERIENCE_OBJECT_STORAGE_SECRET_ACCESS_KEY?: string;
 
-  // Email notifications (backlog 3.11). All optional: without the Resend key or sender the
-  // notification rows are marked FAILED (EMAIL_NOT_CONFIGURED) instead of being sent.
+  // Notification emails. All optional: without the key, the sender, the web origin or IAM (which
+  // knows the address) no email is sent; the notices still reach the app.
   @Expose()
   @Transform(({ value }: { value: unknown }) => optionalText(value))
   @ValidateIf(isPresent)
@@ -294,6 +224,14 @@ export class ExperienceEnvironment extends NodeEnvironment {
   @MinLength(3)
   EXPERIENCE_EMAIL_FROM?: string;
 
+  // Resend template with the variables TITLE, BODY and LINK_URL; default memora-notification.
+  @Expose()
+  @Transform(({ value }: { value: unknown }) => optionalText(value))
+  @ValidateIf(isPresent)
+  @IsString()
+  @Matches(/^[A-Za-z0-9_-]{1,100}$/, { message: 'must be a template id' })
+  EXPERIENCE_RESEND_TEMPLATE_NOTIFICATION?: string;
+
   // Absolute web origin used to build links in emails (a relative actionPath is appended).
   @Expose()
   @Transform(({ value }: { value: unknown }) => optionalText(value))
@@ -301,22 +239,6 @@ export class ExperienceEnvironment extends NodeEnvironment {
   @IsString()
   @Matches(HTTP_URL_PATTERN, { message: 'must be an absolute http(s) URL' })
   EXPERIENCE_NOTIFICATION_WEB_BASE_URL?: string;
-
-  // Mobile push through FCM (plan notification-realtime-push, decision N5). Off by default; with
-  // the flag off, or without a readable service account file, no PUSH delivery is created and
-  // Firebase is never initialised.
-  @Expose()
-  @Transform(({ value }: { value: unknown }) => parseEnvBoolean(value))
-  @IsBoolean()
-  PUSH_ENABLED!: boolean;
-
-  // Path of the Firebase service account JSON (a mounted secret file, never baked into the image).
-  @Expose()
-  @Transform(({ value }: { value: unknown }) => optionalText(value))
-  @ValidateIf(isPresent)
-  @IsString()
-  @MinLength(1)
-  FIREBASE_SERVICE_ACCOUNT_FILE?: string;
 }
 
 export const DEFAULT_LIGHTRAG_ANALYZE_TIMEOUT_MS = 5500;
@@ -330,12 +252,6 @@ export interface ExperienceEnv {
   EXPERIENCE_HEALTH_PORT: number;
   EXPERIENCE_DATABASE_URL: string;
   EXPERIENCE_INTERNAL_GRPC_SECRET: string;
-  EXPERIENCE_KNOWLEDGE_S3_ENDPOINT: string | undefined;
-  EXPERIENCE_KNOWLEDGE_S3_PUBLIC_ENDPOINT: string | undefined;
-  EXPERIENCE_KNOWLEDGE_S3_REGION: string;
-  EXPERIENCE_KNOWLEDGE_S3_BUCKET: string;
-  EXPERIENCE_KNOWLEDGE_S3_ACCESS_KEY_ID: string | undefined;
-  EXPERIENCE_KNOWLEDGE_S3_SECRET_ACCESS_KEY: string | undefined;
   EXPERIENCE_LIGHTRAG_URL: string | undefined;
   EXPERIENCE_LIGHTRAG_SECRET: string | undefined;
   EXPERIENCE_LIGHTRAG_INDEX_TIMEOUT_MS: number;
@@ -345,11 +261,8 @@ export interface ExperienceEnv {
   COMMERCE_INTERNAL_GRPC_SECRET: string | undefined;
   IAM_GRPC_URL?: string;
   IAM_INTERNAL_GRPC_SECRET?: string;
-  EXPERIENCE_KNOWLEDGE_UPLOAD_TOKEN_SECRET: string | undefined;
   /** Shared BullMQ Redis (QUEUE_REDIS_*). Undefined when QUEUE_REDIS_HOST is not set. */
   knowledgeQueue: QueueRedisEnv | undefined;
-  OPERATIONS_GRPC_URL?: string;
-  OPERATIONS_INTERNAL_GRPC_SECRET?: string;
   EXPERIENCE_OBJECT_STORAGE_ENDPOINT?: string;
   EXPERIENCE_OBJECT_STORAGE_PUBLIC_ENDPOINT?: string;
   EXPERIENCE_OBJECT_STORAGE_REGION?: string;
@@ -358,9 +271,8 @@ export interface ExperienceEnv {
   EXPERIENCE_OBJECT_STORAGE_SECRET_ACCESS_KEY?: string;
   EXPERIENCE_RESEND_API_KEY?: string;
   EXPERIENCE_EMAIL_FROM?: string;
+  EXPERIENCE_RESEND_TEMPLATE_NOTIFICATION: string;
   EXPERIENCE_NOTIFICATION_WEB_BASE_URL?: string;
-  PUSH_ENABLED: boolean;
-  FIREBASE_SERVICE_ACCOUNT_FILE?: string;
 }
 
 export function validateExperienceEnv(
@@ -393,26 +305,16 @@ export function validateExperienceEnv(
     ),
     EXPERIENCE_OBJECT_STORAGE_BUCKET: defaultText(
       source.EXPERIENCE_OBJECT_STORAGE_BUCKET,
-      'memora-memory',
+      'memora-files',
     ),
-    PUSH_ENABLED: defaultText(source.PUSH_ENABLED, 'false'),
   });
-  assertKnowledgeGroupsTogether(validated);
+  assertPairsTogether(validated);
   if (
     Boolean(validated.IAM_GRPC_URL) !==
     Boolean(validated.IAM_INTERNAL_GRPC_SECRET)
   ) {
     throw new Error(
-      'Experience Memory OTP requires IAM_GRPC_URL and IAM_INTERNAL_GRPC_SECRET together',
-    );
-  }
-  if (
-    (validated.OPERATIONS_GRPC_URL &&
-      !validated.OPERATIONS_INTERNAL_GRPC_SECRET) ||
-    (validated.COMMERCE_GRPC_URL && !validated.COMMERCE_INTERNAL_GRPC_SECRET)
-  ) {
-    throw new Error(
-      'Configured Memory activation gRPC targets require their internal secrets',
+      'Environment validation failed: IAM_GRPC_URL and IAM_INTERNAL_GRPC_SECRET must be set together',
     );
   }
   assertExperienceDatabaseUrl(
@@ -427,18 +329,6 @@ export function validateExperienceEnv(
     EXPERIENCE_HEALTH_PORT: validated.EXPERIENCE_HEALTH_PORT,
     EXPERIENCE_DATABASE_URL: validated.EXPERIENCE_DATABASE_URL,
     EXPERIENCE_INTERNAL_GRPC_SECRET: validated.EXPERIENCE_INTERNAL_GRPC_SECRET,
-    EXPERIENCE_KNOWLEDGE_S3_ENDPOINT:
-      validated.EXPERIENCE_KNOWLEDGE_S3_ENDPOINT,
-    EXPERIENCE_KNOWLEDGE_S3_PUBLIC_ENDPOINT:
-      validated.EXPERIENCE_KNOWLEDGE_S3_PUBLIC_ENDPOINT,
-    EXPERIENCE_KNOWLEDGE_S3_REGION:
-      validated.EXPERIENCE_KNOWLEDGE_S3_REGION ?? 'garage',
-    EXPERIENCE_KNOWLEDGE_S3_BUCKET:
-      validated.EXPERIENCE_KNOWLEDGE_S3_BUCKET ?? 'memora-knowledge',
-    EXPERIENCE_KNOWLEDGE_S3_ACCESS_KEY_ID:
-      validated.EXPERIENCE_KNOWLEDGE_S3_ACCESS_KEY_ID,
-    EXPERIENCE_KNOWLEDGE_S3_SECRET_ACCESS_KEY:
-      validated.EXPERIENCE_KNOWLEDGE_S3_SECRET_ACCESS_KEY,
     EXPERIENCE_LIGHTRAG_URL: validated.EXPERIENCE_LIGHTRAG_URL,
     EXPERIENCE_LIGHTRAG_SECRET: validated.EXPERIENCE_LIGHTRAG_SECRET,
     EXPERIENCE_LIGHTRAG_INDEX_TIMEOUT_MS:
@@ -451,11 +341,7 @@ export function validateExperienceEnv(
     COMMERCE_INTERNAL_GRPC_SECRET: validated.COMMERCE_INTERNAL_GRPC_SECRET,
     IAM_GRPC_URL: validated.IAM_GRPC_URL,
     IAM_INTERNAL_GRPC_SECRET: validated.IAM_INTERNAL_GRPC_SECRET,
-    EXPERIENCE_KNOWLEDGE_UPLOAD_TOKEN_SECRET:
-      validated.EXPERIENCE_KNOWLEDGE_UPLOAD_TOKEN_SECRET,
     knowledgeQueue: readKnowledgeQueue(source),
-    OPERATIONS_GRPC_URL: validated.OPERATIONS_GRPC_URL,
-    OPERATIONS_INTERNAL_GRPC_SECRET: validated.OPERATIONS_INTERNAL_GRPC_SECRET,
     EXPERIENCE_OBJECT_STORAGE_ENDPOINT:
       validated.EXPERIENCE_OBJECT_STORAGE_ENDPOINT,
     EXPERIENCE_OBJECT_STORAGE_PUBLIC_ENDPOINT:
@@ -470,17 +356,18 @@ export function validateExperienceEnv(
       validated.EXPERIENCE_OBJECT_STORAGE_SECRET_ACCESS_KEY,
     EXPERIENCE_RESEND_API_KEY: validated.EXPERIENCE_RESEND_API_KEY,
     EXPERIENCE_EMAIL_FROM: validated.EXPERIENCE_EMAIL_FROM,
+    EXPERIENCE_RESEND_TEMPLATE_NOTIFICATION:
+      validated.EXPERIENCE_RESEND_TEMPLATE_NOTIFICATION ??
+      'memora-notification',
     EXPERIENCE_NOTIFICATION_WEB_BASE_URL:
       validated.EXPERIENCE_NOTIFICATION_WEB_BASE_URL?.replace(/\/+$/, ''),
-    PUSH_ENABLED: validated.PUSH_ENABLED,
-    FIREBASE_SERVICE_ACCOUNT_FILE: validated.FIREBASE_SERVICE_ACCOUNT_FILE,
   };
 }
 
 /**
- * The knowledge queue is optional: QUEUE_REDIS_HOST unset leaves Experience bootable and
- * knowledge activation answers 503. Once the host is set, the whole QUEUE_REDIS_* group is
- * validated (same names and defaults as Operations), so a half-set group fails at boot.
+ * The knowledge queue is optional: QUEUE_REDIS_HOST unset leaves Experience bootable and adding or
+ * activating a knowledge document answers 503. Once the host is set, the whole QUEUE_REDIS_* group
+ * is validated (same names and defaults as Commerce), so a half-set group fails at boot.
  */
 function readKnowledgeQueue(
   source: NodeJS.ProcessEnv | Record<string, unknown>,
@@ -492,21 +379,8 @@ function readKnowledgeQueue(
   return validateQueueRedisEnv(source);
 }
 
-/** S3 and LightRAG settings only make sense as a group; a half-set group is a mistake. */
-function assertKnowledgeGroupsTogether(env: ExperienceEnvironment): void {
-  const s3 = [
-    env.EXPERIENCE_KNOWLEDGE_S3_ENDPOINT,
-    env.EXPERIENCE_KNOWLEDGE_S3_ACCESS_KEY_ID,
-    env.EXPERIENCE_KNOWLEDGE_S3_SECRET_ACCESS_KEY,
-  ];
-  if (
-    s3.some((value) => value !== undefined) &&
-    s3.some((value) => value === undefined)
-  ) {
-    throw new Error(
-      'Environment validation failed: EXPERIENCE_KNOWLEDGE_S3_ENDPOINT, EXPERIENCE_KNOWLEDGE_S3_ACCESS_KEY_ID and EXPERIENCE_KNOWLEDGE_S3_SECRET_ACCESS_KEY must be set together',
-    );
-  }
+/** These settings only make sense in pairs; half a pair is a mistake. */
+function assertPairsTogether(env: ExperienceEnvironment): void {
   if (
     (env.COMMERCE_GRPC_URL === undefined) !==
     (env.COMMERCE_INTERNAL_GRPC_SECRET === undefined)
@@ -540,12 +414,6 @@ export const experienceConfig = registerAs('experience', () => {
     healthPort: env.EXPERIENCE_HEALTH_PORT,
     databaseUrl: env.EXPERIENCE_DATABASE_URL,
     internalGrpcSecret: env.EXPERIENCE_INTERNAL_GRPC_SECRET,
-    knowledgeS3Endpoint: env.EXPERIENCE_KNOWLEDGE_S3_ENDPOINT,
-    knowledgeS3PublicEndpoint: env.EXPERIENCE_KNOWLEDGE_S3_PUBLIC_ENDPOINT,
-    knowledgeS3Region: env.EXPERIENCE_KNOWLEDGE_S3_REGION,
-    knowledgeS3Bucket: env.EXPERIENCE_KNOWLEDGE_S3_BUCKET,
-    knowledgeS3AccessKeyId: env.EXPERIENCE_KNOWLEDGE_S3_ACCESS_KEY_ID,
-    knowledgeS3SecretAccessKey: env.EXPERIENCE_KNOWLEDGE_S3_SECRET_ACCESS_KEY,
     lightragUrl: env.EXPERIENCE_LIGHTRAG_URL,
     lightragSecret: env.EXPERIENCE_LIGHTRAG_SECRET,
     lightragIndexTimeoutMs: env.EXPERIENCE_LIGHTRAG_INDEX_TIMEOUT_MS,
@@ -555,37 +423,19 @@ export const experienceConfig = registerAs('experience', () => {
     commerceInternalGrpcSecret: env.COMMERCE_INTERNAL_GRPC_SECRET,
     iamGrpcUrl: env.IAM_GRPC_URL,
     iamInternalGrpcSecret: env.IAM_INTERNAL_GRPC_SECRET,
-    knowledgeUploadTokenSecret: env.EXPERIENCE_KNOWLEDGE_UPLOAD_TOKEN_SECRET,
     knowledgeQueue: env.knowledgeQueue,
-    memoryActivation: {
-      fulfillment:
-        env.OPERATIONS_GRPC_URL && env.OPERATIONS_INTERNAL_GRPC_SECRET
-          ? {
-              url: env.OPERATIONS_GRPC_URL,
-              secret: env.OPERATIONS_INTERNAL_GRPC_SECRET,
-            }
-          : undefined,
-      ordering:
-        env.COMMERCE_GRPC_URL && env.COMMERCE_INTERNAL_GRPC_SECRET
-          ? {
-              url: env.COMMERCE_GRPC_URL,
-              secret: env.COMMERCE_INTERNAL_GRPC_SECRET,
-            }
-          : undefined,
-    },
     storage: {
       endpoint: env.EXPERIENCE_OBJECT_STORAGE_ENDPOINT,
       publicEndpoint: env.EXPERIENCE_OBJECT_STORAGE_PUBLIC_ENDPOINT,
       region: env.EXPERIENCE_OBJECT_STORAGE_REGION ?? 'garage',
-      bucket: env.EXPERIENCE_OBJECT_STORAGE_BUCKET ?? 'memora-memory',
+      bucket: env.EXPERIENCE_OBJECT_STORAGE_BUCKET ?? 'memora-files',
       accessKeyId: env.EXPERIENCE_OBJECT_STORAGE_ACCESS_KEY_ID,
       secretAccessKey: env.EXPERIENCE_OBJECT_STORAGE_SECRET_ACCESS_KEY,
     },
     resendApiKey: env.EXPERIENCE_RESEND_API_KEY,
     emailFrom: env.EXPERIENCE_EMAIL_FROM,
+    notificationTemplateId: env.EXPERIENCE_RESEND_TEMPLATE_NOTIFICATION,
     notificationWebBaseUrl: env.EXPERIENCE_NOTIFICATION_WEB_BASE_URL,
-    pushEnabled: env.PUSH_ENABLED,
-    firebaseServiceAccountFile: env.FIREBASE_SERVICE_ACCOUNT_FILE,
   };
 });
 
@@ -603,9 +453,9 @@ export function assertExperienceDatabaseUrl(
   const database = decodeURIComponent(
     parsed.pathname.replace(/^\/+|\/+$/g, ''),
   );
-  if (database !== EXPERIENCE_DATABASE_NAME) {
+  if (database === '') {
     throw new Error(
-      'Environment validation failed: EXPERIENCE_DATABASE_URL: must use database memora',
+      'Environment validation failed: EXPERIENCE_DATABASE_URL: must name a database',
     );
   }
 

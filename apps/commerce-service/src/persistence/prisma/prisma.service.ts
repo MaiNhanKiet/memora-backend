@@ -1,10 +1,10 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../../../generated/prisma/client';
-import { CommerceDatabaseService } from './commerce-database.service';
+import { CommerceDatabaseService } from '../commerce-database.service';
 
 /**
- * Prisma client for commerce-service repositories (infrastructure layer only).
+ * Prisma client of the V3 database for commerce-service repositories (infrastructure layer only).
  * It reuses the service pool owned by CommerceDatabaseService, so there is one pool
  * per process. It does not connect at startup: the first query connects, and
  * /health/ready reports a database outage instead of crashing the process.

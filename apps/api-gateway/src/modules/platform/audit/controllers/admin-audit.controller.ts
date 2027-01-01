@@ -1,4 +1,4 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Controller, Get, Header, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { RequirePermissions } from '@app/auth';
 import type { AuthenticatedPrincipal } from '@app/auth';
@@ -22,7 +22,8 @@ export class AdminAuditController {
   // [PLATF-017] GET /api/v1/admin/audit-logs
   // ---------------------------------------------------------------------------
   @Get()
-  @RequirePermissions(PERMISSIONS.IAM_SECURITY_AUDIT_READ)
+  @RequirePermissions(PERMISSIONS.AUDIT_READ)
+  @Header('Cache-Control', 'private, no-store')
   @ApiListAuditLogsDocs()
   async listAuditLogs(
     @Query() query: ListAuditLogsQueryDto,

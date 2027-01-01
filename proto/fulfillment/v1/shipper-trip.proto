@@ -1,0 +1,129 @@
+syntax = "proto3";
+
+package memora.fulfillment.v1;
+
+import "common/v1/actor.proto";
+
+// What a shipper does with the own trips (docs/plans/active/fulfillment-v3.md, section 5). Moments are
+// ISO 8601, days YYYY-MM-DD. The actor is the shipper: the trip of somebody else is not found.
+// Errors carry a stable code as the message: SHIPPER_TRIP_REASONS in
+// libs/contracts/src/fulfillment/shipper-trip.grpc.ts.
+
+// The Gateway has checked `delivery.execute`. Every change answers with the trip as it is now, and can be
+// sent again: the same answer.
+service ShipperTripService {
+  rpc ListShipperTrips (ShipperTripListRequest) returns (ShipperTripListResponse);
+  rpc GetShipperTrip (ShipperTripRequest) returns (ShipperTripDetail);
+  // The shipper has every parcel and leaves the store.
+  rpc StartTrip (ShipperTripStartRequest) returns (ShipperTripDetail);
+  // Before the start: a parcel is missing or damaged. Only tells the Manager.
+  rpc ReportParcelIssue (ParcelIssueRequest) returns (ShipperTripDetail);
+  rpc AnnounceArrival (ArrivalSoonRequest) returns (ShipperTripDetail);
+  // The recipient gave the code, so the order is over and the warranty starts.
+  rpc CompleteDelivery (DeliveryCompleteRequest) returns (ShipperTripDetail);
+  rpc FailDelivery (DeliveryFailRequest) returns (ShipperTripDetail);
+}
+
+message ShipperTrip {
+  string trip_id = 1;
+  string trip_code = 2;
+  string trip_date = 3;
+  // MORNING, AFTERNOON.
+  string shift = 4;
+  // PUBLISHED, IN_PROGRESS, CLOSED.
+  string status = 5;
+  int32 stop_count = 6;
+  // Delivered, failed or rejected.
+  int32 done_count = 7;
+  string starts_at = 8;
+  string back_by = 9;
+  optional string started_at = 10;
+  optional string closed_at = 11;
+}
+
+message ShipperStop {
+  int32 stop_no = 1;
+  string delivery_id = 2;
+  string order_id = 3;
+  string order_code = 4;
+  string recipient_name = 5;
+  // From here to `lng`: only until the trip is closed.
+  optional string recipient_phone = 6;
+  optional string address = 7;
+  optional string address_note = 8;
+  optional double lat = 9;
+  optional double lng = 10;
+  // What the customer was told.
+  optional string estimated_from = 11;
+  optional string estimated_to = 12;
+  int32 ring_count = 13;
+  // As OrderDelivery.status.
+  string status = 14;
+  optional string delivered_at = 15;
+  optional string failure_reason = 16;
+  // The Manager has the rings back.
+  optional string returned_at = 17;
+  // What this shipper said about the parcel before the start.
+  optional string parcel_issue = 18;
+  optional string parcel_issue_at = 19;
+  // The Manager wrote down that the rings are lost. Instead of returned_at.
+  optional string lost_at = 20;
+  // When the customer was told that the shipper is nearly there.
+  optional string arriving_told_at = 21;
+}
+
+message ShipperTripDetail {
+  ShipperTrip trip = 1;
+  repeated ShipperStop stops = 2;
+}
+
+message ShipperTripListRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  // NOW (default): published or on the way. HISTORY: closed in the last 30 days.
+  optional string scope = 2;
+}
+
+message ShipperTripListResponse {
+  repeated ShipperTrip items = 1;
+}
+
+message ShipperTripRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string trip_id = 2;
+}
+
+message ShipperTripStartRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string trip_id = 2;
+  // Exactly the orders of the trip.
+  repeated string order_ids = 3;
+}
+
+message ParcelIssueRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string delivery_id = 2;
+  string note = 3;
+}
+
+message ArrivalSoonRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string delivery_id = 2;
+  optional int32 minutes = 3;
+}
+
+message DeliveryCompleteRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string delivery_id = 2;
+  string code = 3;
+}
+
+message DeliveryFailRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string delivery_id = 2;
+  // FAILED, REJECTED.
+  string result = 3;
+  // NOT_DELIVERED_REASONS in the contracts.
+  string reason = 4;
+  optional string note = 5;
+  optional string evidence_asset_id = 6;
+}

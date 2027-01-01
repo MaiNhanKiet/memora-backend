@@ -1,12 +1,15 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { USER_STATUSES, type UserStatus } from '@app/contracts';
 import { IsIn, IsOptional } from 'class-validator';
 
-const USER_STATUSES = ['ACTIVE', 'LOCKED', 'DISABLED'] as const;
-
 export class UpdateUserStatusRequestDto {
-  @ApiProperty({ enum: USER_STATUSES })
+  @ApiProperty({
+    enum: USER_STATUSES,
+    description:
+      'INACTIVE: left the company, keeps the roles. LOCKED: blocked. Both end every session at once.',
+  })
   @IsIn(USER_STATUSES)
-  status!: (typeof USER_STATUSES)[number];
+  status!: UserStatus;
 
   @ApiPropertyOptional({
     enum: USER_STATUSES,
@@ -15,5 +18,5 @@ export class UpdateUserStatusRequestDto {
   })
   @IsOptional()
   @IsIn(USER_STATUSES)
-  expectedStatus?: (typeof USER_STATUSES)[number];
+  expectedStatus?: UserStatus;
 }

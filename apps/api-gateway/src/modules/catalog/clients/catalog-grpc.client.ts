@@ -1,74 +1,46 @@
 import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ClientGrpc } from '@nestjs/microservices';
-import type {
-  ArchiveTemplateRequest,
-  CatalogServiceClient,
-  CreateGemstoneOptionRequest,
-  CreateMaterialRequest,
-  CreateTemplateGalleryUploadUrlsRequest,
-  CreateTemplateGalleryUploadUrlsResponse,
-  CreateTemplateRequest,
-  CollectionDetailResponse,
-  CreateVariantRequest,
-  GetCollectionByCodeRequest,
-  ListCollectionsRequest,
-  ListCollectionsResponse,
-  GemstoneOptionResponse,
-  GetAdminTemplateByIdRequest,
-  GetResizePoliciesRequest,
-  GetTemplate3DAssetsRequest,
-  GetTemplateByIdRequest,
-  GetTemplateConfigurationOptionsRequest,
-  ListGemstoneOptionsRequest,
-  ListAdminTemplatesRequest,
-  ListGemstoneOptionsResponse,
-  ListGemstoneSlotsRequest,
-  ListGemstoneSlotsResponse,
-  ListMaterialsRequest,
-  ListMaterialsResponse,
-  ListTemplatesRequest,
-  ListTemplatesResponse,
-  ListTemplateVariantsRequest,
-  ListTemplateVariantsResponse,
-  MaterialResponse,
-  PublishTemplateRequest,
-  ReplaceTemplateGalleryRequest,
-  AdminGemstoneLayoutResponse,
-  GetAdminGemstoneLayoutRequest,
-  TemplateLifecycleRequest,
-  ReplaceGemstoneLayoutRequest,
-  ApplyPendingTemplateGlbRequest,
-  CreateTemplateGlbUploadUrlRequest,
-  GetPendingTemplateGlbRequest,
-  RegisterTemplateGlbRequest,
-  RegisterTemplateGlbResponse,
-  TemplateGlbUpload,
-  TemplateGlbUploadUrl,
-  ResizePoliciesResponse,
-  Template3DAssetsResponse,
-  TemplateConfigurationOptionsResponse,
-  TemplateResponse,
-  TemplateVariantResponse,
-  UpdateCompatibilitiesRequest,
-  UpdateCompatibilitiesResponse,
-  UpdateMaterialRequest,
-  UpdateResizePoliciesRequest,
-  UpdateTemplateRequest,
-  UpdateVariantRequest,
-  ValidateConfigurationRequest,
-  ValidateConfigurationResponse,
+import {
+  CATALOG_ADMIN_SERVICE_NAME,
+  CATALOG_BROWSE_SERVICE_NAME,
+  CATALOG_PACKAGE,
+  CATALOG_REASONS,
+  type CatalogAdminServiceClient,
+  type CatalogAdminServiceGrpcController,
+  type CatalogBrowseServiceClient,
+  type CatalogBrowseServiceGrpcController,
 } from '@app/contracts';
-import { DomainGrpcClient } from '../../../common/grpc/domain-grpc';
+import {
+  DomainGrpcClient,
+  domainGrpcClientOptions,
+} from '../../../common/grpc/domain-grpc';
 
-export const COMMERCE_CATALOG_GRPC_CLIENT = 'COMMERCE_CATALOG_GRPC_CLIENT';
+const COMMERCE_CATALOG_GRPC_CLIENT = 'COMMERCE_CATALOG_GRPC_CLIENT';
+
+/** Templates and batches of variants also wait for the checks of their files. */
+const FILE_CHECK_TIMEOUT_MS = 30_000;
+
+export function commerceCatalogGrpcClientOptions() {
+  return domainGrpcClientOptions({
+    name: COMMERCE_CATALOG_GRPC_CLIENT,
+    urlConfigKey: 'apiGateway.commerceGrpcUrl',
+    protoPackage: CATALOG_PACKAGE,
+    protoFile: 'catalog/v1/catalog.proto',
+    optional: true,
+  });
+}
+
+type Browse = CatalogBrowseServiceGrpcController;
+type Admin = CatalogAdminServiceGrpcController;
 
 @Injectable()
 export class CatalogGrpcClient
   extends DomainGrpcClient
   implements OnModuleInit
 {
-  private catalogService!: CatalogServiceClient;
+  private browseService!: CatalogBrowseServiceClient;
+  private adminService!: CatalogAdminServiceClient;
 
   constructor(
     @Inject(COMMERCE_CATALOG_GRPC_CLIENT)
@@ -77,270 +49,116 @@ export class CatalogGrpcClient
   ) {
     super(configService, 'apiGateway.commerceInternalGrpcSecret', {
       optional: true,
+      outageReasons: [CATALOG_REASONS.ASSET_CHECK_UNAVAILABLE],
     });
   }
 
   onModuleInit(): void {
-    this.catalogService =
-      this.grpcClient.getService<CatalogServiceClient>('CatalogService');
+    this.browseService = this.grpcClient.getService(
+      CATALOG_BROWSE_SERVICE_NAME,
+    );
+    this.adminService = this.grpcClient.getService(CATALOG_ADMIN_SERVICE_NAME);
   }
 
-  listTemplates(request: ListTemplatesRequest): Promise<ListTemplatesResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.listTemplates(request, metadata),
-    );
-  }
+  /** What a customer may see: only what is on sale. */
+  readonly browse: Browse = {
+    listTemplates: (request) =>
+      this.unary((metadata) =>
+        this.browseService.listTemplates(request, metadata),
+      ),
+    getTemplate: (request) =>
+      this.unary((metadata) =>
+        this.browseService.getTemplate(request, metadata),
+      ),
+    listTemplateVariants: (request) =>
+      this.unary((metadata) =>
+        this.browseService.listTemplateVariants(request, metadata),
+      ),
+    listMaterials: (request) =>
+      this.unary((metadata) =>
+        this.browseService.listMaterials(request, metadata),
+      ),
+    listRingSizes: (request) =>
+      this.unary((metadata) =>
+        this.browseService.listRingSizes(request, metadata),
+      ),
+    listGemstones: (request) =>
+      this.unary((metadata) =>
+        this.browseService.listGemstones(request, metadata),
+      ),
+    checkConfiguration: (request) =>
+      this.unary((metadata) =>
+        this.browseService.checkConfiguration(request, metadata),
+      ),
+  };
 
-  listAdminTemplates(
-    request: ListAdminTemplatesRequest,
-  ): Promise<ListTemplatesResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.listAdminTemplates(request, metadata),
-    );
-  }
-
-  getAdminTemplateById(
-    request: GetAdminTemplateByIdRequest,
-  ): Promise<TemplateResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.getAdminTemplateById(request, metadata),
-    );
-  }
-
-  getTemplateById(request: GetTemplateByIdRequest): Promise<TemplateResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.getTemplateById(request, metadata),
-    );
-  }
-
-  getTemplateConfigurationOptions(
-    request: GetTemplateConfigurationOptionsRequest,
-  ): Promise<TemplateConfigurationOptionsResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.getTemplateConfigurationOptions(request, metadata),
-    );
-  }
-
-  getTemplate3DAssets(
-    request: GetTemplate3DAssetsRequest,
-  ): Promise<Template3DAssetsResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.getTemplate3DAssets(request, metadata),
-    );
-  }
-
-  listMaterials(request: ListMaterialsRequest): Promise<ListMaterialsResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.listMaterials(request, metadata),
-    );
-  }
-
-  listTemplateVariants(
-    request: ListTemplateVariantsRequest,
-  ): Promise<ListTemplateVariantsResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.listTemplateVariants(request, metadata),
-    );
-  }
-
-  listCollections(
-    request: ListCollectionsRequest,
-  ): Promise<ListCollectionsResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.listCollections(request, metadata),
-    );
-  }
-
-  getCollectionByCode(
-    request: GetCollectionByCodeRequest,
-  ): Promise<CollectionDetailResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.getCollectionByCode(request, metadata),
-    );
-  }
-
-  listGemstoneOptions(
-    request: ListGemstoneOptionsRequest,
-  ): Promise<ListGemstoneOptionsResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.listGemstoneOptions(request, metadata),
-    );
-  }
-
-  listGemstoneSlots(
-    request: ListGemstoneSlotsRequest,
-  ): Promise<ListGemstoneSlotsResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.listGemstoneSlots(request, metadata),
-    );
-  }
-
-  validateConfiguration(
-    request: ValidateConfigurationRequest,
-  ): Promise<ValidateConfigurationResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.validateConfiguration(request, metadata),
-    );
-  }
-
-  // Admin APIs
-  createTemplate(request: CreateTemplateRequest): Promise<TemplateResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.createTemplate(request, metadata),
-    );
-  }
-
-  updateTemplate(request: UpdateTemplateRequest): Promise<TemplateResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.updateTemplate(request, metadata),
-    );
-  }
-
-  publishTemplate(request: PublishTemplateRequest): Promise<TemplateResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.publishTemplate(request, metadata),
-    );
-  }
-
-  archiveTemplate(request: ArchiveTemplateRequest): Promise<TemplateResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.archiveTemplate(request, metadata),
-    );
-  }
-
-  pauseTemplate(request: TemplateLifecycleRequest): Promise<TemplateResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.pauseTemplate(request, metadata),
-    );
-  }
-
-  resumeTemplate(request: TemplateLifecycleRequest): Promise<TemplateResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.resumeTemplate(request, metadata),
-    );
-  }
-
-  createTemplateGalleryUploadUrls(
-    request: CreateTemplateGalleryUploadUrlsRequest,
-  ): Promise<CreateTemplateGalleryUploadUrlsResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.createTemplateGalleryUploadUrls(request, metadata),
-    );
-  }
-
-  replaceTemplateGallery(
-    request: ReplaceTemplateGalleryRequest,
-  ): Promise<TemplateResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.replaceTemplateGallery(request, metadata),
-    );
-  }
-
-  createTemplateGlbUploadUrl(
-    request: CreateTemplateGlbUploadUrlRequest,
-  ): Promise<TemplateGlbUploadUrl> {
-    return this.unary((metadata) =>
-      this.catalogService.createTemplateGlbUploadUrl(request, metadata),
-    );
-  }
-
-  registerTemplateGlb(
-    request: RegisterTemplateGlbRequest,
-  ): Promise<RegisterTemplateGlbResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.registerTemplateGlb(request, metadata),
-    );
-  }
-
-  getPendingTemplateGlb(
-    request: GetPendingTemplateGlbRequest,
-  ): Promise<TemplateGlbUpload> {
-    return this.unary((metadata) =>
-      this.catalogService.getPendingTemplateGlb(request, metadata),
-    );
-  }
-
-  applyPendingTemplateGlb(
-    request: ApplyPendingTemplateGlbRequest,
-  ): Promise<TemplateResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.applyPendingTemplateGlb(request, metadata),
-    );
-  }
-
-  getAdminGemstoneLayout(
-    request: GetAdminGemstoneLayoutRequest,
-  ): Promise<AdminGemstoneLayoutResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.getAdminGemstoneLayout(request, metadata),
-    );
-  }
-
-  replaceGemstoneLayout(
-    request: ReplaceGemstoneLayoutRequest,
-  ): Promise<AdminGemstoneLayoutResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.replaceGemstoneLayout(request, metadata),
-    );
-  }
-
-  createMaterial(request: CreateMaterialRequest): Promise<MaterialResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.createMaterial(request, metadata),
-    );
-  }
-
-  updateMaterial(request: UpdateMaterialRequest): Promise<MaterialResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.updateMaterial(request, metadata),
-    );
-  }
-
-  createVariant(
-    request: CreateVariantRequest,
-  ): Promise<TemplateVariantResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.createVariant(request, metadata),
-    );
-  }
-
-  updateVariant(
-    request: UpdateVariantRequest,
-  ): Promise<TemplateVariantResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.updateVariant(request, metadata),
-    );
-  }
-
-  createGemstoneOption(
-    request: CreateGemstoneOptionRequest,
-  ): Promise<GemstoneOptionResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.createGemstoneOption(request, metadata),
-    );
-  }
-
-  updateCompatibilities(
-    request: UpdateCompatibilitiesRequest,
-  ): Promise<UpdateCompatibilitiesResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.updateCompatibilities(request, metadata),
-    );
-  }
-
-  getResizePolicies(
-    request: GetResizePoliciesRequest,
-  ): Promise<ResizePoliciesResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.getResizePolicies(request, metadata),
-    );
-  }
-
-  updateResizePolicies(
-    request: UpdateResizePoliciesRequest,
-  ): Promise<ResizePoliciesResponse> {
-    return this.unary((metadata) =>
-      this.catalogService.updateResizePolicies(request, metadata),
-    );
-  }
+  /** Everything, for the holder of `catalog.manage`. */
+  readonly admin: Admin = {
+    listTemplates: (request) =>
+      this.unary((metadata) =>
+        this.adminService.listTemplates(request, metadata),
+      ),
+    getTemplate: (request) =>
+      this.unary((metadata) =>
+        this.adminService.getTemplate(request, metadata),
+      ),
+    createTemplate: (request) =>
+      this.unary(
+        (metadata) => this.adminService.createTemplate(request, metadata),
+        FILE_CHECK_TIMEOUT_MS,
+      ),
+    updateTemplate: (request) =>
+      this.unary(
+        (metadata) => this.adminService.updateTemplate(request, metadata),
+        FILE_CHECK_TIMEOUT_MS,
+      ),
+    createVariants: (request) =>
+      this.unary(
+        (metadata) => this.adminService.createVariants(request, metadata),
+        FILE_CHECK_TIMEOUT_MS,
+      ),
+    updateVariant: (request) =>
+      this.unary(
+        (metadata) => this.adminService.updateVariant(request, metadata),
+        FILE_CHECK_TIMEOUT_MS,
+      ),
+    listMaterials: (request) =>
+      this.unary((metadata) =>
+        this.adminService.listMaterials(request, metadata),
+      ),
+    createMaterial: (request) =>
+      this.unary((metadata) =>
+        this.adminService.createMaterial(request, metadata),
+      ),
+    updateMaterial: (request) =>
+      this.unary((metadata) =>
+        this.adminService.updateMaterial(request, metadata),
+      ),
+    listGemstones: (request) =>
+      this.unary((metadata) =>
+        this.adminService.listGemstones(request, metadata),
+      ),
+    createGemstone: (request) =>
+      this.unary(
+        (metadata) => this.adminService.createGemstone(request, metadata),
+        FILE_CHECK_TIMEOUT_MS,
+      ),
+    updateGemstone: (request) =>
+      this.unary(
+        (metadata) => this.adminService.updateGemstone(request, metadata),
+        FILE_CHECK_TIMEOUT_MS,
+      ),
+    listGemstoneTypes: (request) =>
+      this.unary((metadata) =>
+        this.adminService.listGemstoneTypes(request, metadata),
+      ),
+    createGemstoneType: (request) =>
+      this.unary((metadata) =>
+        this.adminService.createGemstoneType(request, metadata),
+      ),
+    updateGemstoneType: (request) =>
+      this.unary((metadata) =>
+        this.adminService.updateGemstoneType(request, metadata),
+      ),
+  };
 }

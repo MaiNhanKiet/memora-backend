@@ -5,13 +5,13 @@ import type {
   AuthorizationDecisionResponse,
   CheckPermissionsRequest,
   CheckRolesRequest,
+  CheckUserPermissionsRequest,
   ValidateAccessTokenRequest,
 } from '@app/contracts';
 import { AuthenticationService } from '../../application/auth/authentication.service';
 import { AuthorizationService } from '../../application/authorization/authorization.service';
-import { CustomerIdentitiesService } from '../../application/users/customer-identities.service';
-import { GuestOrderSyncService } from '../../application/users/guest-order-sync.service';
-import { requireCodes, requireCredential } from './grpc-request';
+import { ROLE_CODE } from '../../application/constants/iam-auth';
+import { requireCodes, requireCredential, requireUserId } from './grpc-request';
 import { InternalGrpcAuthGuard } from './internal-grpc-auth.guard';
 
 @Controller()
@@ -20,8 +20,6 @@ export class AuthorizationGrpcController {
   constructor(
     private readonly authentication: AuthenticationService,
     private readonly authorization: AuthorizationService,
-    private readonly identities: CustomerIdentitiesService,
-    private readonly guestOrderSync: GuestOrderSyncService,
   ) {}
 
   @GrpcMethod('IamService', 'ValidateAccessToken')
@@ -31,19 +29,15 @@ export class AuthorizationGrpcController {
     const principal = await this.authentication.verifyAccessToken(
       requireCredential(request.accessCredential),
     );
-    // Read per request, so a primary linked by a guest order sync shows on the next request.
-    const identity = await this.identities.findPrimaryByUserId(
-      principal.user.id,
-    );
-    const syncPending =
-      identity === null &&
-      (await this.guestOrderSync.findSyncableGuest(principal)) !== null;
+    const { user, authorization, claims } = principal;
     return {
-      userId: principal.user.id,
-      tokenId: principal.claims.jti,
-      emailVerified: principal.emailVerified,
-      ...(identity === null ? {} : { customerIdentityId: identity.id }),
-      ...(syncPending ? { guestOrderSyncPending: true } : {}),
+      userId: user.id,
+      tokenId: claims.jti,
+      // Only accounts with a proven email hold a session.
+      emailVerified: true,
+      ...(authorization.roleCodes.includes(ROLE_CODE.CUSTOMER)
+        ? { customerIdentityId: user.id }
+        : {}),
     };
   }
 
@@ -73,5 +67,18 @@ export class AuthorizationGrpcController {
       requireCodes(request.permissionCodes),
     );
     return { allowed, userId: principal.user.id };
+  }
+
+  /** For a service that already has the verified actor and no credential of them. */
+  @GrpcMethod('IamService', 'CheckUserPermissions')
+  async checkUserPermissions(
+    request: CheckUserPermissionsRequest,
+  ): Promise<AuthorizationDecisionResponse> {
+    const userId = requireUserId(request.userId);
+    const allowed = await this.authorization.hasAllPermissions(
+      userId,
+      requireCodes(request.permissionCodes),
+    );
+    return { allowed, userId };
   }
 }

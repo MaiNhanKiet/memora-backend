@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Get,
@@ -30,8 +29,9 @@ export class MeController {
   async getMyPermissions(
     @CurrentUser() principal: GatewayAuthenticatedPrincipal | undefined,
   ): Promise<MyPermissionsResponseDto> {
-    const credential = requireCredential(principal);
-    return this.iam.getMyAuthorization(credential);
+    const { userId, status, roleCodes, permissionCodes } =
+      await this.iam.getMyAuthorization(requireCredential(principal));
+    return { userId, status, roleCodes, permissionCodes };
   }
 
   @Get()
@@ -50,16 +50,11 @@ export class MeController {
     @CurrentUser() principal: GatewayAuthenticatedPrincipal | undefined,
     @Body() body: UpdateMyProfileRequestDto,
   ): Promise<PublicUserResponseDto> {
-    if (body.fullName === undefined && body.phone === undefined) {
-      throw new BadRequestException('At least one profile field is required');
-    }
-    const credential = requireCredential(principal);
-    const result = await this.iam.updateMyProfile(credential, {
-      clearPhone: body.phone === null,
-      ...(body.fullName === undefined ? {} : { fullName: body.fullName }),
-      ...(body.phone === undefined || body.phone === null
-        ? {}
-        : { phone: body.phone }),
+    const { fullName, phone } = body;
+    const result = await this.iam.updateMyProfile({
+      accessCredential: requireCredential(principal),
+      ...(fullName === undefined ? {} : { fullName }),
+      ...(phone === undefined ? {} : phone ? { phone } : { clearPhone: true }),
     });
     return toPublicUserResponse(result.user);
   }

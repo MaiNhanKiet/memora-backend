@@ -4,9 +4,8 @@ import { RedisGoogleMobileLoginStore } from './google-mobile-login.store';
 import { RedisPurposeTokenStore } from './purpose-token.store';
 import { RedisRefreshSessionStore } from './refresh-session.store';
 import { RedisGuestAccessStore } from './guest-access.store';
-import { RedisGuestIdentityStore } from './guest-identity.store';
-import { RedisGuestOrderSyncStore } from './guest-order-sync.store';
-import { RedisRegistrationOtpStore } from './registration-otp.store';
+import { RedisGuestEmailCodeStore } from './guest-email-code.store';
+import { RedisPendingRegistrationStore } from './pending-registration.store';
 import { RedisMemoryPinResetOtpStore } from './memory-pin-reset-otp.store';
 import { RedisService } from './redis.service';
 
@@ -15,11 +14,10 @@ import { RedisService } from './redis.service';
     RedisService,
     RedisRefreshSessionStore,
     RedisPurposeTokenStore,
-    RedisRegistrationOtpStore,
+    RedisPendingRegistrationStore,
     RedisMemoryPinResetOtpStore,
-    RedisGuestIdentityStore,
     RedisGuestAccessStore,
-    RedisGuestOrderSyncStore,
+    RedisGuestEmailCodeStore,
     RedisGoogleLinkIntentStore,
     RedisGoogleMobileLoginStore,
   ],
@@ -28,10 +26,9 @@ import { RedisService } from './redis.service';
     RedisService,
     RedisRefreshSessionStore,
     RedisPurposeTokenStore,
-    RedisRegistrationOtpStore,
-    RedisGuestIdentityStore,
+    RedisPendingRegistrationStore,
     RedisGuestAccessStore,
-    RedisGuestOrderSyncStore,
+    RedisGuestEmailCodeStore,
     RedisGoogleLinkIntentStore,
     RedisGoogleMobileLoginStore,
   ],

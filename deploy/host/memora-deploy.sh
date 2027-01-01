@@ -30,16 +30,15 @@ Commands:
   bootstrap-infra
   migrate --release-sha SHA --migrate-digest DIGEST
   seed --release-sha SHA --migrate-digest DIGEST
-  rbac-dry-run --release-sha SHA --migrate-digest DIGEST
-  rbac-apply --release-sha SHA --migrate-digest DIGEST --confirm MARKER
   pull --gateway-digest D --iam-digest D --migrate-digest D
   deploy-backend --release-sha SHA --gateway-digest D --iam-digest D --migrate-digest D
   health-check
   backup
-  rollback
-  bootstrap   (infra + optional migrate/seed/rbac + backend)
+  rollback          (release before the last recorded one)
+  restore-current   (last recorded release again, after a failed deploy)
+  bootstrap   (infra + optional migrate/seed + backend)
   deploy      (backup + optional migrate + backend + health)
-  deploy --enable-domain-services   (also starts commerce/operations/experience after a read-only PostgreSQL grant check)
+  deploy --enable-domain-services   (also starts commerce/experience after a read-only PostgreSQL grant check)
 EOF
 }
 
@@ -48,18 +47,15 @@ parse_opts() {
   GATEWAY_DIGEST=""
   IAM_DIGEST=""
   MIGRATE_DIGEST=""
-  CONFIRM=""
   CONFIRM_BOOTSTRAP=""
   CONFIRM_MIGRATE=""
-  CONFIRM_RBAC=""
   RUN_MIGRATE=0
   RUN_SEED=0
-  RUN_RBAC=0
   FROM_SHA_TAGS=0
   ENABLE_DOMAIN_SERVICES=0
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --release-sha|--gateway-digest|--iam-digest|--migrate-digest|--confirm|--confirm-bootstrap|--confirm-migrate|--confirm-rbac)
+      --release-sha|--gateway-digest|--iam-digest|--migrate-digest|--confirm-bootstrap|--confirm-migrate)
         [[ $# -ge 2 ]] || die "missing value for $1"
         [[ "$2" != -* ]] || die "invalid value for $1"
         case "$1" in
@@ -67,10 +63,8 @@ parse_opts() {
           --gateway-digest) GATEWAY_DIGEST="$2" ;;
           --iam-digest) IAM_DIGEST="$2" ;;
           --migrate-digest) MIGRATE_DIGEST="$2" ;;
-          --confirm) CONFIRM="$2" ;;
           --confirm-bootstrap) CONFIRM_BOOTSTRAP="$2" ;;
           --confirm-migrate) CONFIRM_MIGRATE="$2" ;;
-          --confirm-rbac) CONFIRM_RBAC="$2" ;;
         esac
         shift 2
         ;;
@@ -78,7 +72,6 @@ parse_opts() {
       --enable-domain-services) ENABLE_DOMAIN_SERVICES=1; shift ;;
       --run-migrate) RUN_MIGRATE=1; shift ;;
       --run-seed) RUN_SEED=1; shift ;;
-      --run-rbac) RUN_RBAC=1; shift ;;
       -h|--help) usage; exit 0 ;;
       *) die "unknown argument $1" ;;
     esac
@@ -113,7 +106,7 @@ cmd_provision_secrets() {
     cat > "${MEMORA_SECRETS_DIR}/infra.env" <<EOF
 POSTGRES_USER=memora
 POSTGRES_PASSWORD=${pg_pass}
-POSTGRES_DB=memora
+POSTGRES_DB=${MEMORA_DATABASE}
 REDIS_PASSWORD=${redis_pass}
 GARAGE_RPC_SECRET=$(random_hex 32)
 GARAGE_ADMIN_TOKEN=$(random_hex 32)
@@ -202,24 +195,6 @@ cmd_seed() {
   log "iam seed finished"
 }
 
-cmd_rbac_dry_run() {
-  run_migrate_container npx tsx apps/iam-service/prisma/rbac-v1-bootstrap.ts
-}
-
-cmd_rbac_apply() {
-  [[ "$CONFIRM" == "MEMORA_RBAC_V1_2026_10_15" ]] || die "rbac apply requires --confirm MEMORA_RBAC_V1_2026_10_15"
-  load_env_file "${RELEASE_ENV}"
-  load_env_file "${MEMORA_SECRETS_DIR}/iam.env"
-  docker run --rm \
-    --network "${MEMORA_NETWORK}" \
-    --env-file "${MEMORA_SECRETS_DIR}/iam.env" \
-    -e NODE_ENV=production \
-    -e MEMORA_RBAC_PRODUCTION_CONFIRM=MEMORA_RBAC_V1_2026_10_15 \
-    --entrypoint npx \
-    "${MIGRATE_IMAGE}" \
-    tsx apps/iam-service/prisma/rbac-v1-bootstrap.ts --apply
-}
-
 cmd_pull() {
   ghcr_login
   load_env_file "${RELEASE_ENV}"
@@ -227,9 +202,8 @@ cmd_pull() {
   docker pull "${IAM_IMAGE}" || die "failed to pull iam image"
   docker pull "${MIGRATE_IMAGE}" || die "failed to pull migrate image"
   if [[ "${MEMORA_DOMAIN_SERVICES:-0}" == "1" ]]; then
-    [[ -n "${COMMERCE_IMAGE:-}" && -n "${OPERATIONS_IMAGE:-}" && -n "${EXPERIENCE_IMAGE:-}" ]] || die "domain image refs missing from release.env"
+    [[ -n "${COMMERCE_IMAGE:-}" && -n "${EXPERIENCE_IMAGE:-}" ]] || die "domain image refs missing from release.env"
     docker pull "${COMMERCE_IMAGE}" || die "failed to pull commerce image"
-    docker pull "${OPERATIONS_IMAGE}" || die "failed to pull operations image"
     docker pull "${EXPERIENCE_IMAGE}" || die "failed to pull experience image"
   fi
   docker image inspect "${GATEWAY_IMAGE}" >/dev/null || die "gateway image is not present after pull"
@@ -237,9 +211,8 @@ cmd_pull() {
   docker image inspect "${MIGRATE_IMAGE}" >/dev/null || die "migrate image is not present after pull"
   if [[ "${MEMORA_DOMAIN_SERVICES:-0}" == "1" ]]; then
     docker image inspect "${COMMERCE_IMAGE}" >/dev/null || die "commerce image is not present after pull"
-    docker image inspect "${OPERATIONS_IMAGE}" >/dev/null || die "operations image is not present after pull"
     docker image inspect "${EXPERIENCE_IMAGE}" >/dev/null || die "experience image is not present after pull"
-    log "pulled gateway/iam/migrate/commerce/operations/experience images"
+    log "pulled gateway/iam/migrate/commerce/experience images"
     return 0
   fi
   log "pulled gateway/iam/migrate images"
@@ -261,7 +234,6 @@ cmd_deploy_backend() {
   wait_healthy memora-api-gateway 36
   if [[ "${MEMORA_DOMAIN_SERVICES:-0}" == "1" ]]; then
     wait_healthy memora-commerce-service 48
-    wait_healthy memora-operations-service 48
     wait_healthy memora-experience-service 48
   fi
   cmd_health_check
@@ -272,10 +244,23 @@ cmd_health_check() {
   docker exec memora-api-gateway node -e "fetch('http://127.0.0.1:3000/health/ready').then(async(r)=>{const t=await r.text(); if(!r.ok){console.error(t); process.exit(1)} console.log(t)})"
   if [[ "${MEMORA_DOMAIN_SERVICES:-0}" == "1" ]]; then
     docker exec memora-commerce-service node -e "fetch('http://127.0.0.1:5052/health/ready').then(async(r)=>{const t=await r.text(); if(!r.ok){console.error(t); process.exit(1)} console.log(t)})"
-    docker exec memora-operations-service node -e "fetch('http://127.0.0.1:5053/health/ready').then(async(r)=>{const t=await r.text(); if(!r.ok){console.error(t); process.exit(1)} console.log(t)})"
     docker exec memora-experience-service node -e "fetch('http://127.0.0.1:5054/health/ready').then(async(r)=>{const t=await r.text(); if(!r.ok){console.error(t); process.exit(1)} console.log(t)})"
   fi
   log "health checks passed"
+}
+
+backup_database() {
+  local database="$1"
+  local stamp="$2"
+  local pg_file="${MEMORA_BACKUP_DIR}/postgres/${database}-${stamp}.dump"
+  docker exec -e PGPASSWORD="${POSTGRES_PASSWORD}" memora-postgres \
+    pg_dump -U "${POSTGRES_USER}" -d "${database}" -Fc -f "/tmp/${database}.dump"
+  docker cp "memora-postgres:/tmp/${database}.dump" "${pg_file}"
+  docker exec memora-postgres rm -f "/tmp/${database}.dump"
+  chmod 600 "${pg_file}"
+  docker run --rm -v "${pg_file}:/backup.dump:ro" postgres:17-alpine \
+    pg_restore --list /backup.dump >/dev/null
+  find "${MEMORA_BACKUP_DIR}/postgres" -name "${database}-*.dump" -mtime "+${BACKUP_RETAIN_DAYS}" -delete
 }
 
 cmd_backup() {
@@ -283,19 +268,11 @@ cmd_backup() {
   load_env_file "${MEMORA_SECRETS_DIR}/infra.env"
   local stamp
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
-  local pg_file="${MEMORA_BACKUP_DIR}/postgres/memora-${stamp}.dump"
-  docker exec -e PGPASSWORD="${POSTGRES_PASSWORD}" memora-postgres \
-    pg_dump -U "${POSTGRES_USER}" -d memora -Fc -f "/tmp/memora.dump"
-  docker cp memora-postgres:/tmp/memora.dump "${pg_file}"
-  docker exec memora-postgres rm -f /tmp/memora.dump
-  chmod 600 "${pg_file}"
-  docker run --rm -v "${pg_file}:/backup.dump:ro" postgres:17-alpine \
-    pg_restore --list /backup.dump >/dev/null
+  backup_database "${MEMORA_DATABASE}" "${stamp}"
   docker exec memora-redis redis-cli -a "${REDIS_PASSWORD}" --no-auth-warning BGSAVE >/dev/null
   sleep 2
   docker cp memora-redis:/data/dump.rdb "${MEMORA_BACKUP_DIR}/redis/memora-${stamp}.rdb"
   chmod 600 "${MEMORA_BACKUP_DIR}/redis/memora-${stamp}.rdb"
-  find "${MEMORA_BACKUP_DIR}/postgres" -name 'memora-*.dump' -mtime "+${BACKUP_RETAIN_DAYS}" -delete
   find "${MEMORA_BACKUP_DIR}/redis" -name 'memora-*.rdb' -mtime "+${BACKUP_RETAIN_DAYS}" -delete
   log "backup ${stamp} written"
 }
@@ -316,6 +293,7 @@ stop_domain_services_if_present() {
 restore_recorded_release() {
   local file="$1"
   local backup status
+  local database=""
   [[ -f "$file" ]] || die "recorded release ${file} is missing"
   # shellcheck disable=SC1090
   source "$file"
@@ -325,8 +303,13 @@ restore_recorded_release() {
   validate_digest "${migrate}" migrate
   if [[ "${domain_services:-0}" == "1" ]]; then
     validate_digest "${commerce}" commerce
-    validate_digest "${operations}" operations
     validate_digest "${experience}" experience
+  fi
+  # A release recorded before V3 has no database line. Its database had the same name, so the settings
+  # files cannot tell them apart: the old code would write into the V3 tables.
+  [[ -n "$database" ]] || die "release ${sha} was not started: it is from before V3 and its database is gone. No container was changed by this step."
+  if ! (MEMORA_DOMAIN_SERVICES="${domain_services:-0}"; assert_secrets_database "$database"); then
+    die "release ${sha} was not started: it works on database '${database}'. Put the settings files of that database back in ${MEMORA_SECRETS_DIR}, then run restore-current (last recorded release) or rollback (the one before it). No container was changed by this step."
   fi
   backup="$(mktemp)"
   if [[ -f "${RELEASE_ENV}" ]]; then
@@ -334,7 +317,7 @@ restore_recorded_release() {
   fi
   if [[ "${domain_services:-0}" == "1" ]]; then
     export MEMORA_DOMAIN_SERVICES=1
-    write_release_env "${sha}" "${gateway}" "${iam}" "${migrate}" "${commerce}" "${operations}" "${experience}"
+    write_release_env "${sha}" "${gateway}" "${iam}" "${migrate}" "${commerce}" "${experience}"
   else
     export MEMORA_DOMAIN_SERVICES=0
     write_release_env "${sha}" "${gateway}" "${iam}" "${migrate}"
@@ -350,7 +333,6 @@ restore_recorded_release() {
     wait_healthy memora-api-gateway 36
     if [[ "${MEMORA_DOMAIN_SERVICES}" == "1" ]]; then
       wait_healthy memora-commerce-service 48
-      wait_healthy memora-operations-service 48
       wait_healthy memora-experience-service 48
     else
       stop_domain_services_if_present
@@ -421,10 +403,6 @@ cmd_bootstrap() {
   if [[ "${RUN_SEED}" -eq 1 ]]; then
     cmd_seed
   fi
-  if [[ "${RUN_RBAC}" -eq 1 ]]; then
-    CONFIRM="${CONFIRM_RBAC}"
-    cmd_rbac_apply
-  fi
   cmd_deploy_backend
   record_release "${RELEASE_SHA}" "${GATEWAY_DIGEST}" "${IAM_DIGEST}" "${MIGRATE_DIGEST}" bootstrap
   touch "${MEMORA_STATE_DIR}/bootstrap-complete"
@@ -439,21 +417,18 @@ resolve_digests_from_sha_tags() {
   MIGRATE_DIGEST="$(image_digest_after_pull "ghcr.io/mainhankiet/memora-iam-migrate:${RELEASE_SHA}" migrate)"
   if [[ "${MEMORA_DOMAIN_SERVICES:-0}" == "1" ]]; then
     COMMERCE_DIGEST="$(image_digest_after_pull "ghcr.io/mainhankiet/memora-commerce-service:${RELEASE_SHA}" commerce)"
-    OPERATIONS_DIGEST="$(image_digest_after_pull "ghcr.io/mainhankiet/memora-operations-service:${RELEASE_SHA}" operations)"
     EXPERIENCE_DIGEST="$(image_digest_after_pull "ghcr.io/mainhankiet/memora-experience-service:${RELEASE_SHA}" experience)"
   fi
 }
 
 preflight_domain_services() {
   local file
-  for file in commerce.env operations.env experience.env; do
+  for file in commerce.env experience.env; do
     [[ -f "${MEMORA_SECRETS_DIR}/${file}" ]] || die "missing ${MEMORA_SECRETS_DIR}/${file}"
   done
   load_env_file "${MEMORA_SECRETS_DIR}/commerce.env"
-  load_env_file "${MEMORA_SECRETS_DIR}/operations.env"
   load_env_file "${MEMORA_SECRETS_DIR}/experience.env"
   assert_domain_database_url "${COMMERCE_DATABASE_URL}" commerce_app commerce
-  assert_domain_database_url "${OPERATIONS_DATABASE_URL}" operations_app operations
   assert_domain_database_url "${EXPERIENCE_DATABASE_URL}" experience_app experience
   verify_domain_grants || die "BLOCKER: domain services stay disabled. PostgreSQL roles, schema privileges, and schema presence did not verify. Apply deploy/postgres/proposals/service-roles.sql, set the *_app passwords, and check with service-roles-review.sql."
   log "domain service PostgreSQL roles and grants verified"
@@ -461,21 +436,27 @@ preflight_domain_services() {
 
 # Read-only check, run as the bootstrap superuser inside memora-postgres.
 # Passes only when every *_app role exists, is not a superuser, can log in, has a
-# password, has USAGE and DML on exactly its own schemas (no iam, no other
-# service), every owned schema exists, and no foreign key crosses a service.
+# password, has DML on every table of its own schemas, and every schema exists.
+# Outside its own schemas a role has only what V3 needs there: Commerce reads the people
+# (never password_hash or google_sub) and the files, and reads and adds audit events.
 verify_domain_grants() {
   local problems
-  problems="$(docker exec -i memora-postgres sh -c 'psql -X -q -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d memora' 2>/dev/null <<'SQL'
+  problems="$(docker exec -i -e MEMORA_DATABASE="${MEMORA_DATABASE}" memora-postgres sh -c 'psql -X -q -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$MEMORA_DATABASE"' 2>/dev/null <<'SQL'
 BEGIN TRANSACTION READ ONLY;
 WITH svc(service, role_name, schemas) AS (VALUES
-  ('commerce', 'commerce_app', ARRAY['catalog','pricing','inventory','design','ordering']),
-  ('operations', 'operations_app', ARRAY['personalization','production','fulfillment','after_sales']),
+  ('commerce', 'commerce_app', ARRAY['catalog','pricing','inventory','design','ordering','personalization','production','fulfillment','after_sales']),
   ('experience', 'experience_app', ARRAY['memory','platform'])
 ),
 schema_owner(schema_name, service) AS (
   SELECT 'iam', 'iam' UNION ALL
   SELECT unnest(schemas), service FROM svc
 ),
+outside(role_name, table_name, privilege) AS (VALUES
+  ('commerce_app', 'platform.assets', 'SELECT'),
+  ('commerce_app', 'platform.audit_events', 'SELECT'),
+  ('commerce_app', 'platform.audit_events', 'INSERT')
+),
+privileges(privilege) AS (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE')),
 problems AS (
   SELECT 1 FROM svc LEFT JOIN pg_authid a ON a.rolname = svc.role_name
   WHERE a.oid IS NULL OR a.rolsuper OR NOT a.rolcanlogin OR a.rolpassword IS NULL
@@ -484,7 +465,8 @@ problems AS (
   UNION ALL
   SELECT 1 FROM svc JOIN pg_roles r ON r.rolname = svc.role_name
   CROSS JOIN schema_owner so JOIN pg_namespace n ON n.nspname = so.schema_name
-  WHERE has_schema_privilege(svc.role_name, so.schema_name, 'USAGE') <> (so.service = svc.service)
+  WHERE has_schema_privilege(svc.role_name, so.schema_name, 'USAGE')
+    <> (so.service = svc.service OR (svc.service = 'commerce' AND so.schema_name IN ('iam', 'platform')))
   UNION ALL
   SELECT 1 FROM svc JOIN pg_roles r ON r.rolname = svc.role_name
   JOIN pg_class c ON c.relkind IN ('r', 'p')
@@ -494,12 +476,24 @@ problems AS (
     AND has_table_privilege(svc.role_name, c.oid, 'UPDATE')
     AND has_table_privilege(svc.role_name, c.oid, 'DELETE'))
   UNION ALL
-  SELECT 1 FROM pg_constraint co
-  JOIN pg_class cs ON cs.oid = co.conrelid JOIN pg_namespace ns ON ns.oid = cs.relnamespace
-  JOIN pg_class ct ON ct.oid = co.confrelid JOIN pg_namespace nt ON nt.oid = ct.relnamespace
-  JOIN schema_owner a ON a.schema_name = ns.nspname
-  JOIN schema_owner b ON b.schema_name = nt.nspname
-  WHERE co.contype = 'f' AND a.service <> b.service
+  SELECT 1 FROM svc JOIN pg_roles r ON r.rolname = svc.role_name
+  JOIN pg_class c ON c.relkind IN ('r', 'p')
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  JOIN schema_owner so ON so.schema_name = n.nspname AND so.service <> svc.service
+  CROSS JOIN privileges p
+  WHERE has_table_privilege(svc.role_name, c.oid, p.privilege) <> EXISTS (
+    SELECT 1 FROM outside o WHERE o.role_name = svc.role_name
+      AND o.table_name = n.nspname || '.' || c.relname AND o.privilege = p.privilege)
+  UNION ALL
+  SELECT 1 FROM svc JOIN pg_roles r ON r.rolname = svc.role_name
+  JOIN pg_class c ON c.relkind IN ('r', 'p')
+  JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'iam'
+  JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+  CROSS JOIN LATERAL (SELECT svc.service = 'commerce' AND c.relname = 'users' AS people) x
+  WHERE CASE WHEN x.people AND a.attname IN ('id', 'full_name', 'account_type', 'email', 'phone')
+    THEN NOT has_column_privilege(svc.role_name, c.oid, a.attnum, 'SELECT')
+    ELSE has_column_privilege(svc.role_name, c.oid, a.attnum, 'SELECT')
+      AND NOT (x.people AND a.attname NOT IN ('password_hash', 'google_sub')) END
 )
 SELECT count(*) FROM problems;
 ROLLBACK;
@@ -508,22 +502,24 @@ SQL
   [[ "${problems}" == "0" ]] || { err "domain grant check found ${problems:-unknown} problem(s)"; return 1; }
 }
 
-# Release gate (2026-12-11): the deploy runs only IAM migrations. Commerce, Operations and
-# Experience migrations are applied separately, so before any container changes every migration
+# Release gate (2026-12-11): the deploy runs only IAM migrations. Commerce and Experience
+# migrations are applied separately, so before any container changes every migration
 # shipped in this release must already be applied (finished, not rolled back). The migration
-# names come from the pinned migrate image; the applied ones from each service's
-# _prisma_migrations table. Read-only.
+# names come from the pinned migrate image; the applied ones from the _prisma_migrations table
+# of each migration set (Experience has two: before and after Commerce). Read-only.
 verify_business_migrations() {
   local migrate_image="ghcr.io/mainhankiet/memora-iam-migrate@${MIGRATE_DIGEST}"
-  local pending="" pair service schema shipped applied missing
-  for pair in commerce:catalog operations:after_sales experience:memory; do
-    service="${pair%%:*}"
-    schema="${pair##*:}"
+  local pending="" entry service path schema shipped applied missing
+  for entry in \
+    experience:experience-service/prisma/migrations-v3:platform \
+    commerce:commerce-service/prisma/migrations-v3:catalog \
+    experience-memory:experience-service/prisma/migrations-v3-memory:memory; do
+    IFS=: read -r service path schema <<<"${entry}"
     shipped="$(docker run --rm --entrypoint sh "${migrate_image}" -c \
-      "ls -1 apps/${service}-service/prisma/migrations" 2>/dev/null | grep -v '\.toml$' | sort)" \
+      "ls -1 apps/${path}" 2>/dev/null | grep -v '\.toml$' | sort)" \
       || die "migrate image has no ${service} migrations; rebuild it with the migration manifest"
     [[ -n "${shipped}" ]] || die "migrate image lists no ${service} migrations"
-    applied="$(docker exec -i memora-postgres sh -c 'psql -X -q -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d memora' 2>/dev/null <<SQL | sort
+    applied="$(docker exec -i -e MEMORA_DATABASE="${MEMORA_DATABASE}" memora-postgres sh -c 'psql -X -q -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$MEMORA_DATABASE"' 2>/dev/null <<SQL | sort
 SELECT migration_name FROM ${schema}._prisma_migrations
 WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL;
 SQL
@@ -538,7 +534,7 @@ SQL
     printf '%s' "${pending}" >&2
     die "deploy stopped before any container change: business migrations are not applied"
   fi
-  log "business migrations applied (commerce, operations, experience)"
+  log "business migrations applied (commerce, experience)"
 }
 
 cmd_deploy() {
@@ -549,6 +545,7 @@ cmd_deploy() {
     preflight_domain_services
     export MEMORA_DOMAIN_SERVICES=1
   fi
+  assert_secrets_database "${MEMORA_DATABASE}"
   if [[ "${FROM_SHA_TAGS}" -eq 1 ]]; then
     resolve_digests_from_sha_tags
   else
@@ -557,7 +554,6 @@ cmd_deploy() {
     validate_digest "${MIGRATE_DIGEST}" migrate
     if [[ "${MEMORA_DOMAIN_SERVICES}" == "1" ]]; then
       validate_digest "${COMMERCE_DIGEST:-}" commerce
-      validate_digest "${OPERATIONS_DIGEST:-}" operations
       validate_digest "${EXPERIENCE_DIGEST:-}" experience
     fi
   fi
@@ -568,13 +564,13 @@ cmd_deploy() {
   fi
   cmd_backup
   if [[ "${MEMORA_DOMAIN_SERVICES}" == "1" ]]; then
-    write_release_env "${RELEASE_SHA}" "${GATEWAY_DIGEST}" "${IAM_DIGEST}" "${MIGRATE_DIGEST}" "${COMMERCE_DIGEST}" "${OPERATIONS_DIGEST}" "${EXPERIENCE_DIGEST}"
+    write_release_env "${RELEASE_SHA}" "${GATEWAY_DIGEST}" "${IAM_DIGEST}" "${MIGRATE_DIGEST}" "${COMMERCE_DIGEST}" "${EXPERIENCE_DIGEST}"
   else
     write_release_env "${RELEASE_SHA}" "${GATEWAY_DIGEST}" "${IAM_DIGEST}" "${MIGRATE_DIGEST}"
   fi
   deploy_backend_or_restore
   if [[ "${MEMORA_DOMAIN_SERVICES}" == "1" ]]; then
-    record_release "${RELEASE_SHA}" "${GATEWAY_DIGEST}" "${IAM_DIGEST}" "${MIGRATE_DIGEST}" deploy "${COMMERCE_DIGEST}" "${OPERATIONS_DIGEST}" "${EXPERIENCE_DIGEST}"
+    record_release "${RELEASE_SHA}" "${GATEWAY_DIGEST}" "${IAM_DIGEST}" "${MIGRATE_DIGEST}" deploy "${COMMERCE_DIGEST}" "${EXPERIENCE_DIGEST}"
   else
     record_release "${RELEASE_SHA}" "${GATEWAY_DIGEST}" "${IAM_DIGEST}" "${MIGRATE_DIGEST}" deploy
   fi
@@ -593,13 +589,12 @@ case "${COMMAND}" in
   bootstrap-infra) cmd_bootstrap_infra ;;
   migrate) parse_opts "$@"; validate_digest "${MIGRATE_DIGEST}" migrate; [[ -f "${RELEASE_ENV}" ]] || die "release.env missing"; cmd_migrate ;;
   seed) parse_opts "$@"; cmd_seed ;;
-  rbac-dry-run) parse_opts "$@"; cmd_rbac_dry_run ;;
-  rbac-apply) parse_opts "$@"; cmd_rbac_apply ;;
   pull) parse_opts "$@"; validate_digest "${GATEWAY_DIGEST}" gateway; validate_digest "${IAM_DIGEST}" iam; validate_digest "${MIGRATE_DIGEST}" migrate; write_release_env "${RELEASE_SHA:-unspecified}" "${GATEWAY_DIGEST}" "${IAM_DIGEST}" "${MIGRATE_DIGEST}"; cmd_pull ;;
   deploy-backend) parse_opts "$@"; validate_sha "${RELEASE_SHA}"; validate_digest "${GATEWAY_DIGEST}" gateway; validate_digest "${IAM_DIGEST}" iam; validate_digest "${MIGRATE_DIGEST}" migrate; write_release_env "${RELEASE_SHA}" "${GATEWAY_DIGEST}" "${IAM_DIGEST}" "${MIGRATE_DIGEST}"; cmd_deploy_backend ;;
   health-check) cmd_health_check ;;
   backup) cmd_backup ;;
   rollback) cmd_rollback ;;
+  restore-current) restore_recorded_release "${MEMORA_STATE_DIR}/current-release" ;;
   bootstrap) cmd_bootstrap "$@" ;;
   deploy) cmd_deploy "$@" ;;
   ""|-h|--help) usage ;;

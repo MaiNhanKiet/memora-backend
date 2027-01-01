@@ -1,219 +1,149 @@
-import { ClaimGuestCartResponseDto } from '../dto/claim-guest-cart.response.dto';
 import { applyDecorators } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiConflictResponse,
+  ApiForbiddenResponse,
   ApiHeader,
+  ApiNotFoundResponse,
   ApiOperation,
-  ApiParam,
-  ApiResponse,
+  ApiPreconditionFailedResponse,
+  ApiServiceUnavailableResponse,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
-import {
-  AbandonCartResponseDto,
-  AddCartItemResponseDto,
-  CartResponseDto,
-  RemoveCartItemResponseDto,
-  UpdateCartItemResponseDto,
-  ValidateCheckoutResponseDto,
-} from '../dto';
+import { CartDto } from '../dto/cart.response.dto';
 
-const GUEST_HEADER_DOC = ApiHeader({
-  name: 'X-Guest-Session',
-  required: false,
-  description: 'IAM guest session token when not authenticated with Bearer JWT',
-});
+const guestAccess = () =>
+  ApiHeader({
+    name: 'X-Guest-Access',
+    required: false,
+    description: 'Token of a guest with a verified email',
+  });
+
+function ApiCartRoute(summary: string, description: string, status = 200) {
+  return applyDecorators(
+    ApiBearerAuth('bearer'),
+    guestAccess(),
+    ApiOperation({ summary, description }),
+    ApiSuccessResponse({ type: CartDto, status }),
+    ApiUnauthorizedResponse({
+      description: 'No customer, verified guest or guest session',
+    }),
+    ApiForbiddenResponse({
+      description: '`CART_CUSTOMER_ONLY`: a staff account has no cart',
+    }),
+    ApiServiceUnavailableResponse(),
+  );
+}
+
+const guestSession = () =>
+  ApiHeader({
+    name: 'X-Guest-Session',
+    required: false,
+    description: 'Used when there is no Bearer token and no X-Guest-Access',
+  });
+
+const itemNotFound = () =>
+  ApiNotFoundResponse({ description: '`CART_ITEM_NOT_FOUND`' });
+
+const itemRefused = (more: { conflict?: string; precondition: string }) =>
+  applyDecorators(
+    ApiConflictResponse({
+      description: `\`CART_ITEM_CHANGED\`: another change of the item was saved first. \`CART_LIMIT_REACHED\`: at most 50 items, and 100 rings of one item. ${more.conflict ?? ''}`,
+    }),
+    ApiPreconditionFailedResponse({
+      description: `\`CART_ITEM_NOT_AVAILABLE\`: nothing is saved. \`details\` holds every reason, the same as \`issues\` of an item. ${more.precondition}`,
+    }),
+  );
 
 export function ApiGetCartDocs() {
   return applyDecorators(
-    ApiOperation({
-      summary: '[DESIG-001] Get active cart and drafts',
-      description:
-        'Retrieves current active cart and ring design drafts. Auto-creates empty cart if none exists.',
-    }),
-    GUEST_HEADER_DOC,
-    ApiSuccessResponse({
-      type: CartResponseDto,
-      status: 200,
-      description: 'Active cart details',
-    }),
-    ApiResponse({ status: 401, description: 'Missing actor identity' }),
+    ApiCartRoute(
+      '[DESIG-001] The cart',
+      'Stock and the price of a Preset ring are the ones of this moment, a Custom ring has the price of its quote. No stock is held. An item that can no longer be ordered stays, with its `issues`. An empty cart is an answer, not an error.',
+    ),
+    guestSession(),
   );
 }
 
 export function ApiAddCartItemDocs() {
   return applyDecorators(
-    ApiOperation({
-      summary: '[DESIG-002] Add configured ring draft to cart',
+    ApiCartRoute(
+      '[DESIG-002] Add a Preset ring',
+      'Either `ringVariantId` with `stones`, or `designId`. A ring with the same blank and stones gets a higher quantity instead of a second item, unless that item is engraved. A saved design becomes an item of its own; one that is already in the cart stays as it is. Answers the whole cart.',
+      201,
+    ),
+    guestSession(),
+    ApiBadRequestResponse({ description: 'The body is not valid' }),
+    ApiForbiddenResponse({
       description:
-        'Adds a ring configuration to the cart. Select the exact certifiedGemstoneId from Inventory for each certified option. The estimate uses the price of that specific gemstone.',
+        '`CART_CUSTOMER_ONLY`: a staff account has no cart. `DESIGN_CUSTOMER_ONLY`: `designId` without a signed-in customer.',
     }),
-    GUEST_HEADER_DOC,
-    ApiSuccessResponse({
-      type: AddCartItemResponseDto,
-      status: 201,
-      description: 'Draft added to cart',
+    ApiNotFoundResponse({
+      description: '`DESIGN_NOT_FOUND`: also for a design of somebody else',
     }),
-    ApiResponse({ status: 401, description: 'Missing actor identity' }),
-    ApiResponse({
-      status: 400,
-      description: 'Invalid or incompatible gemstone selection',
+    itemRefused({
+      conflict: '`DESIGN_ORDERED`: this design was already ordered.',
+      precondition:
+        '`CART_QUOTE_REQUIRED`: a Custom ring enters the cart with `POST /quotes/:quoteId/accept`.',
     }),
-    ApiResponse({ status: 404, description: 'Template variant not found' }),
-    ApiResponse({
-      status: 409,
-      description:
-        'Certified gemstone unavailable or missing an active price. Guest cart: CART_CLAIM_IN_PROGRESS when the guest session is being moved by POST /cart/claim-guest (retry after it finishes); CART_ALREADY_CLAIMED when the guest cart was already moved to an account (sign in and use the account cart). GUEST_ORDER_SYNC_REQUIRED when the signed-in customer must first sync earlier guest orders (POST /identities/me/guest-orders/sync).',
-    }),
-    ApiResponse({ status: 422, description: 'Target size out of bounds' }),
   );
 }
 
 export function ApiUpdateCartItemDocs() {
   return applyDecorators(
-    ApiOperation({
-      summary: '[DESIG-003] Update cart draft options',
-      description:
-        'Updates a ring draft and replaces gemstone selections when gemstoneSelections is provided. An empty array clears selections. ' +
-        'templateVariantId switches the item to another ACTIVE variant of the same template (material change); ' +
-        'if the kept or sent gemstones/size do not fit the new variant nothing is saved and the API returns ' +
-        '409 VARIANT_CHANGE_CONFLICT:{"templateVariantId","size":{"current","min","max"}?,"gemstoneSlots":[{"slotNumber","gemstoneOptionId"?,"reason"}]?} ' +
-        'so the customer can pick again and resend templateVariantId with new gemstoneSelections/targetSize.',
+    ApiCartRoute(
+      '[DESIG-003] Change the quantity, or the blank and stones, of an item',
+      'Fewer of the same ring is always accepted, also when it is not available. Answers the whole cart.',
+    ),
+    guestSession(),
+    ApiBadRequestResponse({
+      description: 'The body is not valid. `CART_NOTHING_TO_CHANGE`',
     }),
-    GUEST_HEADER_DOC,
-    ApiParam({
-      name: 'draftId',
-      description: 'UUID of the design draft inside the cart',
-      example: 'd1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c',
+    itemNotFound(),
+    itemRefused({
+      precondition:
+        '`CART_EDIT_DESIGN`: the blank and stones of an engraved or Custom ring change with `PATCH /designs/:designId`.',
     }),
-    ApiSuccessResponse({
-      type: UpdateCartItemResponseDto,
-      status: 200,
-      description: 'Draft updated successfully',
-    }),
-    ApiResponse({ status: 401, description: 'Missing actor identity' }),
-    ApiResponse({
-      status: 400,
-      description:
-        'Invalid or incompatible gemstone selection; TEMPLATE_VARIANT_NOT_IN_TEMPLATE when the variant belongs to another ring template',
-    }),
-    ApiResponse({
-      status: 404,
-      description:
-        'Draft not found in active cart, or TEMPLATE_VARIANT_NOT_AVAILABLE (variant unknown or not ACTIVE)',
-    }),
-    ApiResponse({
-      status: 409,
-      description:
-        'Certified gemstone unavailable or missing an active price; VARIANT_CHANGE_CONFLICT:<json> when gemstones or size do not fit the new variant. Guest cart: CART_CLAIM_IN_PROGRESS when the guest session is being moved by POST /cart/claim-guest (retry after it finishes); CART_ALREADY_CLAIMED when the guest cart was already moved to an account (sign in and use the account cart).',
-    }),
-    ApiResponse({ status: 422, description: 'Size out of resize bounds' }),
   );
 }
 
 export function ApiRemoveCartItemDocs() {
   return applyDecorators(
-    ApiOperation({
-      summary: '[DESIG-004] Remove draft item from cart',
-      description:
-        'Removes a ring draft item from the active cart. The draft row is deleted; drafts already converted into an order keep their history through the order.',
-    }),
-    GUEST_HEADER_DOC,
-    ApiParam({
-      name: 'draftId',
-      description: 'UUID of the design draft to remove',
-      example: 'd1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c',
-    }),
-    ApiSuccessResponse({
-      type: RemoveCartItemResponseDto,
-      status: 200,
-      description: 'Draft removed from cart',
-    }),
-    ApiResponse({ status: 401, description: 'Missing actor identity' }),
-    ApiResponse({ status: 404, description: 'Draft not found in cart' }),
-    ApiResponse({
-      status: 409,
-      description:
-        'The draft changed or is no longer in the cart. Guest cart: CART_CLAIM_IN_PROGRESS when the guest session is being moved by POST /cart/claim-guest (retry after it finishes); CART_ALREADY_CLAIMED when the guest cart was already moved to an account (sign in and use the account cart).',
-    }),
+    ApiCartRoute(
+      '[DESIG-004] Remove an item',
+      'A ring with a name or an engraving stays among the designs, as a draft. So does a Custom ring, whose quote can be accepted again until it expires. Answers the rest of the cart.',
+    ),
+    guestSession(),
+    itemNotFound(),
   );
 }
 
 export function ApiValidateCheckoutDocs() {
   return applyDecorators(
-    ApiOperation({
-      summary: '[DESIG-005] Validate cart items for checkout readiness',
-      description:
-        'Re-validates material, gemstone availability, and price validity for 1-2 selected drafts prior to order placement. Also returns the full price lines (with a DELIVERY_FEE line of 0) and finalTotal: send finalTotal as the required expectedTotal on POST /orders (every order); for All-NONE orders (autoFinalQuoteEligible) also send confirmFinalQuote=true.',
-    }),
-    GUEST_HEADER_DOC,
-    ApiSuccessResponse({
-      type: ValidateCheckoutResponseDto,
-      status: 200,
-      description: 'Validation result and latest pricing',
-    }),
-    ApiResponse({ status: 400, description: 'Invalid draft selection' }),
-    ApiResponse({ status: 401, description: 'Missing actor identity' }),
-    ApiResponse({
-      status: 409,
-      description:
-        'GUEST_ORDER_SYNC_REQUIRED when the signed-in customer must first sync earlier guest orders (POST /identities/me/guest-orders/sync).',
-    }),
-  );
-}
-
-export function ApiAbandonCartDocs() {
-  return applyDecorators(
-    ApiOperation({
-      summary: '[DESIG-006] Abandon cart',
-      description:
-        'Abandons the active cart only when its ID matches expectedCartId.',
-    }),
-    GUEST_HEADER_DOC,
-    ApiSuccessResponse({
-      type: AbandonCartResponseDto,
-      status: 200,
-      description: 'Cart marked as abandoned',
-    }),
-    ApiResponse({
-      status: 400,
-      description: 'expectedCartId is missing or invalid',
-    }),
-    ApiResponse({
-      status: 409,
-      description: 'The current cart changed or expired',
-    }),
-    ApiResponse({ status: 401, description: 'Missing actor identity' }),
+    ApiCartRoute(
+      '[DESIG-005] Check the chosen items before ordering',
+      'The cart as if it only held these items: `canCheckout`, the total and the `issues` are theirs alone. Nothing is held.',
+    ),
+    guestSession(),
+    ApiBadRequestResponse({ description: 'The body is not valid' }),
+    itemNotFound(),
   );
 }
 
 export function ApiClaimGuestCartDocs() {
   return applyDecorators(
-    ApiOperation({
-      summary: 'Move valid guest drafts into the signed-in cart',
-      description:
-        'Moves the guest cart as it is when this request writes (drafts added before it are moved, later guest writes are refused). ' +
-        'Each guest draft is re-priced; drafts that fail revalidation are listed in issues and stay in the guest cart. ' +
-        'The guest cart is then marked as claimed: guest draft writes (add, update, remove, duplicate) for that session return 409 CART_ALREADY_CLAIMED, and while the claim runs they return 409 CART_CLAIM_IN_PROGRESS. ' +
-        'A repeat by the same user (for example from another tab) returns 200 with the stored result of the first claim (same cartId, drafts and issues); a different user gets 409 CART_ALREADY_CLAIMED. ' +
-        'An empty guest cart is not marked, so nothing is stored. FE: run the claim from one tab only and lock the other tabs until it returns.',
-    }),
-    ApiBearerAuth('bearer'),
+    ApiCartRoute(
+      'Move the cart of a guest session here',
+      'Call it after sign-in, or after a guest verified their phone number. Items that can no longer be ordered move too, with their `issues`. Called again, it answers the cart without moving anything.',
+    ),
     ApiHeader({
       name: 'X-Guest-Session',
       required: true,
-      description: 'Guest session token issued by IAM',
+      description: 'The session whose cart moves',
     }),
-    ApiSuccessResponse({ type: ClaimGuestCartResponseDto, status: 200 }),
-    ApiResponse({ status: 400, description: 'Missing guest session token' }),
-    ApiResponse({
-      status: 401,
-      description: 'Invalid session or missing user authentication',
-    }),
-    ApiResponse({
-      status: 409,
-      description:
-        'CART_ALREADY_CLAIMED when another user already claimed this guest session.' +
-        ' GUEST_ORDER_SYNC_REQUIRED when the signed-in customer must first sync earlier guest orders (POST /identities/me/guest-orders/sync).',
-    }),
+    ApiBadRequestResponse({ description: '`GUEST_SESSION_REQUIRED`' }),
+    ApiUnauthorizedResponse({ description: '`GUEST_SESSION_INVALID`' }),
   );
 }

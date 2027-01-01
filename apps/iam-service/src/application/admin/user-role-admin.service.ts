@@ -3,25 +3,26 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '../../../generated/prisma/client';
-import type {
-  AssignUserRoleResponse,
-  ListUserRolesResponse,
-  RevokeUserRoleResponse,
+import {
+  IAM_ERROR,
+  type AssignUserRoleResponse,
+  type ListActiveUserIdsByRoleResponse,
+  type RevokeUserRoleResponse,
 } from '@app/contracts';
-import { UserRepository } from '../../repositories/user.repository';
+import { PrismaService } from '../../persistence/prisma/prisma.service';
+import { isUniqueViolation } from '../../persistence/prisma/unique-violation';
 import { RoleRepository } from '../../repositories/role.repository';
 import { UserRoleRepository } from '../../repositories/user-role.repository';
-import { PrismaService } from '../../persistence/prisma/prisma.service';
 import { SECURITY_AUDIT_ACTION } from '../auth/security-audit';
 import { SecurityAuditService } from '../auth/security-audit.service';
+import { ROLE_CODE } from '../constants/iam-auth';
+import { ACCOUNT_TYPE } from '../constants/iam-status';
 import { IamAdminPolicyService } from './iam-admin-policy.service';
 import { lockLastActiveAdmin } from './last-active-admin.lock';
 
 @Injectable()
 export class UserRoleAdminService {
   constructor(
-    private readonly users: UserRepository,
     private readonly roles: RoleRepository,
     private readonly userRoles: UserRoleRepository,
     private readonly policy: IamAdminPolicyService,
@@ -29,30 +30,12 @@ export class UserRoleAdminService {
     private readonly securityAudit: SecurityAuditService,
   ) {}
 
-  private async assertActorCanManage(actorUserId: string, roleCode: string) {
-    if (roleCode !== 'ADMIN') return;
-    const open =
-      await this.userRoles.findOpenAssignmentsWithRoleByUserId(actorUserId);
-    this.policy.assertCanManageRole(
-      roleCode,
-      open.filter(({ role }) => role.isActive).map(({ role }) => role.code),
-    );
-  }
-
-  async listUserRoles(userId: string): Promise<ListUserRolesResponse> {
-    const user = await this.users.findById(userId);
-    if (user === null) {
-      throw new NotFoundException('User not found');
-    }
-    const assignments =
-      await this.userRoles.findOpenAssignmentsWithRoleByUserId(userId);
+  /** Internal: who gets a notice sent to a role. Empty for an unknown role. */
+  async listActiveUserIds(
+    roleCode: string,
+  ): Promise<ListActiveUserIdsByRoleResponse> {
     return {
-      assignments: assignments.map((assignment) => ({
-        assignmentId: assignment.id,
-        roleCode: assignment.role.code,
-        roleName: assignment.role.name,
-        assignedAt: assignment.assignedAt.toISOString(),
-      })),
+      userIds: await this.userRoles.findActiveUserIdsByRoleCode(roleCode),
     };
   }
 
@@ -63,120 +46,85 @@ export class UserRoleAdminService {
   }): Promise<AssignUserRoleResponse> {
     this.policy.assertRoleIsManual(input.roleCode);
     await this.assertActorCanManage(input.assignedByUserId, input.roleCode);
-    const user = await this.users.findById(input.userId);
-    if (user === null) {
-      throw new NotFoundException('User not found');
-    }
-    const role = await this.roles.findByCode(input.roleCode);
-    if (role === null || !role.isActive) {
-      throw new NotFoundException('Role not found');
-    }
-    const existing = await this.userRoles.findActiveByUserAndRole(
-      input.userId,
-      role.id,
-    );
-    if (existing !== null) {
-      throw new ConflictException('Active role assignment already exists');
-    }
+    const role = await this.requireRole(input.roleCode);
 
     try {
-      const created = await this.userRoles.assign({
-        userId: input.userId,
-        roleId: role.id,
-        assignedByUserId: input.assignedByUserId,
+      await this.prisma.$transaction(async (tx) => {
+        // The lock stops a merge from deleting this row while the role is written.
+        const [user] = await tx.$queryRaw<{ accountType: string }[]>`
+          SELECT account_type AS "accountType" FROM iam.users
+          WHERE id = ${input.userId}::uuid FOR UPDATE
+        `;
+        if (user === undefined) {
+          throw new NotFoundException('User not found');
+        }
+        if (user.accountType === ACCOUNT_TYPE.GUEST) {
+          throw new ConflictException(IAM_ERROR.GUEST_CANNOT_HAVE_ROLE);
+        }
+        await tx.userRole.create({
+          data: { userId: input.userId, roleId: role.id },
+        });
       });
-      this.securityAudit.record({
-        userId: created.userId,
-        action: SECURITY_AUDIT_ACTION.ROLE_ASSIGNED,
-        actorUserId: input.assignedByUserId,
-        metadata: { roleId: created.roleId },
-      });
-      return {
-        assignmentId: created.id,
-        roleCode: role.code,
-        assignedAt: created.assignedAt.toISOString(),
-      };
     } catch (error: unknown) {
       if (isUniqueViolation(error)) {
         throw new ConflictException('Active role assignment already exists');
       }
       throw error;
     }
+    this.securityAudit.record({
+      userId: input.userId,
+      action: SECURITY_AUDIT_ACTION.ROLE_ASSIGNED,
+      actorUserId: input.assignedByUserId,
+      changes: { role: [null, role.code] },
+    });
+    return { userId: input.userId, roleCode: role.code };
   }
 
   async revokeUserRole(input: {
     userId: string;
     roleCode: string;
-    reason?: string;
     actorUserId: string;
-    expectedAssignmentId?: string;
   }): Promise<RevokeUserRoleResponse> {
     this.policy.assertRoleIsManual(input.roleCode);
     this.policy.assertNotSelfRevoke(input.actorUserId, input.userId);
     await this.assertActorCanManage(input.actorUserId, input.roleCode);
-    const user = await this.users.findById(input.userId);
-    if (user === null) {
-      throw new NotFoundException('User not found');
-    }
-    const role = await this.roles.findByCode(input.roleCode);
-    if (role === null) {
-      throw new NotFoundException('Role not found');
-    }
-    const assignment = await this.userRoles.findActiveByUserAndRole(
-      input.userId,
-      role.id,
-    );
-    if (assignment === null) {
-      throw new ConflictException('No active role assignment');
-    }
-    if (
-      input.expectedAssignmentId !== undefined &&
-      input.expectedAssignmentId.toLowerCase() !== assignment.id
-    ) {
-      throw new ConflictException(`ASSIGNMENT_CHANGED:${assignment.id}`);
-    }
+    const role = await this.requireRole(input.roleCode);
 
-    const revoked = await this.prisma.$transaction(async (tx) => {
-      const enforceLastAdmin = input.roleCode === 'ADMIN';
-      if (enforceLastAdmin) {
+    await this.prisma.$transaction(async (tx) => {
+      if (role.code === ROLE_CODE.ADMIN) {
         await lockLastActiveAdmin(tx);
         await this.policy.assertCanRemoveActiveAdminFromUser(input.userId, tx);
       }
-      const current = await tx.userRole.findFirst({
-        where: {
-          id: assignment.id,
-          revokedAt: null,
-        },
+      const { count } = await tx.userRole.deleteMany({
+        where: { userId: input.userId, roleId: role.id },
       });
-      if (current === null) {
-        throw new ConflictException('No active role assignment');
+      if (count === 0) {
+        throw new NotFoundException('User does not have this role');
       }
-      const updated = await tx.userRole.update({
-        where: { id: current.id },
-        data: {
-          revokedAt: new Date(),
-          revokeReason: input.reason ?? null,
-        },
-      });
-      return updated;
     });
     this.securityAudit.record({
-      userId: revoked.userId,
+      userId: input.userId,
       action: SECURITY_AUDIT_ACTION.ROLE_REVOKED,
       actorUserId: input.actorUserId,
-      metadata: { roleId: revoked.roleId },
+      changes: { role: [role.code, null] },
     });
-    return {
-      assignmentId: revoked.id,
-      roleCode: role.code,
-      revokedAt: revoked.revokedAt?.toISOString() ?? new Date().toISOString(),
-    };
+    return { userId: input.userId, roleCode: role.code };
   }
-}
 
-function isUniqueViolation(error: unknown): boolean {
-  return (
-    error instanceof Prisma.PrismaClientKnownRequestError &&
-    error.code === 'P2002'
-  );
+  private async assertActorCanManage(actorUserId: string, roleCode: string) {
+    if (roleCode !== ROLE_CODE.ADMIN) return;
+    const roles = await this.userRoles.findRolesByUserId(actorUserId);
+    this.policy.assertCanManageRole(
+      roleCode,
+      roles.map((role) => role.code),
+    );
+  }
+
+  private async requireRole(roleCode: string) {
+    const role = await this.roles.findByCode(roleCode);
+    if (role === null) {
+      throw new NotFoundException('Role not found');
+    }
+    return role;
+  }
 }

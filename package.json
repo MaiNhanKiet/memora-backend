@@ -22,16 +22,10 @@
     "build:commerce": "nest build commerce-service",
     "prisma:commerce:validate": "prisma validate --config apps/commerce-service/prisma.config.ts",
     "prisma:commerce:generate": "node apps/commerce-service/prisma/generate-if-ready.cjs",
-    "prisma:commerce:migrate:status": "prisma migrate status --config apps/commerce-service/prisma.config.ts",
-    "prisma:commerce:migrate:deploy": "prisma migrate deploy --config apps/commerce-service/prisma.config.ts",
-    "prisma:commerce:seed:service-prices": "tsx apps/commerce-service/prisma/seed-service-prices.ts",
-    "start:operations": "nest start operations-service",
-    "start:operations:dev": "nest start operations-service --watch",
-    "build:operations": "nest build operations-service",
-    "prisma:operations:validate": "prisma validate --config apps/operations-service/prisma.config.ts",
-    "prisma:operations:generate": "node apps/operations-service/prisma/generate-if-ready.cjs",
-    "prisma:operations:migrate:status": "prisma migrate status --config apps/operations-service/prisma.config.ts",
-    "prisma:operations:migrate:deploy": "prisma migrate deploy --config apps/operations-service/prisma.config.ts",
+    "prisma:commerce:migrate:status": "prisma migrate status --config apps/commerce-service/prisma.migrate.config.ts",
+    "prisma:commerce:migrate:deploy": "prisma migrate deploy --config apps/commerce-service/prisma.migrate.config.ts",
+    "prisma:commerce:legacy:validate": "prisma validate --config apps/commerce-service/prisma/legacy/prisma.config.ts",
+    "prisma:commerce:legacy:generate": "prisma generate --config apps/commerce-service/prisma/legacy/prisma.config.ts",
     "start:experience": "nest start experience-service",
     "start:experience:dev": "nest start experience-service --watch",
     "build:experience": "nest build experience-service",
@@ -39,6 +33,8 @@
     "prisma:experience:generate": "node apps/experience-service/prisma/generate-if-ready.cjs",
     "prisma:experience:migrate:status": "prisma migrate status --config apps/experience-service/prisma.config.ts",
     "prisma:experience:migrate:deploy": "prisma migrate deploy --config apps/experience-service/prisma.config.ts",
+    "prisma:experience:memory:migrate:status": "prisma migrate status --config apps/experience-service/prisma.memory.config.ts",
+    "prisma:experience:memory:migrate:deploy": "prisma migrate deploy --config apps/experience-service/prisma.memory.config.ts",
     "prisma:iam:validate": "prisma validate --config apps/iam-service/prisma.config.ts",
     "prisma:iam:generate": "prisma generate --config apps/iam-service/prisma.config.ts",
     "prisma:iam:migrate:dev": "prisma migrate dev --config apps/iam-service/prisma.config.ts",
@@ -46,12 +42,6 @@
     "prisma:iam:seed": "prisma db seed --config apps/iam-service/prisma.config.ts",
     "prisma:iam:bootstrap": "npm run prisma:iam:migrate:deploy && npm run prisma:iam:seed",
     "docs:api-by-role": "node scripts/docs/generate-api-by-role.cjs",
-    "iam:rbac-v1:validate": "node scripts/ci/validate-rbac-v1.cjs",
-    "iam:rbac-v1:dry-run": "npx tsx apps/iam-service/prisma/rbac-v1-bootstrap.ts",
-    "iam:rbac-v1:apply": "npx tsx apps/iam-service/prisma/rbac-v1-bootstrap.ts --apply",
-    "iam:security-audit:backfill": "npx tsx apps/iam-service/prisma/security-audit-backfill.ts",
-    "iam:primary-identity:backfill": "npx tsx apps/iam-service/prisma/primary-identity-backfill.ts",
-    "experience:notification-outbox:retry-failed": "npx tsx apps/experience-service/prisma/notification-outbox-retry-failed.ts",
     "kit:validate": "node .cursor/scripts/validate-kit.cjs",
     "boundaries": "node .cursor/scripts/check-boundaries.cjs --all",
     "lint": "eslint \"{apps,libs}/**/*.ts\" --fix",
@@ -68,7 +58,6 @@
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:commerce:e2e": "tsx test/automation/commerce/run-commerce-e2e.ts",
-    "test:memory:e2e": "tsx test/automation/experience/run-memory-e2e.ts",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand"
   },
   "dependencies": {
@@ -77,7 +66,6 @@
     "@grpc/grpc-js": "^1.14.6",
     "@grpc/proto-loader": "^0.8.1",
     "@nestjs/axios": "^4.0.1",
-    "@nestjs/bullmq": "^12.0.0",
     "@nestjs/common": "^11.0.1",
     "@nestjs/config": "^4.0.4",
     "@nestjs/core": "^11.0.1",
@@ -87,16 +75,15 @@
     "@nestjs/swagger": "^11.4.7",
     "@nestjs/terminus": "^11.1.1",
     "@nestjs/throttler": "^6.7.1",
-    "@payos/node": "^2.0.6",
     "@prisma/adapter-pg": "^7.10.0",
     "@prisma/client": "^7.10.0",
-    "axios": "^1.20.0",
+    "axios": "^1.22.0",
     "bullmq": "^6.3.15",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
     "cookie-parser": "^1.4.7",
     "dotenv": "^18.0.6",
-    "firebase-admin": "^13.10.0",
+    "fontkit": "^3.0.0",
     "google-auth-library": "^10.9.1",
     "hash-wasm": "^4.12.0",
     "ioredis": "^6.0.0",
@@ -152,8 +139,24 @@
     "rootDir": ".",
     "testRegex": ".*\\.spec\\.ts$",
     "transform": {
+      "/node_modules/(fontkit|brotli|dfa|linebreak|unicode-properties|unicode-trie)/.+\\.js$": [
+        "ts-jest",
+        {
+          "diagnostics": false,
+          "tsconfig": {
+            "allowJs": true,
+            "esModuleInterop": true,
+            "isolatedModules": true,
+            "module": "commonjs",
+            "target": "ES2023"
+          }
+        }
+      ],
       "^.+\\.(t|j)s$": "ts-jest"
     },
+    "transformIgnorePatterns": [
+      "/node_modules/(?!(fontkit|brotli|dfa|linebreak|unicode-properties|unicode-trie)/)"
+    ],
     "collectCoverageFrom": [
       "**/*.(t|j)s"
     ],
@@ -164,6 +167,7 @@
       "<rootDir>/libs/"
     ],
     "moduleNameMapper": {
+      "^#binary-trie$": "<rootDir>/node_modules/unicode-properties/binaryTrie.browser.js",
       "^@app/auth/google-oauth$": "<rootDir>/libs/auth/google-oauth/src/index.ts",
       "^@app/auth/google-oauth/(.*)$": "<rootDir>/libs/auth/google-oauth/src/$1",
       "^@app/auth(|/.*)$": "<rootDir>/libs/auth/authorization/src/$1",
@@ -178,6 +182,7 @@
     }
   },
   "overrides": {
-    "effect": "^3.22.5"
+    "effect": "^3.22.5",
+    "mysql2": "^3.24.7"
   }
 }

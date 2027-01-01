@@ -1,44 +1,43 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ACCOUNT_TYPES, USER_STATUSES, type AccountType } from '@app/contracts';
 
 export class AdminUserResponseDto {
   @ApiProperty({ format: 'uuid' })
   id!: string;
 
   @ApiProperty()
-  email!: string;
-
-  @ApiProperty()
   fullName!: string;
 
-  @ApiProperty({ enum: ['ACTIVE', 'LOCKED', 'DISABLED'] })
+  @ApiProperty({ enum: ACCOUNT_TYPES })
+  accountType!: AccountType;
+
+  @ApiProperty({ enum: USER_STATUSES })
   status!: string;
 
-  @ApiProperty({ enum: ['LOCAL', 'GOOGLE', 'HYBRID'] })
-  authProvider!: string;
-
   @ApiPropertyOptional()
+  email?: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
   emailVerifiedAt?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ example: '+84******678' })
+  phoneMasked?: string;
+
+  @ApiProperty()
+  hasPassword!: boolean;
+
+  @ApiProperty()
+  googleLinked!: boolean;
+
+  @ApiProperty({ type: [String], example: ['MANAGER'] })
+  roleCodes!: string[];
+
+  @ApiPropertyOptional({ format: 'date-time' })
   lastLoginAt?: string;
 
-  @ApiProperty()
+  @ApiProperty({ format: 'date-time' })
   createdAt!: string;
 
-  @ApiProperty()
+  @ApiProperty({ format: 'date-time' })
   updatedAt!: string;
-
-  @ApiPropertyOptional({
-    enum: ['STAFF', 'FORMER_STAFF', 'CUSTOMER'],
-    description:
-      'Only on GET /admin/users. STAFF: an active staff role (any role other than CUSTOMER), shown in Teams even when locked or also a customer. FORMER_STAFF: every staff role was revoked. CUSTOMER: never had a staff role.',
-  })
-  accountType?: 'STAFF' | 'FORMER_STAFF' | 'CUSTOMER';
-
-  @ApiPropertyOptional({
-    type: [String],
-    description: 'Only on GET /admin/users: active role codes, sorted.',
-    example: ['MANAGER'],
-  })
-  roleCodes?: string[];
 }

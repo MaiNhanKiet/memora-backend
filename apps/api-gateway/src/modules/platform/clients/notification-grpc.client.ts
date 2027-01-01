@@ -8,10 +8,8 @@ import {
   type InAppNotificationClient,
   type ListOwnNotificationsRequest,
   type MarkAllOwnNotificationsReadRequest,
-  type MarkOwnNotificationReadRequest,
   type OwnNotificationRequest,
-  type RegisterOwnPushDeviceRequest,
-  type UnregisterOwnPushDeviceRequest,
+  type SendTestNotificationRequest,
 } from '@app/contracts';
 import {
   DomainGrpcClient,
@@ -19,6 +17,8 @@ import {
 } from '../../../common/grpc/domain-grpc';
 
 const EXPERIENCE_NOTIFICATION_CLIENT = 'EXPERIENCE_NOTIFICATION_CLIENT';
+/** Experience waits for IAM (3.5 s) and Resend (10 s) before it answers. */
+const TEST_NOTIFICATION_TIMEOUT_MS = 15_000;
 
 export function experienceNotificationClientOptions() {
   return domainGrpcClientOptions({
@@ -58,7 +58,7 @@ export class NotificationGrpcClient
     );
   }
 
-  markRead(request: MarkOwnNotificationReadRequest) {
+  markRead(request: OwnNotificationRequest) {
     return this.unary((metadata) =>
       this.service.markOwnNotificationRead(request, metadata),
     );
@@ -67,6 +67,13 @@ export class NotificationGrpcClient
   markAllRead(request: MarkAllOwnNotificationsReadRequest) {
     return this.unary((metadata) =>
       this.service.markAllOwnNotificationsRead(request, metadata),
+    );
+  }
+
+  sendTest(request: SendTestNotificationRequest) {
+    return this.unary(
+      (metadata) => this.service.sendTestNotification(request, metadata),
+      TEST_NOTIFICATION_TIMEOUT_MS,
     );
   }
 
@@ -85,24 +92,6 @@ export class NotificationGrpcClient
   markUnread(request: OwnNotificationRequest) {
     return this.unary((metadata) =>
       this.service.markOwnNotificationUnread(request, metadata),
-    );
-  }
-
-  delete(request: OwnNotificationRequest) {
-    return this.unary((metadata) =>
-      this.service.deleteOwnNotification(request, metadata),
-    );
-  }
-
-  registerDevice(request: RegisterOwnPushDeviceRequest) {
-    return this.unary((metadata) =>
-      this.service.registerOwnPushDevice(request, metadata),
-    );
-  }
-
-  unregisterDevice(request: UnregisterOwnPushDeviceRequest) {
-    return this.unary((metadata) =>
-      this.service.unregisterOwnPushDevice(request, metadata),
     );
   }
 }

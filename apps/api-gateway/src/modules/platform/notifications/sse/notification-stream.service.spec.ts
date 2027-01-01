@@ -58,27 +58,23 @@ const QUEUE_REDIS = {
   defaultBackoffMs: 1000,
 };
 
-function principal(
-  userId = randomUUID(),
-  customerIdentityId?: string,
-): GatewayAuthenticatedPrincipal {
+function principal(userId = randomUUID()): GatewayAuthenticatedPrincipal {
   return {
     userId,
     accessCredential: 'token-' + userId,
     emailVerified: true,
     tokenId: randomUUID(),
-    ...(customerIdentityId !== undefined && { customerIdentityId }),
   };
 }
 
 function message(
-  recipient: NotificationRealtimeMessage['recipient'],
+  userId: string,
   notificationId = randomUUID(),
 ): NotificationRealtimeMessage {
   return {
-    version: 1,
+    version: 2,
     type: 'notification.created',
-    recipient,
+    userId,
     occurredAt: new Date().toISOString(),
     data: {
       notificationId,
@@ -141,7 +137,7 @@ describe('notification SSE (phase 2)', () => {
 
   it('sends unread_count on open and only the signals of the stream owner', async () => {
     const t = setup();
-    const alice = principal(randomUUID(), randomUUID());
+    const alice = principal();
     const bob = principal();
     const a = collect(t.service, alice);
     const b = collect(t.service, bob);
@@ -153,38 +149,21 @@ describe('notification SSE (phase 2)', () => {
       data: { unreadCount: 4 },
     });
     expect(t.countUnread).toHaveBeenCalledWith({
-      actor: {
-        userId: alice.userId,
-        customerIdentityId: alice.customerIdentityId,
-      },
+      actor: { userId: alice.userId },
     });
 
     t.redis.emit(
       'message',
       NOTIFICATION_REALTIME_CHANNEL,
-      JSON.stringify(message({ userId: alice.userId })),
-    );
-    // Customer-identity notification of Alice (order notifications carry only that id).
-    t.redis.emit(
-      'message',
-      NOTIFICATION_REALTIME_CHANNEL,
-      JSON.stringify(message({ customerIdentityId: alice.customerIdentityId })),
+      JSON.stringify(message(alice.userId)),
     );
     // Another channel and a malformed payload are ignored.
-    t.redis.emit(
-      'message',
-      'other',
-      JSON.stringify(message({ userId: bob.userId })),
-    );
-    t.redis.emit('message', NOTIFICATION_REALTIME_CHANNEL, '{"version":1}');
+    t.redis.emit('message', 'other', JSON.stringify(message(bob.userId)));
+    t.redis.emit('message', NOTIFICATION_REALTIME_CHANNEL, '{"version":2}');
 
-    expect(a.types()).toEqual([
-      'unread_count',
-      'notification.created',
-      'notification.created',
-    ]);
+    expect(a.types()).toEqual(['unread_count', 'notification.created']);
     expect(b.types()).toEqual(['unread_count']);
-    expect(a.events[1].data).not.toHaveProperty('recipient');
+    expect(a.events[1].data).not.toHaveProperty('userId');
   });
 
   it('delivers to every stream of a user (tabs) and caps a user at 5 streams, closing the oldest', async () => {
@@ -196,7 +175,7 @@ describe('notification SSE (phase 2)', () => {
       'message',
       NOTIFICATION_REALTIME_CHANNEL,
       JSON.stringify({
-        ...message({ userId: alice.userId }),
+        ...message(alice.userId),
         type: 'notification.read',
         data: {
           notificationId: randomUUID(),
@@ -313,20 +292,19 @@ describe('notification SSE (phase 2)', () => {
   });
 
   it('parses only well-formed realtime messages', () => {
-    const ok = message({ userId: randomUUID() });
+    const ok = message(randomUUID());
     expect(parseRealtimeMessage(JSON.stringify(ok))).toEqual(ok);
     expect(parseRealtimeMessage('not json')).toBeUndefined();
-    expect(
-      parseRealtimeMessage(JSON.stringify({ ...ok, recipient: {} })),
-    ).toBeUndefined();
-    expect(
-      parseRealtimeMessage(
-        JSON.stringify({ ...ok, recipient: { userId: 'x' } }),
-      ),
-    ).toBeUndefined();
-    expect(
-      parseRealtimeMessage(JSON.stringify({ ...ok, type: 'other' })),
-    ).toBeUndefined();
+    for (const wrong of [
+      { version: 1 },
+      { userId: undefined },
+      { userId: 'x' },
+      { type: 'notification.deleted' },
+    ]) {
+      expect(
+        parseRealtimeMessage(JSON.stringify({ ...ok, ...wrong })),
+      ).toBeUndefined();
+    }
     expect(
       parseRealtimeMessage(
         JSON.stringify({ ...ok, data: { ...ok.data, notificationId: 1 } }),
@@ -359,7 +337,7 @@ describe('notification SSE (phase 2)', () => {
     }
   });
 
-  it('maps cursor and deprecated page listing and keeps the POST read-all alias', async () => {
+  it('maps cursor and deprecated page listing', async () => {
     const list = jest
       .fn()
       .mockResolvedValueOnce({
@@ -416,9 +394,6 @@ describe('notification SSE (phase 2)', () => {
     ).rejects.toThrow('Use either cursor or page, not both');
 
     await expect(controller.markAllRead(alice)).resolves.toEqual({
-      markedCount: 1,
-    });
-    await expect(controller.markAllReadLegacy(alice)).resolves.toEqual({
       markedCount: 1,
     });
   });

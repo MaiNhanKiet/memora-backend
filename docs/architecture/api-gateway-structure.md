@@ -69,9 +69,9 @@ Orchestration đa service trên Gateway chỉ khi đúng API boundary; invariant
 
 ## Phân quyền route
 
-- Dùng `@RequirePermissions(PERMISSIONS.X)`. Không thêm `@Roles` khi mã quyền đã nói rõ ai được gọi: phân quyền do IAM quản lý qua bảng gán quyền cho role, viết cứng tên role sẽ vô hiệu hoá việc gán quyền đó.
+- Dùng `@RequirePermissions(PERMISSIONS.X)`, code mới dùng tên V3 (`PERMISSIONS.ORDER_MANAGE`). Tên RBAC v1 trong `legacy-permissions.ts` chỉ là cầu nối tạm cho các domain chưa chuyển. Không thêm `@Roles` khi mã quyền đã nói rõ ai được gọi: phân quyền do IAM quản lý qua bảng gán quyền cho role, viết cứng tên role sẽ vô hiệu hoá việc gán quyền đó.
 - Một route phục vụ nhiều phạm vi (ví dụ Manager xem mọi lệnh, thợ chỉ xem lệnh được giao): chọn phạm vi theo **quyền**, không theo tên role, và gọi RPC riêng cho từng phạm vi. Ví dụ `WorkOrderAccessService`, `ClaimQueueAccessService`.
-- Chỉ dùng 6 role hệ thống: `CUSTOMER`, `STORE_STAFF`, `MANAGER`, `JEWELER`, `DELIVERY_STAFF`, `ADMIN` (`apps/iam-service/prisma/system-roles.ts`).
+- Chỉ dùng 6 role hệ thống: `CUSTOMER`, `STORE_STAFF`, `MANAGER`, `JEWELER`, `DELIVERY_STAFF`, `ADMIN` (`SYSTEM_ROLE_CODES` trong `libs/contracts/src/iam/permissions.ts`).
 - Bỏ hoặc thay `@Roles` chỉ an toàn khi quyền đi kèm không được cấp cho role nào khác (đối chiếu `iam-permission-matrix.md`). Nếu làm mở rộng quyền thì đó là thay đổi chính sách, phải được duyệt.
 
 ### Pending role-based routes
@@ -100,13 +100,16 @@ Ghi chú: `POST /api/v1/admin/payments/{refundTransactionId}/settlement-evidence
 
 ```text
 modules/iam/
-├── auth/            # register/login/refresh/OAuth/JWT/cookie/CSRF
-├── authorization/   # HttpPrincipalResolver + IAM gRPC permission adapter
-├── clients/         # IamGrpcClient + IamClientsModule
+├── auth/                    # register/login/refresh/OAuth/JWT/cookie/CSRF
+├── authorization/           # HttpPrincipalResolver + IAM gRPC permission adapter
+├── clients/                 # IamGrpcClient + IamClientsModule
+├── guest-identity/          # phiên khách, xác minh email của khách
+├── me/                      # GET/PATCH /me, /me/permissions, /me/phone/verify
+├── user-management/         # /admin/users
+├── role-management/         # /admin/roles
+├── permission-management/   # /admin/permissions
 └── iam.module.ts
 ```
-
-Feature `users` / `roles` / `permissions` chỉ tạo khi có HTTP API thật.
 
 ## Ví dụ Catalog (khi triển khai)
 

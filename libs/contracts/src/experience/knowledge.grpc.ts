@@ -1,170 +1,120 @@
-// gRPC contract for consultation knowledge documents (KNOW-001..007), mirrors
-// proto/experience/v1/knowledge.proto (KnowledgeDocumentService).
+// gRPC contract of the documents of the advice chat, mirrors proto/experience/v1/knowledge.proto.
+// int64 is a string on the wire (`longs: String`).
 
-import type { Observable } from 'rxjs';
 import type { Metadata } from '@grpc/grpc-js';
+import type { Observable } from 'rxjs';
 import type { VerifiedActor } from '../common/actor';
 
 export const KNOWLEDGE_DOCUMENT_SERVICE_NAME = 'KnowledgeDocumentService';
 
-/** D-AI-03. API values; the stored `OBSOLETE` column value is shown as `SUPERSEDED`. */
+/** The chat answers only from ACTIVE. */
 export const KNOWLEDGE_DOCUMENT_STATUSES = [
-  'DRAFT',
+  'PROCESSING',
   'ACTIVE',
+  'FAILED',
   'INACTIVE',
-  'SUPERSEDED',
 ] as const;
 export type KnowledgeDocumentStatus =
   (typeof KNOWLEDGE_DOCUMENT_STATUSES)[number];
 
-/** D-AI-03. API values; the stored `PROCESSING` column value is shown as `INDEXING`. */
-export const KNOWLEDGE_INGESTION_STATUSES = [
-  'NOT_STARTED',
-  'QUEUED',
-  'INDEXING',
-  'INDEXED',
-  'FAILED',
-  'REMOVING',
-  'REMOVED',
-] as const;
-export type KnowledgeIngestionStatus =
-  (typeof KNOWLEDGE_INGESTION_STATUSES)[number];
-
-/** Same list as the Python memora-lightrag service. */
-export const KNOWLEDGE_DOCUMENT_TYPES = [
-  'ring_guide',
-  'gemstone_guide',
-  'material_guide',
-  'care_guide',
-  'size_guide',
-  'policy',
-  'general',
-] as const;
-export type KnowledgeDocumentType = (typeof KNOWLEDGE_DOCUMENT_TYPES)[number];
-
-export const KNOWLEDGE_CONTENT_TYPES = [
+/** What the Python service can read. A Word file is not among them. */
+export const KNOWLEDGE_MIME_TYPES: readonly string[] = [
   'application/pdf',
   'text/markdown',
   'text/plain',
-] as const;
-export type KnowledgeContentType = (typeof KNOWLEDGE_CONTENT_TYPES)[number];
+];
 
-/** KNOW-001: up to 20 MiB. */
-export const KNOWLEDGE_MAX_SIZE_BYTES = 20 * 1024 * 1024;
-export const KNOWLEDGE_DOCUMENT_KEY_PATTERN = /^[a-z0-9-]{3,100}$/;
-export const KNOWLEDGE_TITLE_MAX_LENGTH = 250;
-export const KNOWLEDGE_FILE_NAME_MAX_LENGTH = 255;
+/** Room for the id that is put behind the title in the index, which takes 250 characters. */
+export const KNOWLEDGE_TITLE_MAX_LENGTH = 200;
+export const KNOWLEDGE_SEARCH_MAX_LENGTH = 100;
+
+/** Why a document is FAILED. */
+export const KNOWLEDGE_FAILURE_REASONS = [
+  /** The file has no text, for example a scan. */
+  'DOCUMENT_EMPTY',
+  'DOCUMENT_UNREADABLE',
+  'DOCUMENT_TOO_LARGE',
+  /** The index does not find the file in its bucket. */
+  'OBJECT_NOT_FOUND',
+  'STORAGE_UNAVAILABLE',
+  'STORAGE_ACCESS_DENIED',
+  'INDEX_UNAVAILABLE',
+  'LLM_UNAVAILABLE',
+  'LIGHTRAG_UNAVAILABLE',
+  'LIGHTRAG_TIMEOUT',
+  'LIGHTRAG_UNAUTHORIZED',
+  /** Everything else. */
+  'INDEXING_FAILED',
+] as const;
+export type KnowledgeFailureReason = (typeof KNOWLEDGE_FAILURE_REASONS)[number];
+
+export const KNOWLEDGE_REASONS = {
+  /** 404. */
+  NOT_FOUND: 'KNOWLEDGE_DOCUMENT_NOT_FOUND',
+  /** 400 with details. */
+  INVALID: 'KNOWLEDGE_DOCUMENT_INVALID',
+  /** 409: one file belongs to one document. */
+  FILE_USED: 'KNOWLEDGE_FILE_USED',
+  /** 409: a PROCESSING or ACTIVE document has this content; the index takes it once. */
+  CONTENT_EXISTS: 'KNOWLEDGE_CONTENT_EXISTS',
+  /** 409: not from this status. */
+  WRONG_STATUS: 'KNOWLEDGE_WRONG_STATUS',
+  /** 503: QUEUE_REDIS_* is not set, so nothing would ever be indexed. */
+  QUEUE_UNAVAILABLE: 'KNOWLEDGE_QUEUE_UNAVAILABLE',
+} as const;
+
+export interface KnowledgeFile {
+  assetId: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: string;
+  /** Ten minutes. Only of one document; absent when the file service does not answer. */
+  url?: string;
+  expiresAt?: string;
+}
 
 export interface KnowledgeDocument {
-  id: string;
-  documentKey: string;
-  versionNo: number;
+  documentId: string;
   title: string;
-  documentType: string;
   status: KnowledgeDocumentStatus;
-  ingestionStatus: KnowledgeIngestionStatus;
-  /** Error code or short message only, never document text. Empty when none. */
-  lastIngestionError?: string;
-  uploadedBy: string;
-  reviewedBy?: string;
-  activatedAt?: string;
-  deactivatedAt?: string;
-  indexedAt?: string;
+  /** Only when FAILED. */
+  failureReason?: KnowledgeFailureReason;
+  file: KnowledgeFile;
+  uploadedByUserId: string;
   createdAt: string;
-  supersedesDocumentId?: string;
-  /** Presigned GET (300 s). Set by create and get only. */
-  sourceUrl?: string;
+  updatedAt: string;
 }
 
-export interface InitiateKnowledgeUploadRequest {
+export interface AddKnowledgeDocumentRequest {
   actor: VerifiedActor;
-  fileName: string;
-  contentType: string;
-  sizeBytes: number;
-}
-
-export interface InitiateKnowledgeUploadResponse {
-  uploadId: string;
-  uploadUrl: string;
-  headers: Record<string, string>;
-  expiresAt: string;
-  objectKey: string;
-}
-
-export interface CreateKnowledgeDocumentRequest {
-  actor: VerifiedActor;
-  uploadId: string;
-  documentKey: string;
   title: string;
-  documentType: string;
+  /** A DOCUMENT this person uploaded. */
+  assetId: string;
   containsNoPersonalData: boolean;
 }
 
 export interface ListKnowledgeDocumentsRequest {
-  actor: VerifiedActor;
-  status?: string;
-  documentType?: string;
-  documentKey?: string;
-  page?: number;
-  limit?: number;
-}
-
-/** proto3 without loader defaults: an empty list arrives without `items`, zero without `total`. */
-export interface ListKnowledgeDocumentsResponse {
-  items?: KnowledgeDocument[];
-  total?: number;
+  status?: KnowledgeDocumentStatus;
+  /** In the title. */
+  search?: string;
   page: number;
   limit: number;
 }
 
-export interface GetKnowledgeDocumentRequest {
-  actor: VerifiedActor;
-  documentId: string;
+/** Newest first. An empty list and 0 are not on the wire. */
+export interface ListKnowledgeDocumentsResponse {
+  items?: KnowledgeDocument[];
+  total?: number;
 }
 
-/** Activate and deactivate. */
-export interface KnowledgeDocumentActionRequest {
+export interface KnowledgeDocumentRequest {
   actor: VerifiedActor;
   documentId: string;
-}
-
-export interface ReindexKnowledgeDocumentRequest {
-  actor: VerifiedActor;
-  documentId: string;
-  force?: boolean;
-}
-
-export interface KnowledgeDocumentServiceHandler {
-  initiateKnowledgeUpload(
-    request: InitiateKnowledgeUploadRequest,
-  ): Promise<InitiateKnowledgeUploadResponse>;
-  createKnowledgeDocument(
-    request: CreateKnowledgeDocumentRequest,
-  ): Promise<KnowledgeDocument>;
-  listKnowledgeDocuments(
-    request: ListKnowledgeDocumentsRequest,
-  ): Promise<ListKnowledgeDocumentsResponse>;
-  getKnowledgeDocument(
-    request: GetKnowledgeDocumentRequest,
-  ): Promise<KnowledgeDocument>;
-  activateKnowledgeDocument(
-    request: KnowledgeDocumentActionRequest,
-  ): Promise<KnowledgeDocument>;
-  deactivateKnowledgeDocument(
-    request: KnowledgeDocumentActionRequest,
-  ): Promise<KnowledgeDocument>;
-  reindexKnowledgeDocument(
-    request: ReindexKnowledgeDocumentRequest,
-  ): Promise<KnowledgeDocument>;
 }
 
 export interface KnowledgeDocumentServiceClient {
-  initiateKnowledgeUpload(
-    request: InitiateKnowledgeUploadRequest,
-    metadata?: Metadata,
-  ): Observable<InitiateKnowledgeUploadResponse>;
-  createKnowledgeDocument(
-    request: CreateKnowledgeDocumentRequest,
+  addKnowledgeDocument(
+    request: AddKnowledgeDocumentRequest,
     metadata?: Metadata,
   ): Observable<KnowledgeDocument>;
   listKnowledgeDocuments(
@@ -172,19 +122,19 @@ export interface KnowledgeDocumentServiceClient {
     metadata?: Metadata,
   ): Observable<ListKnowledgeDocumentsResponse>;
   getKnowledgeDocument(
-    request: GetKnowledgeDocumentRequest,
+    request: KnowledgeDocumentRequest,
     metadata?: Metadata,
   ): Observable<KnowledgeDocument>;
   activateKnowledgeDocument(
-    request: KnowledgeDocumentActionRequest,
+    request: KnowledgeDocumentRequest,
     metadata?: Metadata,
   ): Observable<KnowledgeDocument>;
   deactivateKnowledgeDocument(
-    request: KnowledgeDocumentActionRequest,
+    request: KnowledgeDocumentRequest,
     metadata?: Metadata,
   ): Observable<KnowledgeDocument>;
   reindexKnowledgeDocument(
-    request: ReindexKnowledgeDocumentRequest,
+    request: KnowledgeDocumentRequest,
     metadata?: Metadata,
   ): Observable<KnowledgeDocument>;
 }

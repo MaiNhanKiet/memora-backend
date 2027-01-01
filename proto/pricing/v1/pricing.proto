@@ -1,0 +1,160 @@
+syntax = "proto3";
+
+package memora.pricing.v1;
+
+import "common/v1/actor.proto";
+import "common/v1/pagination.proto";
+
+// Selling prices of the V3 pricing schema (docs/plans/active/selling-v3.md, section 5).
+// Money is a whole number of VND. Moments are ISO 8601. The caller has checked `price.manage`
+// for everything except EstimatePrice, which is public.
+// Errors carry a stable code as the message: PRICE_REASONS in libs/contracts/src/pricing/pricing.grpc.ts.
+
+service PriceService {
+  // Prices one Preset ring with the prices in effect now. Nothing is stored. CONFIGURATION_INVALID and
+  // PRICE_NOT_CONFIGURED carry every reason (ReasonedException in libs/common).
+  rpc EstimatePrice (PriceEstimateRequest) returns (PriceEstimate);
+  rpc ListPriceItems (PriceItemListRequest) returns (PriceItemListResponse);
+  // Creates the item and, when an amount is sent, its first price in one transaction.
+  rpc CreatePriceItem (PriceItemCreateRequest) returns (PriceItem);
+  rpc ListPriceVersions (PriceVersionListRequest) returns (PriceVersionListResponse);
+  // Ends the price before it, or replaces a scheduled one that never took effect, in one transaction.
+  rpc CreatePriceVersion (PriceVersionCreateRequest) returns (PriceVersion);
+}
+
+message PriceTarget {
+  // MATERIAL, TEMPLATE, VARIANT, GEMSTONE, ENGRAVING.
+  string type = 1;
+  // Absent for ENGRAVING: `code` is the engraving type.
+  optional string id = 2;
+  // Code of the material or template, SKU of the variant or gemstone.
+  string code = 3;
+  string name = 4;
+}
+
+message PricePeriod {
+  string price_version_id = 1;
+  int64 amount_vnd = 2;
+  // Inclusive.
+  string effective_from = 3;
+  // Exclusive. Absent: no end.
+  optional string effective_to = 4;
+}
+
+message PriceItem {
+  string price_item_id = 1;
+  string price_type = 2;
+  PriceTarget target = 3;
+  bool is_active = 4;
+  // Absent: no price in effect now. That is never a price of 0.
+  optional PricePeriod current_price = 5;
+  // The first scheduled price.
+  optional PricePeriod next_price = 6;
+}
+
+message PriceItemListRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  memora.common.v1.PaginationRequest pagination = 2;
+  optional string price_type = 3;
+  // The labor fee of this template and those of its variants.
+  optional string ring_template_id = 4;
+  // Code, SKU or name of the target.
+  optional string search = 5;
+}
+
+message PriceItemListResponse {
+  repeated PriceItem data = 1;
+  memora.common.v1.PaginationMeta pagination = 2;
+}
+
+// Exactly the reference `price_type` needs.
+message PriceItemCreateRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string price_type = 2;
+  optional string material_id = 3;
+  optional string ring_template_id = 4;
+  optional string ring_variant_id = 5;
+  optional string gemstone_id = 6;
+  optional string engraving_type = 7;
+  optional int64 amount_vnd = 8;
+  // Absent: now. Only with amount_vnd.
+  optional string effective_from = 9;
+}
+
+message PriceVersionAuthor {
+  string user_id = 1;
+  string full_name = 2;
+}
+
+message PriceVersion {
+  string price_version_id = 1;
+  string price_item_id = 2;
+  int64 amount_vnd = 3;
+  string effective_from = 4;
+  optional string effective_to = 5;
+  // PAST, CURRENT, SCHEDULED at the moment of the answer.
+  string state = 6;
+  PriceVersionAuthor created_by = 7;
+  string created_at = 8;
+}
+
+message PriceVersionListRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  memora.common.v1.PaginationRequest pagination = 2;
+  string price_item_id = 3;
+}
+
+message PriceVersionListResponse {
+  repeated PriceVersion data = 1;
+  memora.common.v1.PaginationMeta pagination = 2;
+}
+
+message PriceVersionCreateRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string price_item_id = 2;
+  int64 amount_vnd = 3;
+  // Absent: now.
+  optional string effective_from = 4;
+}
+
+message PriceEstimateStone {
+  string position_code = 1;
+  string gemstone_id = 2;
+  int32 quantity = 3;
+}
+
+message PriceEstimateEngraving {
+  string zone_code = 1;
+  string engraving_type = 2;
+}
+
+message PriceEstimateRequest {
+  string ring_variant_id = 1;
+  repeated PriceEstimateStone stones = 2;
+  repeated PriceEstimateEngraving engravings = 3;
+}
+
+message PriceEstimateLine {
+  // MATERIAL, LABOR, GEMSTONE, ENGRAVING.
+  string kind = 1;
+  string label = 2;
+  // Absent: an amount that is not in the price list, such as the minimum labor of an AI blank.
+  optional string price_version_id = 3;
+  // Grams for MATERIAL (at most 3 decimals), else a whole number.
+  double quantity = 4;
+  // GRAM for MATERIAL, else absent.
+  optional string unit = 5;
+  int64 unit_price_vnd = 6;
+  int64 subtotal_vnd = 7;
+  optional string gemstone_id = 8;
+  optional string engraving_type = 9;
+  // The groups this gemstone is in.
+  repeated string position_codes = 10;
+}
+
+message PriceEstimate {
+  string ring_variant_id = 1;
+  string priced_at = 2;
+  repeated PriceEstimateLine lines = 3;
+  int64 total_vnd = 4;
+}

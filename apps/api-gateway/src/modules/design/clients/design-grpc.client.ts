@@ -1,161 +1,92 @@
 import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ClientGrpc } from '@nestjs/microservices';
-import type {
-  AbandonCartRequest,
-  AbandonCartResponse,
-  AddCartItemRequest,
-  AddCartItemResponse,
-  CartServiceClient,
-  ClaimGuestCartRequest,
-  ClaimGuestCartResponse,
-  IssueDesignCodeRequest,
-  DesignCodeRequest,
-  PreviewDesignCodeResponse,
-  RedeemDesignCodeResponse,
-  CreateDesignShareLinkRequest,
-  CreateDesignShareLinkResponse,
-  DuplicateDesignDraftRequest,
-  DuplicateDesignDraftResponse,
-  GetCartRequest,
-  GetCartResponse,
-  GetDesignDraftRequest,
-  GetDesignDraftResponse,
-  RemoveCartItemRequest,
-  RemoveCartItemResponse,
-  RevokeDesignShareLinkRequest,
-  RevokeDesignShareLinkResponse,
-  UpdateCartItemRequest,
-  UpdateCartItemResponse,
-  ValidateCheckoutRequest,
-  ValidateCheckoutResponse,
+import {
+  DESIGN_PACKAGE,
+  DESIGN_SERVICE_NAME,
+  SETTING_REASONS,
+  type CustomRingEstimate,
+  type CustomRingEstimateRequest,
+  type Design,
+  type DesignCreateRequest,
+  type DesignListRequest,
+  type DesignRequest,
+  type DesignServiceClient,
+  type DesignUpdateRequest,
+  type PaginatedGrpcResult,
 } from '@app/contracts';
-import { DomainGrpcClient } from '../../../common/grpc/domain-grpc';
+import {
+  DomainGrpcClient,
+  domainGrpcClientOptions,
+} from '../../../common/grpc/domain-grpc';
 
-export const COMMERCE_CART_GRPC_CLIENT = 'COMMERCE_CART_GRPC_CLIENT';
+const DESIGN_GRPC_CLIENT = 'DESIGN_GRPC_CLIENT';
+
+export function designGrpcClientOptions() {
+  return domainGrpcClientOptions({
+    name: DESIGN_GRPC_CLIENT,
+    urlConfigKey: 'apiGateway.commerceGrpcUrl',
+    protoPackage: DESIGN_PACKAGE,
+    protoFile: 'design/v1/design.proto',
+    optional: true,
+  });
+}
 
 @Injectable()
 export class DesignGrpcClient extends DomainGrpcClient implements OnModuleInit {
-  private cartService!: CartServiceClient;
+  private service!: DesignServiceClient;
 
   constructor(
-    @Inject(COMMERCE_CART_GRPC_CLIENT)
+    @Inject(DESIGN_GRPC_CLIENT)
     private readonly grpcClient: ClientGrpc,
     configService: ConfigService,
   ) {
     super(configService, 'apiGateway.commerceInternalGrpcSecret', {
       optional: true,
+      outageReasons: [SETTING_REASONS.UNAVAILABLE],
     });
   }
 
   onModuleInit(): void {
-    this.cartService =
-      this.grpcClient.getService<CartServiceClient>('CartService');
+    this.service =
+      this.grpcClient.getService<DesignServiceClient>(DESIGN_SERVICE_NAME);
   }
 
-  claimGuestCart(
-    request: ClaimGuestCartRequest,
-  ): Promise<ClaimGuestCartResponse> {
+  listDesigns(
+    request: DesignListRequest,
+  ): Promise<PaginatedGrpcResult<Design>> {
     return this.unary((metadata) =>
-      this.cartService.claimGuestCart(request, metadata),
+      this.service.listDesigns(request, metadata),
     );
   }
 
-  issueDesignCode(
-    request: IssueDesignCodeRequest,
-  ): Promise<CreateDesignShareLinkResponse> {
+  createDesign(request: DesignCreateRequest): Promise<Design> {
     return this.unary((metadata) =>
-      this.cartService.issueDesignCode(request, metadata),
+      this.service.createDesign(request, metadata),
     );
   }
 
-  previewDesignCode(
-    request: DesignCodeRequest,
-  ): Promise<PreviewDesignCodeResponse> {
+  getDesign(request: DesignRequest): Promise<Design> {
+    return this.unary((metadata) => this.service.getDesign(request, metadata));
+  }
+
+  updateDesign(request: DesignUpdateRequest): Promise<Design> {
     return this.unary((metadata) =>
-      this.cartService.previewDesignCode(request, metadata),
+      this.service.updateDesign(request, metadata),
     );
   }
 
-  redeemDesignCode(
-    request: DesignCodeRequest,
-  ): Promise<RedeemDesignCodeResponse> {
-    return this.unary((metadata) =>
-      this.cartService.redeemDesignCode(request, metadata),
+  async deleteDesign(request: DesignRequest): Promise<void> {
+    await this.unary((metadata) =>
+      this.service.deleteDesign(request, metadata),
     );
   }
 
-  getCart(request: GetCartRequest): Promise<GetCartResponse> {
+  estimateCustomRing(
+    request: CustomRingEstimateRequest,
+  ): Promise<CustomRingEstimate> {
     return this.unary((metadata) =>
-      this.cartService.getCart(request, metadata),
-    );
-  }
-
-  addCartItem(request: AddCartItemRequest): Promise<AddCartItemResponse> {
-    return this.unary((metadata) =>
-      this.cartService.addCartItem(request, metadata),
-    );
-  }
-
-  updateCartItem(
-    request: UpdateCartItemRequest,
-  ): Promise<UpdateCartItemResponse> {
-    return this.unary((metadata) =>
-      this.cartService.updateCartItem(request, metadata),
-    );
-  }
-
-  removeCartItem(
-    request: RemoveCartItemRequest,
-  ): Promise<RemoveCartItemResponse> {
-    return this.unary((metadata) =>
-      this.cartService.removeCartItem(request, metadata),
-    );
-  }
-
-  validateCheckout(
-    request: ValidateCheckoutRequest,
-  ): Promise<ValidateCheckoutResponse> {
-    return this.unary((metadata) =>
-      this.cartService.validateCheckout(request, metadata),
-    );
-  }
-
-  abandonCart(request: AbandonCartRequest): Promise<AbandonCartResponse> {
-    return this.unary((metadata) =>
-      this.cartService.abandonCart(request, metadata),
-    );
-  }
-
-  getDesignDraft(
-    request: GetDesignDraftRequest,
-  ): Promise<GetDesignDraftResponse> {
-    return this.unary((metadata) =>
-      this.cartService.getDesignDraft(request, metadata),
-    );
-  }
-
-  duplicateDesignDraft(
-    request: DuplicateDesignDraftRequest,
-  ): Promise<DuplicateDesignDraftResponse> {
-    return this.unary((metadata) =>
-      this.cartService.duplicateDesignDraft(request, metadata),
-    );
-  }
-
-  createDesignShareLink(
-    request: CreateDesignShareLinkRequest,
-  ): Promise<CreateDesignShareLinkResponse> {
-    return this.unary((metadata) =>
-      this.cartService.createDesignShareLink(request, metadata),
-    );
-  }
-
-  revokeDesignShareLink(
-    request: RevokeDesignShareLinkRequest,
-  ): Promise<RevokeDesignShareLinkResponse> {
-    return this.unary((metadata) =>
-      this.cartService.revokeDesignShareLink(request, metadata),
+      this.service.estimateCustomRing(request, metadata),
     );
   }
 }

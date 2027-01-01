@@ -1,168 +1,153 @@
 import { applyDecorators } from '@nestjs/common';
-import { MemoryPinResetChallengeDto } from '../dto/memory-card.dto';
 import {
+  ApiBadRequestResponse,
   ApiBearerAuth,
   ApiConflictResponse,
-  ApiServiceUnavailableResponse,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
   ApiOperation,
-  ApiParam,
-  ApiQuery,
+  ApiServiceUnavailableResponse,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
 import {
-  MemoryCardDetailDto,
-  MemoryCardSummaryDto,
-  PinActionResponseDto,
-} from '../dto/memory-card.dto';
+  MemoryCardDto,
+  MemoryContentDto,
+} from '../dto/memory-cards.response.dto';
 
-export function ApiListMyCardsDocs() {
+const NOT_FOUND = () =>
+  ApiNotFoundResponse({
+    description: '`MEMORY_NOT_FOUND`: also for a memory of somebody else',
+  });
+const STORAGE_AWAY = () =>
+  ApiServiceUnavailableResponse({ description: '`ASSET_STORAGE_UNAVAILABLE`' });
+
+export function ApiMemoryOwnerRoute(summary: string, description: string) {
   return applyDecorators(
-    ApiBearerAuth(),
+    ApiBearerAuth('bearer'),
     ApiOperation({
-      summary: '[MEMOR-001] Danh sách Thẻ Ký Ức của tôi',
-      description:
-        'Khách hàng xem danh sách tất cả các Thẻ Ký Ức mà mình sở hữu kèm trạng thái kích hoạt và PIN.',
+      summary,
+      description: `The signed-in buyer of the ring. ${description}`,
     }),
-    ApiQuery({ name: 'page', required: false, type: Number, example: 1 }),
-    ApiQuery({ name: 'limit', required: false, type: Number, example: 20 }),
-    ApiQuery({
-      name: 'includeShared',
-      required: false,
-      type: Boolean,
-      description:
-        'true: kèm thẻ được chia sẻ đã gắn vào tài khoản (accessRole = SHARED; thu hồi thì biến mất).',
+    ApiUnauthorizedResponse(),
+    ApiForbiddenResponse({
+      description: '`MEMORY_CUSTOMER_ONLY`: a staff account',
     }),
+  );
+}
+
+export function ApiListMemoryCardsDocs() {
+  return applyDecorators(
+    ApiMemoryOwnerRoute(
+      'The digital memories of my rings',
+      'Newest first. There is one for each ring with a memory once the deposit is paid. A guest who bought opens them after making an account.',
+    ),
     ApiSuccessResponse({
-      type: MemoryCardSummaryDto,
-      status: 200,
-      description: 'Danh sách thẻ ký ức phân trang',
+      type: MemoryCardDto,
       isArray: true,
       paginated: true,
     }),
   );
 }
 
-export function ApiGetCardDetailDocs() {
+export function ApiGetMemoryCardDocs() {
   return applyDecorators(
-    ApiBearerAuth(),
-    ApiOperation({
-      summary: '[MEMOR-002] Chi tiết Thẻ Ký Ức',
-      description:
-        'Xem thông tin chi tiết một thẻ ký ức dành cho chủ sở hữu hoặc người được cấp quyền truy cập.',
-    }),
-    ApiParam({
-      name: 'cardId',
-      required: true,
-      type: String,
-      description: 'ID của Memory Card (UUID v4)',
-    }),
-    ApiSuccessResponse({
-      type: MemoryCardDetailDto,
-      status: 200,
-      description: 'Chi tiết thông tin Thẻ Ký Ức',
-    }),
+    ApiMemoryOwnerRoute('One digital memory', 'Without its content.'),
+    ApiSuccessResponse({ type: MemoryCardDto }),
+    NOT_FOUND(),
   );
 }
 
-export function ApiActivateCardDocs() {
+export function ApiGetMemoryContentDocs() {
   return applyDecorators(
-    ApiBearerAuth(),
-    ApiOperation({
-      summary: '[MEMOR-003] Kích hoạt Thẻ Ký Ức',
+    ApiMemoryOwnerRoute(
+      'What is in a memory',
+      'By slot of its template, without a PIN. The links of the files end after ten minutes.',
+    ),
+    ApiSuccessResponse({ type: MemoryContentDto }),
+    NOT_FOUND(),
+  );
+}
+
+export function ApiSaveMemoryContentDocs() {
+  return applyDecorators(
+    ApiMemoryOwnerRoute(
+      'Save what is in a memory',
+      'The whole content. At most 6 pictures of 5 MB and one sound of 60 seconds; upload them first with `POST /assets/uploads` (`isPrivate: true`). The page has to check the length of a sound: the server cannot measure it. A file that is not used any more is deleted. Never changes the engraving. Of a DISABLED memory things can only be taken out: send what stays exactly as it is, or no slots to delete everything.',
+    ),
+    ApiSuccessResponse({ type: MemoryContentDto }),
+    ApiBadRequestResponse({
       description:
-        'Chủ sở hữu có thể kích hoạt thẻ và cài PIN sau khi đơn đã thanh toán đủ và bàn giao đầy đủ.',
+        '`MEMORY_CONTENT_INVALID` with `details`: `SLOT_UNKNOWN`, `SLOT_TWICE`, `TEXT_REQUIRED`, `TEXT_TOO_LONG`, `TEXT_INVALID`, `FILE_REQUIRED`, `FILE_NOT_FOUND`, `FILE_TYPE_WRONG`, `FILE_TOO_LARGE`, `FILE_NOT_UPLOADED`, `FILE_IN_USE`',
     }),
-    ApiParam({
-      name: 'cardId',
-      required: true,
-      type: String,
-      description: 'ID của Memory Card (UUID v4)',
+    NOT_FOUND(),
+    ApiConflictResponse({
+      description:
+        '`MEMORY_CHANGED`: load it again. `MEMORY_TEMPLATE_REQUIRED`: choose a template first. `MEMORY_DISABLED`: something is new or different',
     }),
-    ApiSuccessResponse({
-      type: MemoryCardDetailDto,
-      status: 200,
-      description: 'Thẻ đã được kích hoạt thành công',
+    STORAGE_AWAY(),
+  );
+}
+
+export function ApiChooseMemoryTemplateDocs() {
+  return applyDecorators(
+    ApiMemoryOwnerRoute(
+      'Choose the template of a memory',
+      'What is in a slot with the same key and type stays; the rest is lost, and its files are deleted. The memory keeps the template as it is now, also when it is changed later. Choose the same one again to take the changes (`newerTemplate`).',
+    ),
+    ApiSuccessResponse({ type: MemoryContentDto }),
+    ApiNotFoundResponse({
+      description: '`MEMORY_NOT_FOUND`, `MEMORY_TEMPLATE_NOT_FOUND`',
     }),
     ApiConflictResponse({
       description:
-        'Đơn chưa đủ điều kiện kích hoạt hoặc thẻ vừa được kích hoạt',
-    }),
-    ApiServiceUnavailableResponse({
-      description: 'Tạm thời chưa xác minh được đơn hàng hoặc bàn giao',
+        '`MEMORY_CHANGED`: load it again. `MEMORY_TEMPLATE_NOT_ACTIVE`: it is switched off. `MEMORY_DISABLED`',
     }),
   );
 }
 
-export function ApiSetupPinDocs() {
+export function ApiSetMemorySignatureDocs() {
   return applyDecorators(
-    ApiBearerAuth(),
-    ApiOperation({
-      summary: '[MEMOR-004] Cài đặt mã PIN lần đầu',
+    ApiMemoryOwnerRoute(
+      'Show the engraving of the ring on its memory',
+      'The sound wave or the fingerprint. Off at first. Everybody who can open the memory sees it then, so say that before a fingerprint is shown. Can be repeated.',
+    ),
+    ApiSuccessResponse({ type: MemoryContentDto }),
+    NOT_FOUND(),
+    ApiConflictResponse({
       description:
-        'Thiết lập mã PIN bảo mật (4-6 số) cho thẻ ký ức khi chưa từng cài PIN.',
-    }),
-    ApiParam({
-      name: 'cardId',
-      required: true,
-      type: String,
-      description: 'ID của Memory Card (UUID v4)',
-    }),
-    ApiSuccessResponse({
-      type: PinActionResponseDto,
-      status: 200,
-      description: 'Cài đặt mã PIN thành công',
+        '`MEMORY_NO_SIGNATURE`: the ring has none, or it is not drawn yet. `MEMORY_DISABLED`',
     }),
   );
 }
 
-export function ApiChangePinDocs() {
+const PIN_CONFLICT = () =>
+  ApiConflictResponse({
+    description:
+      '`MEMORY_NOT_ACTIVE`: the rings are not handed over yet. `MEMORY_DISABLED`',
+  });
+
+export function ApiSetMemoryPinDocs() {
   return applyDecorators(
-    ApiBearerAuth(),
-    ApiOperation({
-      summary: '[MEMOR-005] Đổi mã PIN thẻ',
-      description:
-        'Chủ sở hữu đổi mã PIN bằng cách nhập mã PIN hiện tại và mã PIN mới.',
-    }),
-    ApiParam({
-      name: 'cardId',
-      required: true,
-      type: String,
-      description: 'ID của Memory Card (UUID v4)',
-    }),
-    ApiSuccessResponse({
-      type: PinActionResponseDto,
-      status: 200,
-      description: 'Đổi mã PIN thành công',
-    }),
+    ApiMemoryOwnerRoute(
+      'Share a memory: set or change its PIN',
+      'Everybody who is looking has to type the new one. Also while the link is locked after wrong PINs: the new PIN works at once.',
+    ),
+    ApiSuccessResponse({ type: MemoryCardDto }),
+    ApiBadRequestResponse({ description: 'The PIN has 4 to 6 digits' }),
+    NOT_FOUND(),
+    PIN_CONFLICT(),
   );
 }
 
-export function ApiResetPinDocs() {
+export function ApiRemoveMemoryPinDocs() {
   return applyDecorators(
-    ApiBearerAuth(),
-    ApiOperation({
-      summary: '[MEMOR-006] Đặt lại mã PIN khi quên',
-      description: 'Chủ thẻ ACTIVE gửi mã OTP email và PIN mới để đặt lại PIN.',
-    }),
-    ApiParam({
-      name: 'cardId',
-      required: true,
-      type: String,
-      description: 'ID của Memory Card (UUID v4)',
-    }),
-    ApiSuccessResponse({
-      type: PinActionResponseDto,
-      status: 200,
-      description: 'Đặt lại mã PIN thành công',
-    }),
-  );
-}
-export function ApiRequestPinResetChallengeDocs() {
-  return applyDecorators(
-    ApiBearerAuth(),
-    ApiOperation({
-      summary: 'Xin OTP đặt lại PIN qua email đã xác minh của chủ thẻ',
-    }),
-    ApiSuccessResponse({ type: MemoryPinResetChallengeDto, status: 202 }),
+    ApiMemoryOwnerRoute(
+      'Stop sharing a memory',
+      'Only the buyer can open it then. Can be repeated.',
+    ),
+    ApiSuccessResponse({ type: MemoryCardDto }),
+    NOT_FOUND(),
+    PIN_CONFLICT(),
   );
 }

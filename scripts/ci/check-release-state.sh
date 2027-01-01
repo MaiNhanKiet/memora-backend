@@ -12,7 +12,6 @@ DIGEST_GATEWAY="sha256:$(printf 'a%.0s' {1..64})"
 DIGEST_IAM="sha256:$(printf 'b%.0s' {1..64})"
 DIGEST_MIGRATE="sha256:$(printf 'c%.0s' {1..64})"
 DIGEST_COMMERCE="sha256:$(printf 'd%.0s' {1..64})"
-DIGEST_OPERATIONS="sha256:$(printf 'e%.0s' {1..64})"
 DIGEST_EXPERIENCE="sha256:$(printf 'f%.0s' {1..64})"
 DIGEST_GATEWAY_NEW="sha256:$(printf '1%.0s' {1..64})"
 DIGEST_IAM_NEW="sha256:$(printf '2%.0s' {1..64})"
@@ -25,14 +24,13 @@ else
   COMPOSE_SECRETS="$TMP/secrets"
 fi
 printf 'NODE_ENV=production\n' > "$TMP/secrets/gateway.env"
-printf 'NODE_ENV=production\n' > "$TMP/secrets/iam.env"
+cat > "$TMP/secrets/iam.env" <<'EOF'
+NODE_ENV=production
+IAM_DATABASE_URL=postgresql://memora:not-a-real-password@postgres:5432/memora?schema=iam
+EOF
 cat > "$TMP/secrets/commerce.env" <<'EOF'
 NODE_ENV=production
 COMMERCE_DATABASE_URL=postgresql://commerce_app:not-a-real-password@postgres:5432/memora
-EOF
-cat > "$TMP/secrets/operations.env" <<'EOF'
-NODE_ENV=production
-OPERATIONS_DATABASE_URL=postgresql://operations_app:not-a-real-password@postgres:5432/memora
 EOF
 cat > "$TMP/secrets/experience.env" <<'EOF'
 NODE_ENV=production
@@ -54,28 +52,27 @@ default_services="$(
 )"
 printf '%s\n' "$default_services" | grep -qx 'api-gateway'
 printf '%s\n' "$default_services" | grep -qx 'iam-service'
-if printf '%s\n' "$default_services" | grep -Eq 'commerce-service|operations-service|experience-service'; then
+if printf '%s\n' "$default_services" | grep -Eq 'commerce-service|experience-service'; then
   echo "FAIL default compose enables a domain service" >&2
   exit 1
 fi
 
 cat >> "$TMP/backend/release.env" <<EOF
 COMMERCE_IMAGE=ghcr.io/mainhankiet/memora-commerce-service@${DIGEST_COMMERCE}
-OPERATIONS_IMAGE=ghcr.io/mainhankiet/memora-operations-service@${DIGEST_OPERATIONS}
 EXPERIENCE_IMAGE=ghcr.io/mainhankiet/memora-experience-service@${DIGEST_EXPERIENCE}
 EOF
 opt_in_services="$(
   docker compose --env-file "$TMP/backend/release.env" --profile domain-services \
     -f "$ROOT/deploy/backend/compose.yaml" config --services | sort
 )"
-for service in api-gateway iam-service commerce-service operations-service experience-service; do
+for service in api-gateway iam-service commerce-service experience-service; do
   printf '%s\n' "$opt_in_services" | grep -qx "$service"
 done
 opt_in_config="$(
   docker compose --env-file "$TMP/backend/release.env" --profile domain-services \
     -f "$ROOT/deploy/backend/compose.yaml" config
 )"
-if printf '%s\n' "$opt_in_config" | grep -Eq '50052:50052|50053:50053|50054:50054|5052:5052|5053:5053|5054:5054'; then
+if printf '%s\n' "$opt_in_config" | grep -Eq '50052:50052|50054:50054|5052:5052|5054:5054'; then
   echo "FAIL domain compose publishes an internal port" >&2
   exit 1
 fi
@@ -122,6 +119,16 @@ COMMERCE_DATABASE_URL=postgresql://commerce_app:not-a-real-password@postgres:543
 EOF
 expect_fail "unverified grants" preflight_domain_services | grep -q 'BLOCKER: domain services stay disabled'
 
+# The settings files must name the database of the release.
+[[ "$(database_of_url 'postgresql://u:p%40ss@postgres:5432/memora?schema=iam')" == "memora" ]]
+[[ "$(database_of_url 'postgresql://u:p@postgres:5432/other')" == "other" ]]
+assert_secrets_database memora
+MEMORA_DOMAIN_SERVICES=1 assert_secrets_database memora
+expect_fail "other database" assert_secrets_database other | grep -q "names database 'memora', but this release needs 'other'"
+expect_fail "other commerce database" assert_domain_database_url \
+  'postgresql://commerce_app:not-a-real-password@postgres:5432/other' commerce_app commerce \
+  | grep -q 'database must be memora'
+
 write_release_env "$SHA_OLD" "$DIGEST_GATEWAY" "$DIGEST_IAM" "$DIGEST_MIGRATE"
 if grep -q '^COMMERCE_IMAGE=' "$RELEASE_ENV"; then
   echo "FAIL legacy release.env includes a domain image" >&2
@@ -133,10 +140,9 @@ grep -q "^IAM_IMAGE=ghcr.io/mainhankiet/memora-iam-service@${DIGEST_IAM}$" "$REL
 grep -q "^MIGRATE_IMAGE=ghcr.io/mainhankiet/memora-iam-migrate@${DIGEST_MIGRATE}$" "$RELEASE_ENV"
 
 write_release_env "$SHA_NEW" "$DIGEST_GATEWAY" "$DIGEST_IAM" "$DIGEST_MIGRATE" \
-  "$DIGEST_COMMERCE" "$DIGEST_OPERATIONS" "$DIGEST_EXPERIENCE"
+  "$DIGEST_COMMERCE" "$DIGEST_EXPERIENCE"
 for image in \
   "COMMERCE_IMAGE=ghcr.io/mainhankiet/memora-commerce-service@${DIGEST_COMMERCE}" \
-  "OPERATIONS_IMAGE=ghcr.io/mainhankiet/memora-operations-service@${DIGEST_OPERATIONS}" \
   "EXPERIENCE_IMAGE=ghcr.io/mainhankiet/memora-experience-service@${DIGEST_EXPERIENCE}"
 do
   grep -qx "$image" "$RELEASE_ENV"
@@ -148,6 +154,7 @@ if grep -q '^commerce=' "$MEMORA_STATE_DIR/current-release"; then
   exit 1
 fi
 grep -q '^domain_services=0$' "$MEMORA_STATE_DIR/current-release"
+grep -q '^database=memora$' "$MEMORA_STATE_DIR/current-release"
 
 touch "$TMP/state/infra-ready"
 write_release_env "$SHA_NEW" "$DIGEST_GATEWAY_NEW" "$DIGEST_IAM_NEW" "$DIGEST_MIGRATE_NEW"
@@ -219,9 +226,9 @@ grep -q 'restored the last recorded release' "$TMP/stderr"
 grep -q "^MEMORA_RELEASE_SHA=${SHA_OLD}$" "$RELEASE_ENV"
 
 record_release "$SHA_NEW" "$DIGEST_GATEWAY" "$DIGEST_IAM" "$DIGEST_MIGRATE" deploy \
-  "$DIGEST_COMMERCE" "$DIGEST_OPERATIONS" "$DIGEST_EXPERIENCE"
+  "$DIGEST_COMMERCE" "$DIGEST_EXPERIENCE"
 write_release_env "$SHA_NEW" "$DIGEST_GATEWAY" "$DIGEST_IAM" "$DIGEST_MIGRATE" \
-  "$DIGEST_COMMERCE" "$DIGEST_OPERATIONS" "$DIGEST_EXPERIENCE"
+  "$DIGEST_COMMERCE" "$DIGEST_EXPERIENCE"
 echo 0 > "$TMP/health-fails"
 : > "$TMP/compose.log"
 docker() {
@@ -253,8 +260,27 @@ iam=${DIGEST_IAM}
 migrate=${DIGEST_MIGRATE}
 EOF
 write_release_env "$SHA_NEW" "$DIGEST_GATEWAY" "$DIGEST_IAM" "$DIGEST_MIGRATE" \
-  "$DIGEST_COMMERCE" "$DIGEST_OPERATIONS" "$DIGEST_EXPERIENCE"
+  "$DIGEST_COMMERCE" "$DIGEST_EXPERIENCE"
 : > "$TMP/compose.log"
+
+# A release recorded before V3 never starts: its database had the same name and is gone.
+cp "$RELEASE_ENV" "$TMP/before-old-database"
+expect_fail "old release on the V3 database" restore_recorded_release "$TMP/legacy-without-flag" \
+  | grep -q 'it is from before V3'
+cmp -s "$TMP/before-old-database" "$RELEASE_ENV"
+if [[ -s "$TMP/compose.log" ]]; then
+  echo "FAIL a refused release changed containers" >&2
+  exit 1
+fi
+
+# A V3 release starts only on the settings of its own database.
+cp "$TMP/secrets/iam.env" "$TMP/iam-v3.env"
+echo 'database=memora' >> "$TMP/legacy-without-flag"
+sed 's#/memora?#/other?#' "$TMP/iam-v3.env" > "$TMP/secrets/iam.env"
+expect_fail "settings of another database" restore_recorded_release "$TMP/legacy-without-flag" \
+  | grep -q "it works on database 'memora'"
+cp "$TMP/iam-v3.env" "$TMP/secrets/iam.env"
+cmp -s "$TMP/before-old-database" "$RELEASE_ENV"
 restore_recorded_release "$TMP/legacy-without-flag"
 if grep -q '^COMMERCE_IMAGE=' "$RELEASE_ENV"; then
   echo "FAIL legacy release without domain_services kept domain images" >&2
@@ -268,7 +294,6 @@ fi
 : > "$TMP/compose.log"
 restore_recorded_release "$MEMORA_STATE_DIR/current-release"
 grep -q "^COMMERCE_IMAGE=ghcr.io/mainhankiet/memora-commerce-service@${DIGEST_COMMERCE}$" "$RELEASE_ENV"
-grep -q "^OPERATIONS_IMAGE=ghcr.io/mainhankiet/memora-operations-service@${DIGEST_OPERATIONS}$" "$RELEASE_ENV"
 grep -q "^EXPERIENCE_IMAGE=ghcr.io/mainhankiet/memora-experience-service@${DIGEST_EXPERIENCE}$" "$RELEASE_ENV"
 grep -q -- '--profile domain-services' "$TMP/compose.log"
 

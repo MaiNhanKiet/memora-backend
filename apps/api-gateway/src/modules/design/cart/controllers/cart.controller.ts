@@ -9,33 +9,20 @@ import {
   HttpException,
   HttpStatus,
   Param,
-  ParseUUIDPipe,
   Patch,
   Post,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { AllowGuest } from '@app/common';
 import type { AuthenticatedPrincipal } from '@app/auth';
-import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
+import { AllowGuest } from '@app/common';
 import { CurrentGuest } from '../../../../common/decorators/current-guest.decorator';
-import { RequiresGuestOrderSync } from '../../../../common/decorators/requires-guest-order-sync.decorator';
+import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
 import type { GatewayGuest } from '../../../../common/grpc/gateway-guest';
-import {
-  toActorFromUserOrGuest,
-  toVerifiedActor,
-} from '../../../../common/grpc/verified-actor';
+import { toActorFromUserOrGuest } from '../../../../common/grpc/verified-actor';
 import { IamGrpcClient } from '../../../iam/clients/iam-grpc.client';
-import type { ClaimGuestCartResponseDto } from '../dto/claim-guest-cart.response.dto';
-import { DesignGrpcClient } from '../../clients/design-grpc.client';
+import { CartGrpcClient } from '../../clients/cart-grpc.client';
 import {
-  AbandonCartBodyDto,
-  AddCartItemBodyDto,
-  UpdateCartItemBodyDto,
-  ValidateCheckoutBodyDto,
-} from '../dto';
-import {
-  ApiAbandonCartDocs,
   ApiAddCartItemDocs,
   ApiClaimGuestCartDocs,
   ApiGetCartDocs,
@@ -44,148 +31,125 @@ import {
   ApiValidateCheckoutDocs,
 } from '../docs/cart.swagger';
 import {
-  toAddCartItemGrpcRequest,
-  toUpdateCartItemGrpcRequest,
-  toValidateCheckoutGrpcRequest,
-} from '../mappers/cart-http.mapper';
+  AddCartItemBodyDto,
+  CartItemParamDto,
+  UpdateCartItemBodyDto,
+  ValidateCheckoutBodyDto,
+} from '../dto/cart.request.dto';
+import type { CartDto } from '../dto/cart.response.dto';
+import { toCartDto, toCartRing } from '../mappers/cart-http.mapper';
+
+const MAX_TOKEN_LENGTH = 4096;
 
 @ApiTags('commerce-cart')
 @Controller('cart')
 export class CartController {
   constructor(
-    private readonly designClient: DesignGrpcClient,
+    private readonly cart: CartGrpcClient,
     private readonly iam: IamGrpcClient,
   ) {}
 
-  @Post('claim-guest')
-  @RequiresGuestOrderSync()
-  @HttpCode(HttpStatus.OK)
-  @ApiClaimGuestCartDocs()
-  async claimGuestCart(
-    @CurrentUser() user: AuthenticatedPrincipal | undefined,
-    @Headers('x-guest-session') guestSessionToken: string | undefined,
-  ): Promise<ClaimGuestCartResponseDto> {
-    const actor = toVerifiedActor(user);
-    const token = guestSessionToken?.trim();
-    if (!token || token.length > 4096) {
-      throw new BadRequestException('GUEST_SESSION_REQUIRED');
-    }
-    const guest = await this.iam
-      .validateGuestSession(token)
-      .catch((error: unknown) => {
-        if (error instanceof HttpException && error.getStatus() === 401) {
-          throw new UnauthorizedException('GUEST_SESSION_INVALID');
-        }
-        throw error;
-      });
-    return this.designClient.claimGuestCart({
-      actor,
-      guestSessionId: guest.guestSessionId,
-    });
-  }
-
-  // ---------------------------------------------------------------------------
-  // [DESIG-001] GET /api/v1/cart
-  // ---------------------------------------------------------------------------
-  @AllowGuest({ session: true })
+  @AllowGuest({ session: true, verified: true })
   @Get()
   @ApiGetCartDocs()
   async getCart(
-    @CurrentUser() user?: AuthenticatedPrincipal,
-    @CurrentGuest() guest?: GatewayGuest,
-  ) {
+    @CurrentUser() user: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
+  ): Promise<CartDto> {
     const actor = toActorFromUserOrGuest(user, guest);
-    return this.designClient.getCart({ actor });
+    return toCartDto(await this.cart.getCart({ actor }));
   }
 
-  // ---------------------------------------------------------------------------
-  // [DESIG-002] POST /api/v1/cart/items
-  // ---------------------------------------------------------------------------
-  @AllowGuest({ session: true })
+  @AllowGuest({ session: true, verified: true })
   @Post('items')
-  @RequiresGuestOrderSync()
-  @HttpCode(HttpStatus.CREATED)
   @ApiAddCartItemDocs()
   async addCartItem(
     @CurrentUser() user: AuthenticatedPrincipal | undefined,
     @CurrentGuest() guest: GatewayGuest | undefined,
     @Body() body: AddCartItemBodyDto,
-  ) {
+  ): Promise<CartDto> {
     const actor = toActorFromUserOrGuest(user, guest);
-    return this.designClient.addCartItem(toAddCartItemGrpcRequest(actor, body));
+    return toCartDto(
+      await this.cart.addCartItem({
+        actor,
+        ring: toCartRing(body),
+        designId: body.designId,
+        quantity: body.quantity ?? undefined,
+      }),
+    );
   }
 
-  // ---------------------------------------------------------------------------
-  // [DESIG-003] PATCH /api/v1/cart/items/:draftId
-  // ---------------------------------------------------------------------------
-  @AllowGuest({ session: true })
-  @Patch('items/:draftId')
+  @AllowGuest({ session: true, verified: true })
+  @Patch('items/:itemId')
   @ApiUpdateCartItemDocs()
   async updateCartItem(
     @CurrentUser() user: AuthenticatedPrincipal | undefined,
     @CurrentGuest() guest: GatewayGuest | undefined,
-    @Param('draftId', ParseUUIDPipe) draftId: string,
+    @Param() { itemId }: CartItemParamDto,
     @Body() body: UpdateCartItemBodyDto,
-  ) {
+  ): Promise<CartDto> {
     const actor = toActorFromUserOrGuest(user, guest);
-    return this.designClient.updateCartItem(
-      toUpdateCartItemGrpcRequest(actor, draftId, body),
+    return toCartDto(
+      await this.cart.updateCartItem({
+        actor,
+        itemId,
+        ring: toCartRing(body),
+        quantity: body.quantity,
+      }),
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // [DESIG-004] DELETE /api/v1/cart/items/:draftId
-  // ---------------------------------------------------------------------------
-  @AllowGuest({ session: true })
-  @Delete('items/:draftId')
+  @AllowGuest({ session: true, verified: true })
+  @Delete('items/:itemId')
   @ApiRemoveCartItemDocs()
   async removeCartItem(
     @CurrentUser() user: AuthenticatedPrincipal | undefined,
     @CurrentGuest() guest: GatewayGuest | undefined,
-    @Param('draftId', ParseUUIDPipe) draftId: string,
-  ) {
+    @Param() { itemId }: CartItemParamDto,
+  ): Promise<CartDto> {
     const actor = toActorFromUserOrGuest(user, guest);
-    return this.designClient.removeCartItem({
-      actor,
-      draftId,
-    });
+    return toCartDto(await this.cart.removeCartItem({ actor, itemId }));
   }
 
-  // ---------------------------------------------------------------------------
-  // [DESIG-005] POST /api/v1/cart/validate-checkout
-  // ---------------------------------------------------------------------------
-  @AllowGuest({ session: true })
+  @AllowGuest({ session: true, verified: true })
   @Post('validate-checkout')
-  @RequiresGuestOrderSync()
   @HttpCode(HttpStatus.OK)
   @ApiValidateCheckoutDocs()
   async validateCheckout(
     @CurrentUser() user: AuthenticatedPrincipal | undefined,
     @CurrentGuest() guest: GatewayGuest | undefined,
-    @Body() body: ValidateCheckoutBodyDto,
-  ) {
+    @Body() { itemIds }: ValidateCheckoutBodyDto,
+  ): Promise<CartDto> {
     const actor = toActorFromUserOrGuest(user, guest);
-    return this.designClient.validateCheckout(
-      toValidateCheckoutGrpcRequest(actor, body),
-    );
+    return toCartDto(await this.cart.checkCart({ actor, itemIds }));
   }
 
-  // ---------------------------------------------------------------------------
-  // [DESIG-006] POST /api/v1/cart/abandon
-  // ---------------------------------------------------------------------------
-  @AllowGuest({ session: true })
-  @Post('abandon')
+  /** A guest session alone cannot claim: it needs the account or the verified guest to move to. */
+  @AllowGuest({ verified: true })
+  @Post('claim-guest')
   @HttpCode(HttpStatus.OK)
-  @ApiAbandonCartDocs()
-  async abandonCart(
-    @Body() body: AbandonCartBodyDto,
-    @CurrentUser() user?: AuthenticatedPrincipal,
-    @CurrentGuest() guest?: GatewayGuest,
-  ) {
+  @ApiClaimGuestCartDocs()
+  async claimGuestCart(
+    @CurrentUser() user: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
+    @Headers('x-guest-session') sessionToken: string | undefined,
+  ): Promise<CartDto> {
     const actor = toActorFromUserOrGuest(user, guest);
-    return this.designClient.abandonCart({
-      actor,
-      expectedCartId: body.expectedCartId,
-    });
+    const guestSessionId = await this.guestSessionId(sessionToken?.trim());
+    return toCartDto(await this.cart.claimGuestCart({ actor, guestSessionId }));
+  }
+
+  private async guestSessionId(token: string | undefined): Promise<string> {
+    if (!token || token.length > MAX_TOKEN_LENGTH) {
+      throw new BadRequestException('GUEST_SESSION_REQUIRED');
+    }
+    try {
+      return (await this.iam.validateGuestSession(token)).guestSessionId;
+    } catch (error: unknown) {
+      if (error instanceof HttpException && error.getStatus() === 401) {
+        throw new UnauthorizedException('GUEST_SESSION_INVALID');
+      }
+      throw error;
+    }
   }
 }

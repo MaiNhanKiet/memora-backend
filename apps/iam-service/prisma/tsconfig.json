@@ -12,9 +12,7 @@
   },
   "include": [
     "./seed.ts",
-    "./system-roles.ts",
-    "./approved-permissions.ts",
-    "./rbac-v1-bootstrap.ts",
+    "./iam-catalog.seed.ts",
     "../generated/prisma/**/*.ts"
   ]
 }

@@ -5,7 +5,8 @@ Shared infrastructure for MEMORA services. Gateway and IAM never load cache or q
 Current consumers:
 
 - **Cache:** Commerce public catalog reads (see [Catalog read cache](#catalog-read-cache)).
-- **BullMQ:** Operations (personalization source processing, claim SLA scan) and Experience (notifications, knowledge indexing).
+- **BullMQ:** Commerce (personalization source processing, claim SLA scan) and Experience (audit events, knowledge indexing).
+- **Kept data on the queue instance:** Commerce carts of guest sessions, keys `commerce:guest-cart:*`, 30 days ([plan](../plans/active/design-v3-cart.md)); the talks and attempts of AI blanks, keys `commerce:shape-talk:*` and `commerce:blank-generation:*`, 7 days, and `commerce:blank-daily:*`, 2 days ([plan](../plans/active/design-v3-studio-quotes.md)); whose a conversation of the advice chat is, keys `memora:experience:consultation:*`, 30 days, and its message counters ([plan](../plans/active/consultation-v3.md)). Not on the cache instance, which evicts keys.
 
 IAM refresh sessions stay on `IAM_REDIS_*` and `iam:rt:*` keys. Do not move them into `RedisCacheModule`.
 
@@ -128,7 +129,7 @@ Future guest checkout should use a Gateway-owned opaque cookie, Redis metadata u
 ## Future consumers
 
 - **Catalog**: index jobs on BullMQ (read cache is in place).
-- **Notification**: enqueue email/push after domain commit (outbox if required); processor in platform/notification module.
+- **Notification**: in place. The queue is `platform.notifications` itself (`email_status = PENDING`, `FOR UPDATE SKIP LOCKED`); the sender runs every 15 seconds and right after a new notice, without BullMQ. No push to phones.
 - **Production**: long-running render/export jobs with idempotent `jobId`.
 
 Each service imports only the library it needs and its own ENV group.

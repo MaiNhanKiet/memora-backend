@@ -17,9 +17,9 @@ Concurrency cancels superseded runs on the same PR or branch.
 
 | Job | What it proves |
 |---|---|
-| **Quality gates** | Kit, boundaries, proto load, Prisma validate/generate for IAM, Commerce, Operations, and Experience, IAM migrate on CI Postgres, ESLint, `tsc`, Nest builds for Gateway and the four business services, image smoke for the three newer services, Jest unit + IAM refresh mocks, then live Redis cache/queue tests |
+| **Quality gates** | Kit, boundaries, proto load, Prisma validate/generate for IAM, Commerce and Experience, IAM migrate on CI Postgres, ESLint, `tsc`, Nest builds for Gateway and the three business services, image smoke for the two newer services, Jest unit + IAM refresh mocks, then live Redis cache/queue tests |
 | **Security** | No tracked `.env` / key material; production `npm audit` with allowlisted Prisma transitive highs only; **critical always fails** |
-| **Publish GHCR** | After both jobs PASS, **push to `main` only** (not PRs, not `dev`): build `linux/amd64` images, Trivy CRITICAL, push Gateway, IAM, IAM migrate, Commerce, Operations, and Experience at `ghcr.io/mainhankiet/memora-<name>:<sha>`. This document does not claim a registry publish has succeeded. |
+| **Publish GHCR** | After both jobs PASS, **push to `main` only** (not PRs, not `dev`): build `linux/amd64` images, Trivy CRITICAL, push Gateway, IAM, IAM migrate, Commerce and Experience at `ghcr.io/mainhankiet/memora-<name>:<sha>`. This document does not claim a registry publish has succeeded. |
 
 Required checks to enable after the workflow has run once on GitHub:
 
@@ -68,7 +68,7 @@ export IAM_DATABASE_URL='postgresql://USER:PASSWORD@127.0.0.1:5432/memora?schema
 npm run prisma:iam:migrate:deploy
 ```
 
-Do not run `iam:rbac-v1:apply` or `prisma:iam:seed` as part of CI.
+Do not run `prisma:iam:seed` as part of CI.
 
 ## Connect this folder to GitHub (if there is no remote yet)
 
@@ -94,9 +94,8 @@ This workspace may not be a Git repository yet. Do **not** invent a GitHub repo 
 | Symptom | What to check |
 |---|---|
 | Live Redis tests skipped | `MEMORA_REDIS_TEST` must be `1` and Redis password length ≥ 16 |
-| Prisma migrate fails | CI Postgres health, `citext` in the image, `IAM_DATABASE_URL` points at the service container |
+| Prisma migrate fails | CI Postgres health, `IAM_DATABASE_URL` points at the service container |
 | Lint needs generated Prisma | `prisma:iam:generate` must run before `lint:check` / `typecheck` |
-| `iam:rbac-v1:validate` missing | That script is referenced in `package.json` but the file is not in the tree; CI does not call it |
 | Audit gate fails | New GHSA not in the allowlist — inspect `npm audit --omit=dev` and fix or explicitly allowlist with review |
 
 ## Status of live IAM refresh Redis tests

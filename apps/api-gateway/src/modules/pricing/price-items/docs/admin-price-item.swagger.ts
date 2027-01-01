@@ -1,169 +1,88 @@
 import { applyDecorators } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiConflictResponse,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
   ApiOperation,
-  ApiParam,
-  ApiResponse,
+  ApiServiceUnavailableResponse,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
-import {
-  PriceItemListResponseDto,
-  PriceItemResponseDto,
-  PriceVersionListResponseDto,
-  PriceVersionResponseDto,
-} from '../dto';
+import { PriceItemDto, PriceVersionDto } from '../dto/price-item.dto';
 
-const bearer = ApiBearerAuth('bearer');
-const unauthorized = ApiResponse({
-  status: 401,
-  description: 'Missing or invalid access token',
-});
-const forbidden = ApiResponse({
-  status: 403,
-  description: 'Caller lacks the required permission or ownership',
-});
-const notFound = (res: string) =>
-  ApiResponse({
-    status: 404,
-    description: `${res} not found`,
-  });
+function ApiPriceRoute(summary: string, description: string) {
+  return applyDecorators(
+    ApiBearerAuth('bearer'),
+    ApiOperation({
+      summary,
+      description: `Requires \`price.manage\`. ${description}`,
+    }),
+    ApiUnauthorizedResponse(),
+    ApiForbiddenResponse(),
+    ApiServiceUnavailableResponse(),
+  );
+}
 
 export function ApiListPriceItemsDocs() {
   return applyDecorators(
-    ApiOperation({
-      summary: '[PRICI-002] List Price Items',
-      description:
-        'Requires permission PRICING_MANAGE. Returns paginated price items, newest first. Filter with templateVariantId or ringTemplateId (RING_BLANK items only) instead of reading every page. Each item carries activePriceVersion (status ACTIVE), pendingPriceVersions (DRAFT, newest first) and latestPriceVersionId (newest version in any status).',
-    }),
-    bearer,
-    ApiSuccessResponse({
-      type: PriceItemListResponseDto,
-      status: 200,
-      description: 'List of price items retrieved successfully.',
-    }),
-    unauthorized,
-    forbidden,
+    ApiPriceRoute(
+      '[PRICI-002] What has a price',
+      'Newest first. Each item has the price in effect now and the next scheduled one.',
+    ),
+    ApiSuccessResponse({ type: PriceItemDto, isArray: true, paginated: true }),
+    ApiBadRequestResponse({ description: 'A filter is not valid' }),
   );
 }
 
 export function ApiCreatePriceItemDocs() {
   return applyDecorators(
-    ApiOperation({
-      summary: '[PRICI-003] Create Price Item',
+    ApiPriceRoute(
+      '[PRICI-003] Give a material, template, variant, gemstone or engraving type a price',
+      'Send exactly the reference `priceType` needs. With `amountVnd` the first price is saved together with the item.',
+    ),
+    ApiSuccessResponse({ type: PriceItemDto, status: 201 }),
+    ApiBadRequestResponse({
       description:
-        'Requires permission PRICING_MANAGE. Defines a new price item mapped to a template variant, gemstone, or personalization package.',
+        '`PRICE_TARGET_INVALID`, `PRICE_DATE_IN_PAST`, `PRICE_AMOUNT_INVALID` (also `effectiveFrom` without `amountVnd`)',
     }),
-    bearer,
-    ApiSuccessResponse({
-      type: PriceItemResponseDto,
-      status: 201,
-      description: 'Price item created successfully.',
+    ApiNotFoundResponse({ description: '`PRICE_TARGET_NOT_FOUND`' }),
+    ApiConflictResponse({
+      description: '`PRICE_ITEM_EXISTS`: add a version to that item instead',
     }),
-    ApiResponse({
-      status: 409,
-      description: 'Price item with given code already exists.',
-    }),
-    ApiResponse({
-      status: 422,
-      description: 'Missing required target reference for priceType.',
-    }),
-    unauthorized,
-    forbidden,
   );
 }
 
 export function ApiListPriceVersionsDocs() {
   return applyDecorators(
-    ApiOperation({
-      summary: '[PRICI-004] List Price Versions',
-      description:
-        'Requires permission PRICING_MANAGE. Lists historical price versions for a price item.',
-    }),
-    bearer,
+    ApiPriceRoute(
+      '[PRICI-004] Price history of one item',
+      'Latest start first, scheduled prices included.',
+    ),
     ApiSuccessResponse({
-      type: PriceVersionListResponseDto,
-      status: 200,
-      description: 'List of price versions retrieved successfully.',
+      type: PriceVersionDto,
+      isArray: true,
+      paginated: true,
     }),
-    unauthorized,
-    forbidden,
+    ApiBadRequestResponse({ description: '`priceItemId` is missing' }),
+    ApiNotFoundResponse({ description: '`PRICE_ITEM_NOT_FOUND`' }),
   );
 }
 
 export function ApiCreatePriceVersionDocs() {
   return applyDecorators(
-    ApiOperation({
-      summary: '[PRICI-005] Create Price Version',
-      description:
-        'Requires permission PRICING_MANAGE. Creates a new DRAFT price version for a price item.',
+    ApiPriceRoute(
+      '[PRICI-005] Change a price, now or on a date',
+      'The price before it ends where this one starts, and this one ends where the next scheduled price starts. The same start as a scheduled price replaces the amount of that price. A price that has been in effect never changes. No approval: it counts at once.',
+    ),
+    ApiSuccessResponse({ type: PriceVersionDto, status: 201 }),
+    ApiBadRequestResponse({
+      description: '`PRICE_DATE_IN_PAST`, `PRICE_AMOUNT_INVALID`',
     }),
-    bearer,
-    ApiSuccessResponse({
-      type: PriceVersionResponseDto,
-      status: 201,
-      description: 'Price version created successfully in DRAFT status.',
+    ApiNotFoundResponse({ description: '`PRICE_ITEM_NOT_FOUND`' }),
+    ApiConflictResponse({
+      description: '`PRICE_CHANGED_CONCURRENTLY`: read the prices again',
     }),
-    notFound('Price item'),
-    unauthorized,
-    forbidden,
-  );
-}
-
-export function ApiApprovePriceVersionDocs() {
-  return applyDecorators(
-    ApiOperation({
-      summary: '[PRICI-006] Approve Price Version',
-      description:
-        'Requires permission PRICING_MANAGE. Activates a DRAFT price version, superseding previously active version.',
-    }),
-    bearer,
-    ApiParam({
-      name: 'versionId',
-      description: 'UUID of the price version to approve',
-      type: 'string',
-      format: 'uuid',
-    }),
-    ApiSuccessResponse({
-      type: PriceVersionResponseDto,
-      status: 200,
-      description: 'Price version approved and activated successfully.',
-    }),
-    ApiResponse({
-      status: 409,
-      description:
-        'Price version is not in DRAFT status (PRICE_VERSION_ALREADY_REVIEWED), or ACTIVE_PRICE_CHANGED:<currentActiveVersionId or NONE> when expectedActiveVersionId no longer matches the active version.',
-    }),
-    notFound('Price version'),
-    unauthorized,
-    forbidden,
-  );
-}
-
-export function ApiRejectPriceVersionDocs() {
-  return applyDecorators(
-    ApiOperation({
-      summary: '[PRICI-007] Reject Price Version',
-      description:
-        'Requires permission PRICING_MANAGE. Rejects a DRAFT price version with a required review note.',
-    }),
-    bearer,
-    ApiParam({
-      name: 'versionId',
-      description: 'UUID of the price version to reject',
-      type: 'string',
-      format: 'uuid',
-    }),
-    ApiSuccessResponse({
-      type: PriceVersionResponseDto,
-      status: 200,
-      description: 'Price version rejected successfully.',
-    }),
-    ApiResponse({
-      status: 409,
-      description: 'Price version is not in DRAFT status.',
-    }),
-    notFound('Price version'),
-    unauthorized,
-    forbidden,
   );
 }

@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { isIP } from 'node:net';
 
 export const ACTOR_TYPE = {
   USER: 'USER',
@@ -22,6 +23,8 @@ export const ANONYMOUS_ACTOR: ActorContext = {
 export interface CorrelationStore {
   requestId: string;
   actor: ActorContext;
+  /** Address of the browser or app, set by the Gateway. For audit events only: never logged. */
+  clientIp?: string;
 }
 
 const storage = new AsyncLocalStorage<CorrelationStore>();
@@ -46,6 +49,29 @@ export function setActorContext(actor: ActorContext): void {
     return;
   }
   store.actor = actor;
+}
+
+export function getClientIp(): string | undefined {
+  return storage.getStore()?.clientIp;
+}
+
+export function setClientIp(value: string | undefined): void {
+  const store = storage.getStore();
+  if (store !== undefined) {
+    store.clientIp = normalizeIp(value);
+  }
+}
+
+/** A plain IPv4 or IPv6 address (no IPv4-mapped prefix, no zone), or undefined. */
+export function normalizeIp(value: unknown): string | undefined {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const address = value
+    .trim()
+    .replace(/%.*$/, '')
+    .replace(/^::ffff:(?=\d+\.)/i, '');
+  return isIP(address) === 0 ? undefined : address;
 }
 
 export function getCorrelationStore(): CorrelationStore | undefined {

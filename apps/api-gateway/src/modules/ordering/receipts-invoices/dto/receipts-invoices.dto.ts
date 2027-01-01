@@ -1,133 +1,174 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, ValidateIf } from 'class-validator';
+import { ApiProperty } from '@nestjs/swagger';
+import {
+  FULFILLMENT_METHODS,
+  ORDER_DOCUMENT_TYPES,
+  ORDER_PAYMENT_TYPES,
+  ORDER_STATUSES,
+  type FulfillmentMethod,
+  type OrderDocumentType,
+  type OrderPaymentType,
+  type OrderStatus,
+} from '@app/contracts';
+import { PriceEstimateLineDto } from '../../../pricing/estimates/dto/price-estimate.dto';
+import { OrderAmountsDto } from '../../checkout-orders/dto/orders.response.dto';
 
-export class SalesDocumentQueryDto {
-  @ApiPropertyOptional({
-    enum: ['pdf'],
-    description: 'Download the PDF instead of its JSON details',
-  })
-  @ValidateIf(
-    (_dto: SalesDocumentQueryDto, value: unknown) => value !== undefined,
-  )
-  @IsIn(['pdf'])
-  format?: 'pdf';
-}
+export class OrderDocumentDto {
+  @ApiProperty({ format: 'uuid' })
+  documentId!: string;
 
-export class PaymentReceiptDetailDto {
+  @ApiProperty({ format: 'uuid' })
+  paymentId!: string;
+
   @ApiProperty({
-    example:
-      '/api/v1/orders/{orderId}/payments/{transactionId}/receipt?format=pdf',
+    enum: ORDER_DOCUMENT_TYPES,
+    description: 'INVOICE: of the payment that left nothing to pay',
   })
-  downloadUrl!: string;
-  @ApiProperty({ example: 'REC-ORD-123-P1-A1' })
-  receiptNo!: string;
+  documentType!: OrderDocumentType;
 
-  @ApiProperty({ example: 'd1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c' })
-  transactionId!: string;
-
-  @ApiProperty({ example: 'd1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c' })
-  orderId!: string;
-
-  @ApiProperty({ example: 'ORD-20261115-A1B2' })
-  orderNo!: string;
-
-  @ApiProperty({ example: 'P1' })
-  paymentStage!: string;
-
-  @ApiProperty({ example: 4500000 })
-  amount!: number;
-
-  @ApiProperty({ example: 'VND' })
-  currency!: string;
-
-  @ApiProperty({ example: 'PAYOS' })
-  paymentMethod!: string;
-
-  @ApiProperty({ example: '2026-11-15T04:05:00.000Z' })
-  completedAt!: string;
-
-  @ApiProperty({ example: 'Nguyen Van A' })
-  recipientName!: string;
-
-  @ApiProperty({ example: '2026-11-15T04:05:00.000Z' })
+  @ApiProperty({ format: 'date-time' })
   issuedAt!: string;
+
+  @ApiProperty({ example: 'MEMORA-hoa-don-MEM7K2M9PAB.pdf' })
+  fileName!: string;
+
+  @ApiProperty({ example: 98304 })
+  sizeBytes!: number;
+
+  @ApiProperty({ description: 'Opens the PDF until `urlExpiresAt`' })
+  url!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  urlExpiresAt!: string;
 }
 
-export class InvoiceItemSummaryDto {
-  @ApiProperty({ example: 'GOLD_MATERIAL' })
-  componentType!: string;
+export class InvoicePaymentDto {
+  @ApiProperty({ format: 'uuid' })
+  paymentId!: string;
 
-  @ApiProperty({ example: '18K White Gold Setting 4.2g' })
-  description!: string;
+  @ApiProperty({
+    enum: ORDER_PAYMENT_TYPES,
+    description: 'REFUND: money that went back to the customer',
+  })
+  paymentType!: OrderPaymentType;
 
+  @ApiProperty({ example: 690000 })
+  amountVnd!: number;
+
+  @ApiProperty({ format: 'date-time' })
+  paidAt!: string;
+}
+
+export class PaymentReceiptDto extends InvoicePaymentDto {
+  @ApiProperty({ format: 'uuid' })
+  orderId!: string;
+
+  @ApiProperty({ example: 'MEM7K2M9PAB' })
+  orderCode!: string;
+
+  @ApiProperty({ example: 'Lan Anh' })
+  buyerName!: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'Tiền cọc đến sau khi đơn đã hết hạn',
+    description: 'REFUND',
+  })
+  reason!: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'VietinBank',
+    description: 'REFUND through PayOS: where the money went',
+  })
+  bankName!: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '4321',
+    description: 'REFUND through PayOS',
+  })
+  accountLast4!: string | null;
+}
+
+export class InvoiceRingDto {
   @ApiProperty({ example: 1 })
-  quantity!: number;
+  itemNo!: number;
 
-  @ApiProperty({ example: 8500000 })
-  unitAmount!: number;
+  @ApiProperty({ example: 'Nhẫn solitaire' })
+  templateName!: string;
 
-  @ApiProperty({ example: 8500000 })
-  lineAmount!: number;
+  @ApiProperty({ example: 'Bạc 925' })
+  materialName!: string;
+
+  @ApiProperty({ example: '12' })
+  ringSizeCode!: string;
+
+  @ApiProperty({
+    type: [String],
+    example: ['TEXT'],
+    description: 'TEXT, SOUNDWAVE, FINGERPRINT. Never what is engraved.',
+  })
+  engravingTypes!: string[];
+
+  @ApiProperty({ example: 1200000 })
+  priceVnd!: number;
+
+  @ApiProperty({ type: [PriceEstimateLineDto] })
+  priceLines!: PriceEstimateLineDto[];
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Once the ring is made',
+  })
+  serialNo!: string | null;
 }
 
-export class InvoicePaymentRecordDto {
-  @ApiProperty({ example: 'P1' })
-  paymentStage!: string;
-
-  @ApiProperty({ example: 4500000 })
-  amount!: number;
-
-  @ApiProperty({ example: '2026-11-15T04:05:00.000Z' })
-  completedAt!: string;
-
-  @ApiPropertyOptional({ example: 'REC-ORD-123-P1-A1' })
-  receiptNo?: string;
-}
-
-export class OrderInvoiceDetailDto {
-  @ApiProperty({ example: '/api/v1/orders/{orderId}/invoice?format=pdf' })
-  downloadUrl!: string;
-  @ApiProperty({ example: 'INV-ORD-20261115-A1B2' })
-  invoiceNo!: string;
-
-  @ApiProperty({ example: 'd1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c' })
+export class OrderInvoiceDto {
+  @ApiProperty({ format: 'uuid' })
   orderId!: string;
 
-  @ApiProperty({ example: 'ORD-20261115-A1B2' })
-  orderNo!: string;
+  @ApiProperty({ example: 'MEM7K2M9PAB' })
+  orderCode!: string;
 
-  @ApiProperty({ example: 'AWAITING_FINAL_CONFIRMATION' })
-  status!: string;
+  @ApiProperty({ enum: ORDER_STATUSES })
+  orderStatus!: OrderStatus;
 
-  @ApiProperty({ example: '2026-11-15T09:00:00.000Z' })
-  issuedAt!: string;
+  @ApiProperty({ format: 'date-time' })
+  orderedAt!: string;
 
-  @ApiProperty({ example: 15000000 })
-  totalAmount!: number;
+  @ApiProperty({ example: 'Lan Anh' })
+  buyerName!: string;
 
-  @ApiProperty({ example: 4500000 })
-  totalPaidAmount!: number;
-
-  @ApiProperty({ example: 10500000 })
-  remainingAmount!: number;
-
-  @ApiProperty({ example: 'VND' })
-  currency!: string;
-
-  @ApiProperty({ example: 'Nguyen Van A' })
+  @ApiProperty({ example: 'Lan Anh' })
   recipientName!: string;
 
-  @ApiPropertyOptional({ example: '0901234567' })
-  recipientPhone?: string;
+  @ApiProperty({ type: String, nullable: true, example: '0901234567' })
+  recipientPhone!: string | null;
 
-  @ApiPropertyOptional({
-    example: '{"street":"123 Le Loi","city":"Ho Chi Minh"}',
+  @ApiProperty({ enum: FULFILLMENT_METHODS })
+  fulfillmentMethod!: FulfillmentMethod;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '1 Lê Lợi, Quận 1',
+    description: 'DELIVERY',
   })
-  deliveryAddressJson?: string;
+  deliveryAddress!: string | null;
 
-  @ApiProperty({ type: [InvoiceItemSummaryDto] })
-  items!: InvoiceItemSummaryDto[];
+  @ApiProperty({ type: [InvoiceRingDto] })
+  rings!: InvoiceRingDto[];
 
-  @ApiProperty({ type: [InvoicePaymentRecordDto] })
-  paymentTransactions!: InvoicePaymentRecordDto[];
+  @ApiProperty({ type: OrderAmountsDto })
+  amounts!: OrderAmountsDto;
+
+  @ApiProperty({
+    type: [InvoicePaymentDto],
+    description: 'Those that succeeded, oldest first',
+  })
+  payments!: InvoicePaymentDto[];
 }

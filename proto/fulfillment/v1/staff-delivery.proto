@@ -1,0 +1,100 @@
+syntax = "proto3";
+
+package memora.fulfillment.v1;
+
+import "common/v1/actor.proto";
+import "common/v1/pagination.proto";
+
+// The deliveries as the shop sees them (docs/plans/active/fulfillment-v3.md, section 4). Moments are
+// ISO 8601, days YYYY-MM-DD.
+// Errors carry a stable code as the message: STAFF_DELIVERY_REASONS in
+// libs/contracts/src/fulfillment/staff-delivery.grpc.ts.
+
+// The Gateway has checked `delivery.manage`.
+service StaffDeliveryService {
+  // The latest delivery day first.
+  rpc ListStaffDeliveries (StaffDeliveryListRequest) returns (StaffDeliveryListResponse);
+  // The store cannot keep the day: the customer picks another one and pays nothing more. Again: the same
+  // answer.
+  rpc CancelStaffDelivery (StaffDeliveryCancelRequest) returns (StaffDelivery);
+  // The customer gets a new code to give to the shipper, on the page of the order. It is not in the answer.
+  rpc RenewDeliveryCode (StaffDeliveryRequest) returns (StaffDelivery);
+  // The rings of a delivery that failed are back in the store. Again: the same answer. With `store.handover`
+  // only `by_store_staff`.
+  rpc ReturnDelivery (StaffDeliveryReturnRequest) returns (StaffDelivery);
+}
+
+message StaffDelivery {
+  string delivery_id = 1;
+  string order_id = 2;
+  string order_code = 3;
+  string recipient_name = 4;
+  optional string recipient_phone = 5;
+  // Absent: the customer collects the order since then.
+  optional string address = 6;
+  string delivery_date = 7;
+  // MORNING, AFTERNOON, ALL_DAY.
+  string shift = 8;
+  // As OrderDelivery.status.
+  string status = 9;
+  optional string trip_id = 10;
+  optional string trip_code = 11;
+  optional int32 stop_no = 12;
+  optional string estimated_from = 13;
+  optional string estimated_to = 14;
+  optional string delivered_at = 15;
+  optional string failure_reason = 16;
+  // CUSTOMER, MEMORA; absent while nobody has said it.
+  optional string fault_party = 17;
+  // The rings are back in the store. A parcel has this one or lost_at.
+  optional string returned_at = 18;
+  string created_at = 19;
+  // What the shipper wrote about a delivery that failed, and their photo (the link ends after ten minutes).
+  optional string failure_note = 20;
+  optional string evidence_url = 21;
+  // INTACT, DAMAGED: how the rings came back. LOST: they do not come back.
+  optional string return_condition = 22;
+  optional string return_note = 23;
+  // When the Manager wrote down that the parcel is lost.
+  optional string lost_at = 24;
+}
+
+message StaffDeliveryListRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  memora.common.v1.PaginationRequest pagination = 2;
+  optional string status = 3;
+  // Delivery days, both included.
+  optional string from = 4;
+  optional string to = 5;
+  // Part of the order code, the name or the phone number of the recipient.
+  optional string search = 6;
+}
+
+message StaffDeliveryListResponse {
+  repeated StaffDelivery data = 1;
+  memora.common.v1.PaginationMeta pagination = 2;
+}
+
+message StaffDeliveryRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string delivery_id = 2;
+}
+
+message StaffDeliveryReturnRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string delivery_id = 2;
+  // INTACT, DAMAGED, LOST.
+  string condition = 3;
+  // CUSTOMER, MEMORA. Needed while nobody has said it. LOST is always MEMORA.
+  optional string fault_party = 4;
+  // Needed for LOST.
+  optional string note = 5;
+  // Only INTACT, of a delivery whose fault is known and that did not fail because of damage.
+  bool by_store_staff = 6;
+}
+
+message StaffDeliveryCancelRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string delivery_id = 2;
+  string reason = 3;
+}

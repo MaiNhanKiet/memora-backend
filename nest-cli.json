@@ -73,17 +73,10 @@
       "compilerOptions": {
         "webpackConfigPath": "apps/commerce-service/webpack.config.js",
         "tsConfigPath": "apps/commerce-service/tsconfig.app.json",
-        "assets": ["modules/ordering/ordering-core/assets/fonts/*"]
-      }
-    },
-    "operations-service": {
-      "type": "application",
-      "root": "apps/operations-service",
-      "entryFile": "main",
-      "sourceRoot": "apps/operations-service/src",
-      "compilerOptions": {
-        "webpackConfigPath": "apps/operations-service/webpack.config.js",
-        "tsConfigPath": "apps/operations-service/tsconfig.app.json"
+        "assets": [
+          "modules/shared/engraving-text/fonts/*",
+          "modules/ordering/order-documents/assets/*"
+        ]
       }
     },
     "experience-service": {

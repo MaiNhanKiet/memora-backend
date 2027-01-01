@@ -1,10 +1,11 @@
 import { Global, Module } from '@nestjs/common';
-import { CommerceDatabaseService } from './commerce-database.service';
+import { DatabaseModule } from '../database.module';
 import { PrismaService } from './prisma.service';
 
 @Global()
 @Module({
-  providers: [CommerceDatabaseService, PrismaService],
-  exports: [CommerceDatabaseService, PrismaService],
+  imports: [DatabaseModule],
+  providers: [PrismaService],
+  exports: [PrismaService],
 })
 export class PrismaModule {}

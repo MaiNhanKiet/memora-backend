@@ -1,25 +1,31 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DEFAULT_CONSULTATION_TURN_BUDGET_MS } from '@app/config';
 import { RpcException } from '@nestjs/microservices';
-import { status as GrpcStatus } from '@grpc/grpc-js';
-import {
-  parseVerifiedActor,
-  requireUserActor,
-  type ParsedVerifiedActor,
-} from '@app/common';
+import { parseVerifiedActor, type ParsedVerifiedActor } from '@app/common';
 import {
   AI_LANGUAGES,
   type ClaimGuestAiConversationsRequest,
   type ClaimGuestAiConversationsResponse,
   type AiAction,
+  type AiActionCode,
   type AiLanguage,
+  type AiMessageItem,
+  type AskStoreRequest,
   type CreateAiConversationRequest,
   type CreateAiConversationResponse,
   type ListAiConversationsRequest,
   type ListAiConversationsResponse,
   type ListAiMessagesRequest,
   type ListAiMessagesResponse,
+  type ProductCandidate,
+  type RingNameStatus,
   type SendAiMessageRequest,
   type SendAiMessageResponse,
 } from '@app/contracts';
@@ -28,7 +34,7 @@ import {
   actionLabel,
   confirmLine,
   alternativesLine,
-  availabilityLine,
+  inStockLine,
   priceEstimateLine,
   refAmbiguousLine,
   refNotFoundLine,
@@ -45,34 +51,42 @@ import {
   renderTemplate,
   sensitiveReminderLine,
 } from '../domain/consultation-templates';
-import type {
-  AnalysisResult,
-  ConversationOwner,
-  HistoryTurn,
-  NeedProfile,
-  RouteDecision,
-  RoutePart,
+import {
+  ownerKey,
+  type AnalysisResult,
+  type Audience,
+  type ConversationOwner,
+  type HistoryTurn,
+  type NeedProfile,
+  type RouteDecision,
+  type RoutePart,
 } from '../domain/consultation.types';
 import { analyzeWithKeywords, guessLanguage } from '../domain/keyword-fallback';
 import { mergeNeedProfile, readNeedProfile } from '../domain/need-profile';
 import {
-  mapReferences,
-  type PublicReference,
-} from '../domain/reference-mapper';
+  answerMetadata,
+  failedQuestion,
+  readMessageMetadata,
+  storeQuestion,
+} from '../domain/message-metadata';
 import { decideRoute } from '../domain/routing-policy';
 import { maskSensitiveData } from '../domain/sensitive-data-masker';
 import {
   ConsultationRateLimiter,
   ConsultationRepository,
+  ConversationOwners,
+  KnowledgeSources,
   LightragError,
   LightragGateway,
   ProductCatalog,
   type CatalogOptions,
+  type CitedDocument,
   type ProductCandidateRecord,
   type ProductSearchInput,
-  type TemplateRefStatus,
-  type ConversationRecord,
+  type ProductSearchResult,
   type MessageRecord,
+  type SavedTurn,
+  type StoredMessage,
   type QueryOutput,
 } from './consultation.ports';
 import {
@@ -88,8 +102,6 @@ export const MAX_QUESTION_LENGTH = 2000;
 export const MIN_QUERY_TIMEOUT_MS = 5_000;
 export const QUERY_HISTORY_LIMIT = 10;
 export const ANALYZE_HISTORY_LIMIT = 5;
-/** `platform.ai_conversations.guest_session_id` is varchar(120). */
-const MAX_GUEST_SESSION_ID = 120;
 const MAX_HISTORY_CONTENT = 2000;
 
 /**
@@ -162,9 +174,11 @@ export class ConsultationService {
 
   constructor(
     private readonly repository: ConsultationRepository,
+    private readonly owners: ConversationOwners,
     private readonly lightrag: LightragGateway,
     private readonly rateLimiter: ConsultationRateLimiter,
     private readonly products: ProductCatalog,
+    private readonly sources: KnowledgeSources,
     config: ConfigService,
   ) {
     this.turnBudgetMs =
@@ -172,49 +186,38 @@ export class ConsultationService {
       DEFAULT_CONSULTATION_TURN_BUDGET_MS;
   }
 
-  /** AI-001. */
+  /** AI-001. There is no row before the first message, so Redis keeps whose it is. */
   async createConversation(
     request: CreateAiConversationRequest,
   ): Promise<CreateAiConversationResponse> {
-    const owner = toOwner(parseVerifiedActor(request.actor));
+    const { owner } = readActor(request.actor);
     const title = (request.title ?? '').trim();
     if (title.length > MAX_TITLE_LENGTH) {
       throw new BadRequestException('Title is too long');
     }
-    const conversation = await this.repository.createConversation(
+    const conversationId = randomUUID();
+    await this.owners.remember(conversationId, {
       owner,
-      title === '' ? null : title,
-    );
-    return {
-      conversationId: conversation.id,
-      startedAt: conversation.startedAt.toISOString(),
-    };
+      ...(title !== '' && { title: maskSensitiveData(title).text }),
+    });
+    return { conversationId, startedAt: new Date().toISOString() };
   }
 
   /** AI-002. */
   async sendMessage(
     request: SendAiMessageRequest,
   ): Promise<SendAiMessageResponse> {
-    const owner = toOwner(parseVerifiedActor(request.actor));
+    const { owner, audience } = readActor(request.actor);
     const conversation = await this.requireOwned(request.conversationId, owner);
-    if (conversation.status !== 'ACTIVE') {
-      throw new RpcException({
-        code: GrpcStatus.FAILED_PRECONDITION,
-        message: 'Conversation is closed',
-      });
-    }
 
-    const rawQuestion = (request.question ?? '').trim();
-    if (rawQuestion === '' || rawQuestion.length > MAX_QUESTION_LENGTH) {
-      throw new BadRequestException('Question must be 1..2000 characters');
-    }
+    const rawQuestion = readQuestion(request.question);
     const requestedLanguage = readLanguage(request.language);
     const templateId = readTemplateId(request.templateId);
 
     await this.assertWithinRateLimit(owner);
 
     const startedAt = Date.now();
-    const masked = maskSensitiveData(rawQuestion);
+    const masked = maskQuestion(rawQuestion);
     const language = requestedLanguage ?? guessLanguage(masked.text);
     const history = toHistory(
       await this.repository.listRecentMessages(
@@ -223,7 +226,7 @@ export class ConsultationService {
       ),
     );
     const storedProfile = withoutProductRef(
-      readNeedProfile(conversation.context),
+      readNeedProfile(await this.repository.findProfile(conversation.id)),
     );
     const catalog = await this.products.options();
 
@@ -246,7 +249,7 @@ export class ConsultationService {
       templateId !== undefined
         ? { templateId }
         : refText !== ''
-          ? { templateRef: refText }
+          ? { ringName: refText }
           : undefined;
     const decision = decideRoute({
       analysis,
@@ -255,7 +258,7 @@ export class ConsultationService {
         templateId === undefined
           ? profile
           : { ...profile, product_ref: templateId },
-      isGuest: owner.kind === 'GUEST_SESSION',
+      audience,
       language: answerLanguage,
     });
 
@@ -302,16 +305,16 @@ export class ConsultationService {
           failure.code === 'CONSULTATION_UNAVAILABLE';
         if (!productsOnly) {
           // D-AI-08: keep the (masked) question with an error flag, then fail.
-          await this.repository.saveTurn({
-            conversationId: conversation.id,
-            user: {
+          await this.saveTurn(conversation, owner, {
+            question: {
               content: masked.text,
-              structuredContext: {
-                error: { code: failure.code },
-                ...describeDecision(decision, analysis),
-              },
+              metadata: failedQuestion({
+                errorCode: failure.code,
+                decision,
+                analysis,
+                profile: withoutProductRef(profile),
+              }),
             },
-            profile,
           });
           throw failure.exception;
         }
@@ -322,7 +325,7 @@ export class ConsultationService {
     }
 
     const found: FoundProducts = !searchesProducts
-      ? { candidates: [], adviceFallback: false, refStatus: '' }
+      ? NO_PRODUCTS
       : await (earlyProducts ??
           this.findProducts(
             profile,
@@ -330,8 +333,17 @@ export class ConsultationService {
             query?.suggestedFilters ?? null,
           ));
     const candidates = found.candidates;
-    const references = mapReferences(query?.references ?? []);
-    const catalogChecked = searchesProducts && catalog !== undefined;
+    // Last, so a document that was switched off during the turn is noticed.
+    let references: CitedDocument[] = [];
+    if (query !== undefined && query.answer.trim() !== '') {
+      const cited = await this.sources.check(
+        query.references.map(({ filePath }) => filePath),
+      );
+      if (cited === null) query = { ...query, answer: '', answered: false };
+      else references = cited;
+    }
+    const catalogChecked =
+      searchesProducts && catalog !== undefined && found.checked;
     const answered =
       isAnswered(decision.parts, query, catalogChecked) ||
       (catalogChecked && found.refStatus !== '');
@@ -344,9 +356,7 @@ export class ConsultationService {
     const answer = composeAnswer(decision, query, answerLanguage, {
       searched: catalogChecked,
       count: candidates.length,
-      ready: candidates.filter((p) => p.availability === 'READY').length,
-      madeToOrder: candidates.filter((p) => p.availability === 'MADE_TO_ORDER')
-        .length,
+      soldOut: found.soldOutCount,
       adviceFallback: found.adviceFallback,
       refStatus: found.refStatus,
       refText,
@@ -364,70 +374,129 @@ export class ConsultationService {
           ])
         : [],
     });
-    const actions = buildActions(decision, answered, answerLanguage);
+    const actionCodes = pickActions(decision, answered);
 
-    const saved = await this.repository.saveTurn({
-      conversationId: conversation.id,
-      user: {
+    const { assistantMessageId } = await this.saveTurn(conversation, owner, {
+      question: {
         content: masked.text,
-        structuredContext: { masked: masked.sensitive },
+        metadata: { masked: masked.sensitive },
       },
-      assistant: {
+      answer: {
         content: answer,
-        structuredContext: {
-          ...describeDecision(decision, analysis, profile),
-          ...(clarifyingQuestion === '' ? {} : { clarifyingQuestion }),
-          ...(candidates.length === 0
-            ? {}
-            : { productCandidates: candidates.map((c) => c.code) }),
-          ...(query?.suggestedFilters
-            ? { suggestedFilters: query.suggestedFilters }
-            : {}),
-          ...(found.refStatus === ''
-            ? {}
-            : {
-                templateRef: {
-                  status: found.refStatus,
-                  fromTemplateId: templateId !== undefined,
-                },
-              }),
-        },
-        retrievalQuery: needsKnowledge ? masked.text : null,
-        retrievalTrace: {
-          references,
+        metadata: answerMetadata({
+          decision,
+          analysis,
+          profile: withoutProductRef(profile),
+          answered,
+          language: answerLanguage,
+          clarifyingQuestion,
+          actionCodes,
+          ringTemplateIds: candidates.map((ring) => ring.templateId),
+          sourceDocumentIds: references.map(({ documentId }) => documentId),
+          suggestedFilters: query?.suggestedFilters ?? null,
+          ringName:
+            found.refStatus === ''
+              ? null
+              : { status: found.refStatus, fromPage: templateId !== undefined },
+          model: query?.model ?? null,
           latencyMs: Date.now() - startedAt,
-          mode: query?.mode ?? null,
-        },
-        modelName: query?.model.slice(0, 100) ?? null,
+        }),
       },
-      profile: withoutProductRef(profile),
     });
-    if (saved.assistantMessageId === undefined) {
+    if (assistantMessageId === undefined) {
       throw new Error('Assistant message was not stored');
     }
 
     return {
-      messageId: saved.assistantMessageId,
+      messageId: assistantMessageId,
       answer,
       answered,
       intent: decision.primaryIntent,
       clarifyingQuestion,
-      actions,
+      actions: toActions(actionCodes, answerLanguage),
       references,
-      productCandidates: candidates,
+      productCandidates: candidates.map(toProductCandidate),
     };
+  }
+
+  /**
+   * AI-006. Keeps a question for a Manager. No model gets it, and the assistant does not answer.
+   * The Manager has to know who asks, so an anonymous guest signs in or proves an email first.
+   */
+  async keepForStore({
+    actor,
+    conversationId,
+    question,
+  }: AskStoreRequest): Promise<{ text: string } & SavedTurn> {
+    const { owner } = readActor(actor);
+    if (owner.kind !== 'USER') {
+      throw new ForbiddenException('A guest session cannot ask the store');
+    }
+    const conversation = await this.requireOwned(conversationId, owner);
+    const { text, sensitive } = maskQuestion(readQuestion(question));
+    await this.assertWithinRateLimit(owner);
+    const saved = await this.saveTurn(conversation, owner, {
+      question: { content: text, metadata: storeQuestion(sensitive) },
+    });
+    return { text, ...saved };
+  }
+
+  /**
+   * The question and its answer in one step, for the owner the conversation has by now: somebody
+   * may have signed in and claimed it while the answer was written.
+   */
+  private async saveTurn(
+    conversation: OwnedConversation,
+    actor: ConversationOwner,
+    { question, answer }: { question: StoredMessage; answer?: StoredMessage },
+  ): Promise<SavedTurn> {
+    const { id, title } = conversation;
+    const owner = await this.currentOwner(id, actor);
+    const saved = await this.repository.saveTurn({
+      conversationId: id,
+      userId: owner.kind === 'USER' ? owner.userId : null,
+      question:
+        title === undefined
+          ? question
+          : { ...question, metadata: { ...question.metadata, title } },
+      answer,
+    });
+    if (saved === null) throw conversationNotFound();
+    if (owner.kind === 'GUEST_SESSION') {
+      // A claim marks Redis before it moves the messages. When it came after the look above it may
+      // have missed these two, but then this look sees it.
+      const now = await this.currentOwner(id, owner);
+      if (now.kind === 'USER') {
+        await this.repository.giveToUser([id], now.userId);
+      }
+    }
+    return saved;
+  }
+
+  private async currentOwner(
+    conversationId: string,
+    known: ConversationOwner,
+  ): Promise<ConversationOwner> {
+    if (known.kind === 'USER') return known;
+    try {
+      return (await this.owners.find(conversationId))?.owner ?? known;
+    } catch {
+      // The answer is paid for: keep it. The next turn or claim gives it its owner.
+      this.logger.warn('Conversation owner could not be read again');
+      return known;
+    }
   }
 
   /**
    * Commerce search for the turn. The customer's own material / stone choice wins over the
    * knowledge advice; when the advice matches nothing, the plain search is shown instead as
-   * alternatives. Never throws (the catalog port returns [] on failure).
+   * alternatives. Never throws: `checked` is false when Commerce did not answer.
    */
   private async findProducts(
     profile: NeedProfile,
     startedAt: number,
     advice: CatalogOptions | null,
-    templateRef?: { templateId: string } | { templateRef: string },
+    templateRef?: { templateId: string } | { ringName: string },
   ): Promise<FoundProducts> {
     const remaining = (): number =>
       this.turnBudgetMs - (Date.now() - startedAt);
@@ -437,21 +506,17 @@ export class ConsultationService {
         ...productSearchInput(profile, remaining(), null),
         ...templateRef,
       });
-      return {
-        candidates: named.candidates,
-        adviceFallback: false,
-        refStatus: named.refStatus,
-      };
+      return toFound(named);
     }
     const advised = productSearchInput(profile, remaining(), advice);
     const first = await this.products.search(advised);
     const plain = productSearchInput(profile, remaining(), null);
-    if (first.candidates.length > 0 || sameFilters(advised, plain)) {
-      return {
-        candidates: first.candidates,
-        adviceFallback: false,
-        refStatus: '',
-      };
+    if (
+      first === undefined ||
+      first.candidates.length > 0 ||
+      sameFilters(advised, plain)
+    ) {
+      return toFound(first);
     }
     // Material and stone together matched nothing: keep the advised material, drop the stone.
     if (advice !== null && advice.gemstones.length > 0) {
@@ -464,20 +529,15 @@ export class ConsultationService {
         !sameFilters(materialOnly, plain)
       ) {
         const second = await this.products.search(materialOnly);
-        if (second.candidates.length > 0) {
-          return {
-            candidates: second.candidates,
-            adviceFallback: false,
-            refStatus: '',
-          };
+        if (second !== undefined && second.candidates.length > 0) {
+          return toFound(second);
         }
       }
     }
-    const alternatives = await this.products.search(plain);
+    const alternatives = toFound(await this.products.search(plain));
     return {
-      candidates: alternatives.candidates,
+      ...alternatives,
       adviceFallback: alternatives.candidates.length > 0,
-      refStatus: '',
     };
   }
 
@@ -485,7 +545,7 @@ export class ConsultationService {
   async listMessages(
     request: ListAiMessagesRequest,
   ): Promise<ListAiMessagesResponse> {
-    const owner = toOwner(parseVerifiedActor(request.actor));
+    const { owner, audience } = readActor(request.actor);
     const conversation = await this.requireOwned(request.conversationId, owner);
     const limit = normalizeLimit(request.limit);
     const rows = await this.repository.listMessages(
@@ -493,19 +553,37 @@ export class ConsultationService {
       decodeCursor(request.cursor),
       limit + 1,
     );
-    const page = rows.slice(0, limit);
-    const last = page[page.length - 1];
+    const page = rows.slice(0, limit).map((row) => ({
+      row,
+      facts: readMessageMetadata(row.metadata),
+    }));
+    const titles = await this.sources.titles(
+      page.flatMap(({ facts }) => facts.sourceDocumentIds),
+    );
+    const last = page.at(-1)?.row;
     return {
-      items: page
-        .filter((row) => row.role !== 'SYSTEM')
-        .map((row) => ({
-          id: row.id,
-          role: row.role as 'USER' | 'ASSISTANT',
-          content: row.content,
-          clarifyingQuestion: row.clarifyingQuestion ?? '',
-          references: readTraceReferences(row.retrievalTrace),
-          createdAt: row.createdAt.toISOString(),
-        })),
+      items: page.map(({ row, facts }): AiMessageItem => ({
+        id: row.id,
+        role: row.role,
+        content: row.content,
+        clarifyingQuestion: facts.clarifyingQuestion ?? '',
+        references: facts.sourceDocumentIds.flatMap((documentId) => {
+          const title = titles.get(documentId);
+          return title === undefined ? [] : [{ documentId, title }];
+        }),
+        ringTemplateIds: facts.ringTemplateIds,
+        createdAt: row.createdAt.toISOString(),
+        // Who has signed in since the answer needs no button for it.
+        actions: toActions(
+          facts.actionCodes.filter(
+            (code) => code !== 'SIGN_IN' || audience !== 'ACCOUNT',
+          ),
+          facts.language,
+        ),
+        isFailed: facts.failed,
+        storeQuestionStatus: facts.storeQuestionStatus,
+        answersMessageId: facts.answersMessageId,
+      })),
       nextCursor:
         rows.length > limit && last !== undefined
           ? encodeCursor({ at: last.createdAt, id: last.id })
@@ -513,27 +591,32 @@ export class ConsultationService {
     };
   }
 
-  /** AI-004: customers only, newest first. */
+  /** AI-004: newest first, only conversations with a message. */
   async listConversations(
     request: ListAiConversationsRequest,
   ): Promise<ListAiConversationsResponse> {
-    // AI-004: a user sees their conversations, an anonymous guest those of its session only.
-    const owner = toOwner(parseVerifiedActor(request.actor));
+    const { owner } = readActor(request.actor);
     const limit = normalizeLimit(request.limit);
+    const cursor = decodeCursor(request.cursor);
     const rows = await this.repository.listConversations(
-      owner,
-      decodeCursor(request.cursor),
+      owner.kind === 'USER'
+        ? { userId: owner.userId }
+        : {
+            guestConversationIds: await this.owners.ofGuest(
+              owner.guestSessionId,
+            ),
+          },
+      cursor,
       limit + 1,
     );
     const page = rows.slice(0, limit);
-    const last = page[page.length - 1];
+    const last = page.at(-1);
     return {
       items: page.map((row) => ({
         id: row.id,
-        title: row.title ?? '',
-        status: row.status,
+        title: row.title,
         startedAt: row.startedAt.toISOString(),
-        lastMessageAt: row.lastMessageAt?.toISOString() ?? '',
+        lastMessageAt: row.lastMessageAt.toISOString(),
       })),
       nextCursor:
         rows.length > limit && last !== undefined
@@ -543,49 +626,62 @@ export class ConsultationService {
   }
 
   /**
-   * AI-005: after sign-in, the user takes over the conversations of its anonymous guest session.
-   * The Gateway sends the session id IAM returned for the guest token; it is never chosen by the
-   * client. Idempotent: a second call finds nothing left to move.
+   * AI-005: an account or a guest who proved an email takes over the conversations of the
+   * anonymous session it chatted in. The Gateway sends the session id IAM returned for the guest
+   * token; it is never chosen by the client. A second call finds nothing left to move.
    */
   async claimGuestConversations(
     request: ClaimGuestAiConversationsRequest,
   ): Promise<ClaimGuestAiConversationsResponse> {
-    const user = requireUserActor(parseVerifiedActor(request.actor));
-    const guestSessionId = (request.guestSessionId ?? '').trim();
-    if (guestSessionId === '' || guestSessionId.length > MAX_GUEST_SESSION_ID) {
+    const { owner } = readActor(request.actor);
+    if (owner.kind !== 'USER') {
+      throw new ForbiddenException(
+        'A guest session cannot claim conversations',
+      );
+    }
+    const guestSessionId = request.guestSessionId ?? '';
+    if (!UUID.test(guestSessionId)) {
       throw new BadRequestException('guestSessionId is required');
     }
-    const claimedCount = await this.repository.claimGuestConversations(
-      guestSessionId,
-      user.userId,
-    );
+    // Redis first: a turn that is being answered looks there for its owner, before and after it
+    // saves. The session keeps the ids until the messages moved, so a failed claim can be repeated.
+    const ids = await this.owners.claim(guestSessionId, owner.userId);
+    const claimedCount = await this.repository.giveToUser(ids, owner.userId);
+    await this.owners.forgetGuest(guestSessionId, ids);
     if (claimedCount > 0) {
       this.logger.log(`Guest conversations claimed: ${claimedCount}`);
     }
     return { claimedCount };
   }
 
+  /** Somebody else's conversation and one that does not exist look the same (PLA-08). */
   private async requireOwned(
     conversationId: string,
     owner: ConversationOwner,
-  ): Promise<ConversationRecord> {
+  ): Promise<OwnedConversation> {
     if (!UUID.test(conversationId ?? '')) {
       throw conversationNotFound();
     }
-    const conversation = await this.repository.findOwnedConversation(
-      conversationId,
-      owner,
-    );
-    if (conversation === null) {
+    const id = conversationId.toLowerCase();
+    const stored = await this.repository.findOwner(id);
+    if (stored !== null && stored.userId !== null) {
+      if (owner.kind === 'USER' && owner.userId === stored.userId) {
+        return { id };
+      }
       throw conversationNotFound();
     }
-    return conversation;
+    // Only an anonymous guest, or a conversation without a message, needs Redis.
+    const known = await this.owners.find(id);
+    if (known === null || !isSameOwner(known.owner, owner)) {
+      throw conversationNotFound();
+    }
+    return { id, ...(stored === null && { title: known.title }) };
   }
 
   private async assertWithinRateLimit(owner: ConversationOwner): Promise<void> {
-    let allowed: boolean;
+    let secondsToWait: number;
     try {
-      allowed = await this.rateLimiter.tryConsume(ownerKey(owner));
+      secondsToWait = await this.rateLimiter.consume(ownerKey(owner));
     } catch (error: unknown) {
       // Fail closed: without counters the LLM cost cannot be bounded.
       this.logger.error(
@@ -593,9 +689,7 @@ export class ConsultationService {
       );
       throw consultationUnavailable();
     }
-    if (!allowed) {
-      throw consultationRateLimited();
-    }
+    if (secondsToWait > 0) throw consultationRateLimited(secondsToWait);
   }
 
   /** /v1/analyze, or the keyword rules when it times out or fails. */
@@ -648,24 +742,53 @@ export class ConsultationService {
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-/** Conversation owner: signed-in user or anonymous guest session. Verified guests own none. */
-function toOwner(actor: ParsedVerifiedActor): ConversationOwner {
-  if (actor.kind === 'USER') {
-    return { kind: 'USER', userId: actor.userId };
-  }
-  if (actor.kind === 'GUEST_SESSION') {
-    return { kind: 'GUEST_SESSION', guestSessionId: actor.guestSessionId };
-  }
-  throw new RpcException({
-    code: GrpcStatus.PERMISSION_DENIED,
-    message: 'Actor cannot own a consultation conversation',
-  });
+interface OwnedConversation {
+  readonly id: string;
+  /** Given when it was opened. Only until its first message has it. */
+  readonly title?: string;
 }
 
-export function ownerKey(owner: ConversationOwner): string {
-  return owner.kind === 'USER'
-    ? `u:${owner.userId}`
-    : `g:${owner.guestSessionId}`;
+/** Everybody can chat. V3 knows a guest who proved an email by `users.id`. */
+function readActor(wire: SendAiMessageRequest['actor']): {
+  owner: ConversationOwner;
+  audience: Audience;
+} {
+  const actor: ParsedVerifiedActor = parseVerifiedActor(wire);
+  switch (actor.kind) {
+    case 'USER':
+      return {
+        owner: { kind: 'USER', userId: actor.userId.toLowerCase() },
+        audience: 'ACCOUNT',
+      };
+    case 'VERIFIED_GUEST':
+      return {
+        owner: { kind: 'USER', userId: actor.customerIdentityId.toLowerCase() },
+        audience: 'VERIFIED_GUEST',
+      };
+    case 'GUEST_SESSION':
+      return {
+        owner: { kind: 'GUEST_SESSION', guestSessionId: actor.guestSessionId },
+        audience: 'ANONYMOUS',
+      };
+  }
+}
+
+function isSameOwner(a: ConversationOwner, b: ConversationOwner): boolean {
+  return ownerKey(a) === ownerKey(b);
+}
+
+function readQuestion(value: string | undefined): string {
+  const question = (value ?? '').trim();
+  if (question === '' || question.length > MAX_QUESTION_LENGTH) {
+    throw new BadRequestException('Question must be 1..2000 characters');
+  }
+  return question;
+}
+
+function maskQuestion(question: string): { text: string; sensitive: boolean } {
+  const { text, sensitive } = maskSensitiveData(question);
+  // A mark can be longer than what it hides.
+  return { text: text.slice(0, MAX_QUESTION_LENGTH), sensitive };
 }
 
 function readLanguage(value: string | undefined): AiLanguage | undefined {
@@ -680,21 +803,24 @@ function readLanguage(value: string | undefined): AiLanguage | undefined {
 }
 
 function toHistory(messages: MessageRecord[]): HistoryTurn[] {
-  return messages
-    .filter(
-      (message) =>
-        !message.failed &&
-        (message.role === 'USER' || message.role === 'ASSISTANT'),
-    )
-    .map((message) => ({
-      role:
-        message.role === 'USER' ? ('user' as const) : ('assistant' as const),
+  return messages.flatMap(({ role, content, metadata }) => {
+    const {
+      failed,
+      clarifyingQuestion,
+      storeQuestionStatus,
+      answersMessageId,
+    } = readMessageMetadata(metadata);
+    // The assistant answers from the documents, not from what a Manager told one customer.
+    if (failed || storeQuestionStatus || answersMessageId) return [];
+    return {
+      role: role === 'USER' ? ('user' as const) : ('assistant' as const),
       // The model must see the question it asked, so a short reply ("bạc") has context.
-      content: (message.clarifyingQuestion === null
-        ? message.content
-        : `${message.content}\n\n${message.clarifyingQuestion}`
+      content: (clarifyingQuestion === null
+        ? content
+        : `${content}\n\n${clarifyingQuestion}`
       ).slice(0, MAX_HISTORY_CONTENT),
-    }));
+    };
+  });
 }
 
 function toFailure(error: unknown): {
@@ -780,60 +906,21 @@ function composeAnswer(
   return blocks.join('\n\n');
 }
 
-function buildActions(
-  decision: RouteDecision,
+function pickActions(
+  { actionCodes }: RouteDecision,
   answered: boolean,
-  language: AiLanguage,
-): AiAction[] {
-  let codes = decision.actionCodes;
-  if (!answered && !codes.includes('CONTACT_STORE')) {
-    codes = [...codes.slice(0, 2), 'CONTACT_STORE'];
-  }
+): AiActionCode[] {
+  return answered || actionCodes.includes('CONTACT_STORE')
+    ? actionCodes
+    : [...actionCodes.slice(0, 2), 'CONTACT_STORE'];
+}
+
+function toActions(codes: AiActionCode[], language: AiLanguage): AiAction[] {
   return codes.map((code) => ({
     type: 'LINK' as const,
     code,
     label: actionLabel(code, language),
   }));
-}
-
-/** Stored with the message: routing facts only, never personal data or raw context. */
-function describeDecision(
-  decision: RouteDecision,
-  analysis: AnalysisResult,
-  profile?: NeedProfile,
-): Record<string, unknown> {
-  return {
-    intent: decision.primaryIntent,
-    confidence: decision.confidence,
-    topic: decision.topic,
-    flags: decision.flags,
-    parts: decision.parts.map((part) => part.intent),
-    confirm: decision.confirm,
-    queryMode: decision.queryMode,
-    analysisFallback: analysis.fallback,
-    unmatched: analysis.unmatched.slice(0, 10),
-    ...(profile === undefined ? {} : { profile }),
-  };
-}
-
-export function readTraceReferences(trace: unknown): PublicReference[] {
-  if (typeof trace !== 'object' || trace === null) {
-    return [];
-  }
-  const references = (trace as Record<string, unknown>).references;
-  if (!Array.isArray(references)) {
-    return [];
-  }
-  const result: PublicReference[] = [];
-  for (const item of references) {
-    if (typeof item === 'object' && item !== null) {
-      const { title, documentType } = item as Record<string, unknown>;
-      if (typeof title === 'string' && typeof documentType === 'string') {
-        result.push({ title, documentType });
-      }
-    }
-  }
-  return result;
 }
 
 function errorName(error: unknown): string {
@@ -846,11 +933,35 @@ const MAX_PRODUCT_SEARCH_MS = 3_000;
 const MIN_PRODUCT_SEARCH_MS = 1_000;
 
 interface FoundProducts {
+  /** False: Commerce did not answer, so nothing can be said about the rings. */
+  checked: boolean;
   candidates: ProductCandidateRecord[];
+  /** Rings that fit but are sold out. */
+  soldOutCount: number;
   /** The advised filters matched nothing; these are the unfiltered alternatives. */
   adviceFallback: boolean;
   /** Result of a template lookup; '' without one. */
-  refStatus: TemplateRefStatus | '';
+  refStatus: RingNameStatus | '';
+}
+
+const NO_PRODUCTS: FoundProducts = {
+  checked: false,
+  candidates: [],
+  soldOutCount: 0,
+  adviceFallback: false,
+  refStatus: '',
+};
+
+function toFound(result: ProductSearchResult | undefined): FoundProducts {
+  if (result === undefined) return NO_PRODUCTS;
+  const { candidates, soldOutCount, nameStatus } = result;
+  return {
+    checked: true,
+    candidates,
+    soldOutCount,
+    adviceFallback: false,
+    refStatus: nameStatus,
+  };
 }
 
 function sameFilters(a: ProductSearchInput, b: ProductSearchInput): boolean {
@@ -859,10 +970,30 @@ function sameFilters(a: ProductSearchInput, b: ProductSearchInput): boolean {
     a.gemstoneTypes.join() === b.gemstoneTypes.join()
   );
 }
-const PERSONALIZATION_PACKAGES: ReadonlySet<string> = new Set([
-  'FINGERPRINT',
+/** /v1/analyze knows only the last two. */
+const ENGRAVING_TYPES: ReadonlySet<string> = new Set([
+  'TEXT',
   'SOUNDWAVE',
+  'FINGERPRINT',
 ]);
+
+/** The answer of the API: the names of the fields are those the web already reads. */
+function toProductCandidate(ring: ProductCandidateRecord): ProductCandidate {
+  return {
+    templateId: ring.templateId,
+    code: ring.code,
+    name: ring.name,
+    priceFromVnd: ring.priceFromVnd,
+    currency: 'VND',
+    priceFromVariantId: ring.priceFromVariantId,
+    priceFromMaterial: ring.materialPrices[0]?.name ?? '',
+    materials: ring.materialPrices.map(({ name }) => name),
+    personalizationPackages: ring.engravingTypes,
+    availability: ring.inStock ? 'READY' : 'OUT_OF_STOCK',
+    materialPrices: ring.materialPrices,
+    gemstoneTypes: ring.gemstoneTypes,
+  };
+}
 
 /** Need profile -> Commerce advice filter. Values come from the analyze catalog (lowercase). */
 export function productSearchInput(
@@ -875,7 +1006,7 @@ export function productSearchInput(
       .map((v) => v.trim().toUpperCase())
       .filter((v) => v !== '' && v !== 'NONE');
   const budget = profile.budget_vnd?.max ?? undefined;
-  const pkg = (profile.personalization ?? '').toUpperCase();
+  const engravingType = (profile.personalization ?? '').toUpperCase();
   return {
     ...(typeof budget === 'number' && budget > 0
       ? { budgetMaxVnd: budget }
@@ -883,9 +1014,7 @@ export function productSearchInput(
     // The customer's choice (including an explicit "no stone") wins over the advice.
     materialFamilies: upper(profile.material ?? advice?.materials),
     gemstoneTypes: upper(profile.gemstone ?? advice?.gemstones),
-    ...(PERSONALIZATION_PACKAGES.has(pkg)
-      ? { personalizationPackage: pkg }
-      : {}),
+    ...(ENGRAVING_TYPES.has(engravingType) ? { engravingType } : {}),
     limit: PRODUCT_SEARCH_LIMIT,
     timeoutMs: Math.max(
       MIN_PRODUCT_SEARCH_MS,
@@ -914,7 +1043,7 @@ function catalogBlocks(
       blocks.push(alternativesLine(language));
     }
   } else if (products.count === 0) {
-    blocks.push(noProductsLine(language));
+    blocks.push(noProductsLine(language, products.soldOut));
   } else {
     blocks.push(
       products.unavailable.length > 0
@@ -922,11 +1051,8 @@ function catalogBlocks(
         : productsLine(language),
     );
   }
-  const availability = askedAvailability
-    ? availabilityLine(language, products.ready, products.madeToOrder)
-    : null;
-  if (availability !== null) {
-    blocks.push(availability, stockNoteLine(language));
+  if (askedAvailability && products.count > 0) {
+    blocks.push(inStockLine(language), stockNoteLine(language));
   }
   return blocks;
 }
@@ -954,8 +1080,8 @@ function templateRefBlocks(
         code: first.code,
         materials: first.materialPrices,
         gemstoneTypes: first.gemstoneTypes,
-        personalizationPackages: first.personalizationPackages,
-        availability: first.availability,
+        engravingTypes: first.engravingTypes,
+        inStock: first.inStock,
       }),
     );
     const offered = offeredOptions(products.requested, first);
@@ -969,10 +1095,7 @@ function templateRefBlocks(
     if (text !== '') {
       blocks.push(text);
     }
-    blocks.push(priceEstimateLine(language));
-    if (first.availability !== '') {
-      blocks.push(stockNoteLine(language));
-    }
+    blocks.push(priceEstimateLine(language), stockNoteLine(language));
     return blocks;
   }
   if (products.refStatus === 'AMBIGUOUS') {
@@ -986,7 +1109,7 @@ function templateRefBlocks(
     blocks.push(
       products.count > 0
         ? alternativesLine(language)
-        : noProductsLine(language),
+        : noProductsLine(language, products.soldOut),
     );
   }
   if (text !== '') {
@@ -1042,13 +1165,12 @@ interface ProductContext {
   /** A Commerce search ran (recommend_ring / availability_check, catalog available). */
   searched: boolean;
   count: number;
-  /** Rings shown with stock (READY) and without (MADE_TO_ORDER); unknown ones are in neither. */
-  ready: number;
-  madeToOrder: number;
+  /** Rings that fit but are not shown, because they are sold out. */
+  soldOut: number;
   /** The advice matched no ring; the rings shown are alternatives. */
   adviceFallback: boolean;
-  /** Template lookup result ('' without a named template) and the name as asked. */
-  refStatus: TemplateRefStatus | '';
+  /** What became of the named ring ('' without one) and the name as asked. */
+  refStatus: RingNameStatus | '';
   refText: string;
   candidates: ProductCandidateRecord[];
   /** Materials / stones asked about in this message, compared with a named template. */

@@ -12,12 +12,11 @@ import {
   Min,
 } from 'class-validator';
 import {
+  NOTIFICATION_EMAIL_STATUSES,
+  NOTIFICATION_TYPES,
   OWN_NOTIFICATION_STATUS_FILTERS,
-  PUSH_APP_VERSION_MAX_LENGTH,
-  PUSH_DEVICE_PLATFORMS,
-  PUSH_FCM_TOKEN_PATTERN,
-  PUSH_INSTALLATION_ID_PATTERN,
-  type PushDevicePlatform,
+  type NotificationEmailStatus,
+  type NotificationType,
 } from '@app/contracts';
 
 export const NOTIFICATIONS_DEFAULT_LIMIT = 20;
@@ -135,10 +134,6 @@ export class InAppNotificationDto {
   title!: string;
   @ApiProperty()
   body!: string;
-  @ApiPropertyOptional()
-  referenceType?: string;
-  @ApiPropertyOptional({ format: 'uuid' })
-  referenceId?: string;
   @ApiProperty({ format: 'date-time' })
   createdAt!: string;
   @ApiPropertyOptional({ format: 'date-time' })
@@ -150,66 +145,22 @@ export class InAppNotificationDto {
   actionPath?: string;
 }
 
-const trimmed = ({ value }: { value: unknown }) =>
-  typeof value === 'string' ? value.trim() : value;
+export class SendTestNotificationDto {
+  @ApiProperty({ enum: NOTIFICATION_TYPES })
+  @IsIn(NOTIFICATION_TYPES)
+  notificationType!: NotificationType;
+}
 
-export class RegisterPushDeviceDto {
+export class TestNotificationDto extends InAppNotificationDto {
   @ApiProperty({
-    description:
-      'Stable id of this app installation (Firebase installation id or a UUID kept by the app), 8–100 chars of [A-Za-z0-9._:-]',
-    example: 'cK1v9Xz3QkW2mN8pR4sT6u',
-    minLength: 8,
-    maxLength: 100,
+    enum: NOTIFICATION_EMAIL_STATUSES,
+    description: 'SENT, FAILED, or NONE when no email was tried',
   })
-  @Transform(trimmed)
-  @IsString()
-  @Matches(PUSH_INSTALLATION_ID_PATTERN)
-  installationId!: string;
-
-  @ApiProperty({
-    description:
-      'FCM registration token of this installation. Write-only: never returned.',
-    maxLength: 4096,
-  })
-  @Transform(trimmed)
-  @IsString()
-  @Matches(PUSH_FCM_TOKEN_PATTERN)
-  fcmToken!: string;
-
-  @ApiProperty({ enum: PUSH_DEVICE_PLATFORMS })
-  @IsIn(PUSH_DEVICE_PLATFORMS)
-  platform!: PushDevicePlatform;
-
+  emailStatus!: NotificationEmailStatus;
   @ApiPropertyOptional({
-    example: '1.4.2 (142)',
-    maxLength: PUSH_APP_VERSION_MAX_LENGTH,
+    example: 'NO_VERIFIED_EMAIL',
+    description:
+      'Why the email was not sent: APP_ONLY_TYPE, EMAIL_NOT_CONFIGURED, NO_VERIFIED_EMAIL, or the error code of Resend',
   })
-  @IsOptional()
-  @Transform(trimmed)
-  @IsString()
-  @MaxLength(PUSH_APP_VERSION_MAX_LENGTH)
-  // eslint-disable-next-line no-control-regex
-  @Matches(/^[^\u0000-\u001f\u007f]*$/)
-  appVersion?: string;
-}
-
-export class PushInstallationParamDto {
-  @ApiProperty({ minLength: 8, maxLength: 100 })
-  @IsString()
-  @Matches(PUSH_INSTALLATION_ID_PATTERN)
-  installationId!: string;
-}
-
-export class PushDeviceDto {
-  @ApiProperty()
-  installationId!: string;
-  @ApiProperty({ enum: PUSH_DEVICE_PLATFORMS })
-  platform!: PushDevicePlatform;
-  @ApiPropertyOptional()
-  appVersion?: string;
-  @ApiProperty({
-    format: 'date-time',
-    description: 'Time of this registration',
-  })
-  registeredAt!: string;
+  emailReason?: string;
 }

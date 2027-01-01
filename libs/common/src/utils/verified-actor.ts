@@ -19,7 +19,7 @@ export interface UserActor {
   readonly customerIdentityId: string | undefined;
 }
 
-/** Khách vãng lai đã xác minh email qua IAM (MF01 AF02: chỉ đơn All-NONE). */
+/** Khách vãng lai đã xác minh số điện thoại qua IAM (MF01 AF02: chỉ đơn All-NONE). */
 export interface VerifiedGuestActor {
   readonly kind: 'VERIFIED_GUEST';
   readonly customerIdentityId: string;
@@ -86,11 +86,7 @@ export function requireUserActor(actor: ParsedVerifiedActor): UserActor {
   return actor;
 }
 
-/**
- * Message của lỗi 400 khi user đã đăng nhập chưa có customer identity. Gateway đổi lỗi
- * này thành 409 `GUEST_ORDER_SYNC_REQUIRED` khi tài khoản đang chờ đồng bộ đơn guest
- * (plan `iam-guest-order-sync`), nên giữ nguyên chuỗi này.
- */
+/** Message của lỗi 400 khi user đã đăng nhập không phải khách hàng (ví dụ nhân viên). */
 export const CUSTOMER_IDENTITY_REQUIRED_MESSAGE =
   'Actor customer identity id is required';
 
@@ -113,7 +109,7 @@ export function requireCustomerActor(
 }
 
 /**
- * RPC cho chủ một customer identity, kể cả khách vãng lai đã xác minh email
+ * RPC cho chủ một customer identity, kể cả khách vãng lai đã xác minh số điện thoại
  * (ví dụ đơn All-NONE, MF01 AF02). Trả về customer identity để so với resource.
  */
 export function requireCustomerIdentity(actor: ParsedVerifiedActor): string {

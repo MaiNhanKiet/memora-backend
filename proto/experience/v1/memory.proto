@@ -2,274 +2,208 @@ syntax = "proto3";
 
 package memora.experience.v1;
 
+import "catalog/v1/catalog.proto";
 import "common/v1/actor.proto";
+import "ordering/v1/memory-ring.proto";
 
+// Digital Memory of a ring (docs/plans/active/after-sales-v3.md, section 6).
+// Errors carry a stable code as the message: MEMORY_REASONS in
+// libs/contracts/src/experience/memory.grpc.ts.
+
+// Only the signed-in buyer of the ring; a memory of somebody else is not found.
 service MemoryService {
-  // Memory Cards
-  rpc ListMyCards (ListMyCardsRequest) returns (ListMyCardsResponse);
-  rpc GetCardDetail (GetCardDetailRequest) returns (MemoryCardDetailResponse);
-  rpc ActivateCard (ActivateCardRequest) returns (MemoryCardDetailResponse);
-  rpc ActivateMemoryAfterHandover (ActivateMemoryAfterHandoverRequest) returns (ActivateMemoryAfterHandoverResponse);
-  rpc ProvisionMemoryCard (ProvisionMemoryCardRequest) returns (MemoryCardDetailResponse);
-  rpc GetCardByRingItemId (GetCardByRingItemIdRequest) returns (MemoryCardDetailResponse);
-  // Internal (Operations, after it writes the ring's AR target). Records the target key on the
-  // ring item's memory card; no card for the ring item is not an error (updated = false).
-  rpc SetCardArTarget (SetCardArTargetRequest) returns (SetCardArTargetResponse);
-
-  // PIN Protection
-  rpc SetupPin (SetupPinRequest) returns (SetupPinResponse);
-  rpc ChangePin (ChangePinRequest) returns (ChangePinResponse);
-  rpc ResetPin (ResetPinRequest) returns (ResetPinResponse);
-  rpc RequestPinResetChallenge (RequestPinResetChallengeRequest) returns (PinResetChallenge);
-
-  // Memory Contents & Media
-  rpc ListCardContents (ListCardContentsRequest) returns (ListCardContentsResponse);
-  rpc UnlockCardContents (UnlockCardContentsRequest) returns (MemoryUnlockResponse);
-  rpc UpdateCardContents (UpdateCardContentsRequest) returns (UpdateCardContentsResponse);
-  rpc InitiateMediaUpload (InitiateMediaUploadRequest) returns (InitiateMediaUploadResponse);
-
-  // Access Grants & Web Session
-  rpc CreateAccessGrant (CreateAccessGrantRequest) returns (CreateAccessGrantResponse);
-  rpc ListAccessGrants (ListAccessGrantsRequest) returns (ListAccessGrantsResponse);
-  rpc RevokeAccessGrant (RevokeAccessGrantRequest) returns (RevokeAccessGrantResponse);
-  rpc RedeemInvitation (RedeemInvitationRequest) returns (RedeemInvitationResponse);
-  rpc RequestInvitationChallenge (RequestInvitationChallengeRequest) returns (PinResetChallenge);
-  rpc GetMemoryBySession (GetMemoryBySessionRequest) returns (GetMemoryBySessionResponse);
-  rpc UnlockMemoryBySession (UnlockMemoryBySessionRequest) returns (MemoryUnlockResponse);
-
-  // Account claim (app): the signed-in grantee links an invitation to the account, then opens the
-  // shared card with its PIN. No email OTP; the grant must stay ACTIVE and linked to the caller.
-  rpc ClaimInvitation (ClaimInvitationRequest) returns (ClaimInvitationResponse);
-  rpc UnlockSharedCardContents (UnlockSharedCardContentsRequest) returns (MemoryUnlockResponse);
-  rpc ListSharedCardContents (ListSharedCardContentsRequest) returns (GetMemoryBySessionResponse);
-
-  // AR scan (2026-12-11): anyone points a camera at a ring. Only ACTIVE cards with an AR target
-  // and a PIN can match; a match opens a short scan session that still needs the card's PIN
-  // (same lockout as every other unlock). The frame is never stored.
-  rpc ScanMemoryAr (ScanMemoryArRequest) returns (ScanMemoryArResponse);
-  rpc UnlockMemoryByArScan (UnlockMemoryByArScanRequest) returns (MemoryUnlockResponse);
-  rpc GetMemoryByArScan (GetMemoryByArScanRequest) returns (GetMemoryBySessionResponse);
-
-  // Memory templates, Admin catalog (Gateway checks MEMORY_TEMPLATE_MANAGE).
-  rpc ListMemoryTemplates (ListMemoryTemplatesRequest) returns (ListMemoryTemplatesResponse);
-  rpc GetMemoryTemplate (GetMemoryTemplateRequest) returns (MemoryTemplateItem);
-  rpc CreateMemoryTemplate (CreateMemoryTemplateRequest) returns (MemoryTemplateItem);
-  rpc UpdateMemoryTemplate (UpdateMemoryTemplateRequest) returns (MemoryTemplateItem);
-  // A template used by a card becomes INACTIVE; an unused one is deleted.
-  rpc DeleteMemoryTemplate (DeleteMemoryTemplateRequest) returns (DeleteMemoryTemplateResponse);
-  rpc InitiateTemplateMediaUpload (InitiateTemplateMediaUploadRequest) returns (InitiateMediaUploadResponse);
-
-  // Memory templates, customer: ACTIVE catalog and the owner's choice for a card. Choosing a
-  // template never touches the card's contents nor their revision.
-  rpc ListActiveTemplates (ListActiveTemplatesRequest) returns (ListActiveTemplatesResponse);
-  rpc SetCardTemplate (SetCardTemplateRequest) returns (SetCardTemplateResponse);
+  rpc ListMemories (MemoryListRequest) returns (MemoryListResponse);
+  rpc GetMemory (MemoryRequest) returns (Memory);
+  rpc GetMemoryContent (MemoryRequest) returns (MemoryContent);
+  // The whole content: a slot that is left out is empty afterwards.
+  rpc SaveMemoryContent (MemoryContentSaveRequest) returns (MemoryContent);
+  // Slots with the same key and type keep their content. The memory keeps this template as it is now,
+  // whatever a Manager changes later; the same template again takes the changes.
+  rpc ChooseMemoryTemplate (MemoryTemplateChoiceRequest) returns (MemoryContent);
+  // Whether the engraving of the ring is on the page. Can be repeated.
+  rpc SetMemorySignature (MemorySignatureRequest) returns (MemoryContent);
+  // Ends every view session.
+  rpc SetMemoryPin (MemoryPinRequest) returns (Memory);
+  // Nobody else can open the memory then. Can be repeated.
+  rpc RemoveMemoryPin (MemoryRequest) returns (Memory);
+  // Those a customer can choose now.
+  rpc ListActiveTemplates (ActiveTemplatesRequest) returns (ActiveTemplatesResponse);
 }
 
-// ---------------------------------------------------------------------------
-// Memory Cards
-// ---------------------------------------------------------------------------
-
-message MemoryCardSummary {
-  string id = 1;
-  string ring_item_id = 2;
-  string owner_customer_identity_id = 3;
-  string owner_email = 4;
-  string status = 5;
-  bool has_pin = 6;
-  bool is_locked = 7;
-  string locked_until = 8;
-  string activated_at = 9;
-  string created_at = 10;
-  string updated_at = 11;
-  // OWNER for the caller's own card, SHARED for a card linked to the caller through an ACTIVE grant.
-  string access_role = 12;
-  // Absent when the card uses the default look.
-  optional MemoryCardTemplate template = 13;
+// Anybody with the link, or with the ring before the camera, and the PIN.
+service SharedMemoryService {
+  // The same answer for every link that is closed: no PIN, not handed over, switched off, unknown.
+  rpc UnlockMemory (MemoryUnlockRequest) returns (MemoryUnlockResponse);
+  rpc GetSharedMemory (SharedMemoryRequest) returns (SharedMemory);
+  // The frame is never stored nor logged.
+  rpc ScanRing (RingScanRequest) returns (RingScanResponse);
+  rpc UnlockScannedMemory (ScannedMemoryUnlockRequest) returns (MemoryUnlockResponse);
+  rpc GetScannedMemory (ScannedMemoryRequest) returns (SharedMemory);
 }
 
-message ListMyCardsRequest {
+// The Gateway has checked `catalog.manage`.
+service MemoryTemplateService {
+  rpc ListTemplates (MemoryTemplateListRequest) returns (MemoryTemplateListResponse);
+  rpc GetTemplate (MemoryTemplateRequest) returns (MemoryTemplate);
+  rpc CreateTemplate (MemoryTemplateCreateRequest) returns (MemoryTemplate);
+  rpc UpdateTemplate (MemoryTemplateUpdateRequest) returns (MemoryTemplate);
+}
+
+// For commerce-service, by ring. Each call can be repeated and comes in any order: a memory only goes
+// from DRAFT to ACTIVE to DISABLED. Nothing here ever says what is in a memory.
+service RingMemoryService {
+  // DRAFT, for the rings that have none.
+  rpc CreateRingMemories (RingMemoriesRequest) returns (RingMemoriesResponse);
+  // The rings are handed over. A ring without a memory is left out.
+  rpc ActivateRingMemories (RingMemoriesRequest) returns (RingMemoriesResponse);
+  // The order is cancelled or the ring was paid back.
+  rpc DisableRingMemories (RingMemoriesRequest) returns (RingMemoriesResponse);
+  rpc ListRingMemoryStates (RingMemoriesRequest) returns (RingMemoryStatesResponse);
+}
+
+// ---------------------------------------------------------------- the owner
+
+message MemoryListRequest {
   memora.common.v1.VerifiedActor actor = 1;
-  int32 page = 2;
-  int32 limit = 3;
-  // false (default): owned cards only, as before. true: also cards shared with the caller's account.
-  bool include_shared = 4;
+  uint32 page = 2;
+  uint32 limit = 3;
 }
 
-message ListMyCardsResponse {
-  repeated MemoryCardSummary items = 1;
-  int32 total = 2;
-  int32 page = 3;
-  int32 limit = 4;
+message MemoryListResponse {
+  repeated Memory items = 1;
+  uint32 total = 2;
 }
 
-message GetCardDetailRequest {
+message MemoryRequest {
   memora.common.v1.VerifiedActor actor = 1;
-  string card_id = 2;
+  string memory_id = 2;
 }
 
-message MemoryCardDetailResponse {
-  string id = 1;
-  string ring_item_id = 2;
-  string owner_customer_identity_id = 3;
-  string owner_email = 4;
-  string status = 5;
-  bool has_pin = 6;
-  bool is_locked = 7;
-  int32 pin_failed_attempts = 8;
-  string pin_locked_until = 9;
-  string activated_at = 10;
-  string ar_target_asset_key = 11;
-  string created_at = 12;
-  string updated_at = 13;
-  bool is_owner = 14;
-  // WAITING_HANDOVER, ACTIVATING (within 30 minutes of handover), ACTIVE or FAILED; absent when the handover cannot be verified now.
-  optional string activation_state = 15;
-  // Signed URLs of the ring's AR target for the AR scanner; absent when no target is recorded or it cannot be signed now.
-  optional ArTargetUrls ar_target = 16;
-  // Absent when the card uses the default look.
-  optional MemoryCardTemplate template = 17;
+message Memory {
+  string memory_id = 1;
+  // DRAFT, ACTIVE, DISABLED.
+  string status = 2;
+  memora.ordering.v1.MemoryRing ring = 3;
+  // Absent: none chosen yet.
+  optional MemoryTemplateLook template = 4;
+  // It has a PIN and is ACTIVE.
+  bool shared = 5;
+  bool can_edit = 6;
+  bool can_share = 7;
+  optional string activated_at = 8;
+  string created_at = 9;
+  string updated_at = 10;
 }
 
-// AR scanner reference of one ring item (personalization/ar/{orderId}/{ringItemId}/), signed by Operations.
-message ArTargetUrls {
-  // target.png: grayscale reference, dark ink on white.
-  string image_url = 1;
-  // target.json: MEMORA_AR_TARGET_v1 manifest.
-  string manifest_url = 2;
-  string expires_at = 3;
+message MemoryTemplateLook {
+  string template_id = 1;
+  string code = 2;
+  string name = 3;
+  // #RRGGBB.
+  optional string text_color = 4;
+  optional string background_color = 5;
+  optional memora.catalog.v1.CatalogAssetLink preview = 6;
 }
 
-message SetCardArTargetRequest {
-  string ring_item_id = 1;
-  // Object key of target.png under personalization/ar/{orderId}/{ringItemId}/.
-  string ar_target_asset_key = 2;
+message MemorySlot {
+  string key = 1;
+  // IMAGE, TEXT, AUDIO.
+  string type = 2;
+  // Of a TEXT, when the template says so.
+  optional uint32 max_length = 3;
 }
 
-message SetCardArTargetResponse {
-  bool updated = 1;
+message MemorySlotContent {
+  MemorySlot slot = 1;
+  // One of the two, or none when the slot is empty.
+  optional string text = 2;
+  optional MemoryFile file = 3;
 }
 
-message ActivateCardRequest {
+message MemoryFile {
+  string asset_id = 1;
+  string mime_type = 2;
+  int64 size_bytes = 3;
+  // Ten minutes. Absent: the file service does not answer.
+  optional string url = 4;
+  optional string expires_at = 5;
+}
+
+message MemoryContent {
+  string memory_id = 1;
+  string status = 2;
+  optional MemoryTemplateLook template = 3;
+  // In the order of the template.
+  repeated MemorySlotContent slots = 4;
+  // Of the template and the content together. Sent back with the next change.
+  string revision = 5;
+  // Absent: the ring has none.
+  optional MemorySignature signature = 6;
+  // The Manager changed the template since. Choosing it again takes the new one.
+  bool newer_template = 7;
+}
+
+// The sound wave or the fingerprint that is engraved on the ring.
+message MemorySignature {
+  // SOUNDWAVE, FINGERPRINT.
+  string type = 1;
+  bool visible = 2;
+  // Only while it is visible.
+  optional MemoryFile file = 3;
+}
+
+message MemorySlotInput {
+  string key = 1;
+  // Exactly one of the two.
+  optional string text = 2;
+  optional string asset_id = 3;
+}
+
+message MemoryContentSaveRequest {
   memora.common.v1.VerifiedActor actor = 1;
-  string card_id = 2;
-  optional string initial_pin = 3;
+  string memory_id = 2;
+  repeated MemorySlotInput slots = 3;
+  string expected_revision = 4;
 }
 
-message ProvisionMemoryCardRequest {
+message MemoryTemplateChoiceRequest {
   memora.common.v1.VerifiedActor actor = 1;
-  string ring_item_id = 2;
-  string owner_customer_identity_id = 3;
-  string owner_email = 4;
-  string order_id = 5;
+  string memory_id = 2;
+  string template_id = 3;
+  string expected_revision = 4;
 }
 
-message ActivateMemoryAfterHandoverRequest {
-  string order_id = 1;
-  string ring_item_id = 2;
-  string handover_id = 3;
-}
-
-message ActivateMemoryAfterHandoverResponse {
-  bool activated = 1;
-  // Set when activated is false: MEMORY_NOT_ENABLED (ring has no Memory) or
-  // CARD_NOT_PENDING (card was already disabled or revoked). Both are final.
-  // A not-yet-COMPLETED order is not a reply: it is a 409 the worker retries.
-  optional string reason = 2;
-}
-
-message GetCardByRingItemIdRequest {
+message MemorySignatureRequest {
   memora.common.v1.VerifiedActor actor = 1;
-  string ring_item_id = 2;
+  string memory_id = 2;
+  bool visible = 3;
 }
 
-// ---------------------------------------------------------------------------
-// PIN Protection
-// ---------------------------------------------------------------------------
-
-message SetupPinRequest {
+message MemoryPinRequest {
   memora.common.v1.VerifiedActor actor = 1;
-  string card_id = 2;
+  string memory_id = 2;
+  // 4 to 6 digits. Never logged.
   string pin = 3;
 }
 
-message SetupPinResponse {
-  bool success = 1;
-  string message = 2;
-  string updated_at = 3;
-}
-
-message ChangePinRequest {
+message ActiveTemplatesRequest {
   memora.common.v1.VerifiedActor actor = 1;
-  string card_id = 2;
-  string current_pin = 3;
-  string new_pin = 4;
 }
 
-message ChangePinResponse {
-  bool success = 1;
-  string message = 2;
-  string updated_at = 3;
+message TemplateOption {
+  MemoryTemplateLook look = 1;
+  repeated MemorySlot slots = 2;
 }
 
-message ResetPinRequest {
-  memora.common.v1.VerifiedActor actor = 1;
-  string card_id = 2;
-  string new_pin = 3;
-  reserved 4;
-  reserved "verification_code";
-  string challenge_id = 5;
-  string otp = 6;
+message ActiveTemplatesResponse {
+  repeated TemplateOption items = 1;
 }
 
-message RequestPinResetChallengeRequest {
-  memora.common.v1.VerifiedActor actor = 1;
-  string card_id = 2;
-}
+// ---------------------------------------------------------------- everybody else
 
-message PinResetChallenge {
-  string challenge_id = 1;
-  uint32 expires_in_seconds = 2;
-  uint32 retry_after_seconds = 3;
-  string masked_email = 4;
-}
-
-message ResetPinResponse {
-  bool success = 1;
-  string message = 2;
-  string updated_at = 3;
-}
-
-// ---------------------------------------------------------------------------
-// Memory Contents & Media Upload
-// ---------------------------------------------------------------------------
-
-message MemoryContentItem {
-  string id = 1;
-  string memory_card_id = 2;
-  string content_type = 3;
-  string title = 4;
-  string text_content = 5;
-  string asset_key = 6;
-  string asset_url = 7;
-  int32 sort_order = 8;
-  string status = 9;
-  string layout_json = 10;
-  string created_at = 11;
-  string updated_at = 12;
-}
-
-message ListCardContentsRequest {
-  memora.common.v1.VerifiedActor actor = 1;
-  string card_id = 2;
-  reserved 3;
-  reserved "pin";
-  optional string unlock_token = 4;
-}
-
-message UnlockCardContentsRequest {
-  memora.common.v1.VerifiedActor actor = 1;
-  string card_id = 2;
-  string pin = 3;
+message MemoryUnlockRequest {
+  string memory_id = 1;
+  string pin = 2;
 }
 
 message MemoryUnlockResponse {
@@ -277,411 +211,130 @@ message MemoryUnlockResponse {
   uint32 expires_in_seconds = 2;
 }
 
-message ListCardContentsResponse {
-  string card_id = 1;
-  repeated MemoryContentItem items = 2;
-  string revision = 3;
-  optional MemoryCardTemplate template = 4;
+message SharedMemoryRequest {
+  string memory_id = 1;
+  string unlock_token = 2;
 }
 
-message ContentItemInput {
-  optional string id = 1;
-  string content_type = 2;
-  optional string title = 3;
-  optional string text_content = 4;
-  optional string asset_key = 5;
-  int32 sort_order = 6;
-  optional string layout_json = 7;
-  // ACTIVE (default) or HIDDEN.
-  optional string status = 8;
+message SharedMemory {
+  string memory_id = 1;
+  optional MemoryTemplateLook template = 2;
+  repeated MemorySlotContent slots = 3;
+  // Absent: the owner does not show it.
+  optional MemorySignature signature = 4;
 }
 
-message UpdateCardContentsRequest {
-  memora.common.v1.VerifiedActor actor = 1;
-  string card_id = 2;
-  repeated ContentItemInput items = 3;
-  string expected_revision = 4;
-}
-
-message UpdateCardContentsResponse {
-  bool success = 1;
-  repeated MemoryContentItem items = 2;
-  string revision = 3;
-}
-
-message InitiateMediaUploadRequest {
-  memora.common.v1.VerifiedActor actor = 1;
-  string card_id = 2;
-  string file_name = 3;
-  string content_type = 4;
-  int64 file_size = 5;
-}
-
-message InitiateMediaUploadResponse {
-  string upload_url = 1;
-  string asset_key = 2;
-  string expires_at = 3;
-}
-
-// ---------------------------------------------------------------------------
-// Access Grants & Web Session Access
-// ---------------------------------------------------------------------------
-
-message AccessGrantItem {
-  string id = 1;
-  string memory_card_id = 2;
-  string grantee_email = 3;
-  string status = 4;
-  string invite_expires_at = 5;
-  string accepted_at = 6;
-  string last_accessed_at = 7;
-  string created_at = 8;
-}
-
-message CreateAccessGrantRequest {
-  memora.common.v1.VerifiedActor actor = 1;
-  string card_id = 2;
-  string grantee_email = 3;
-  optional int32 ttl_days = 4;
-}
-
-message CreateAccessGrantResponse {
-  string grant_id = 1;
-  string memory_card_id = 2;
-  string grantee_email = 3;
-  string invitation_token = 4;
-  string invite_url = 5;
-  string expires_at = 6;
-}
-
-message ListAccessGrantsRequest {
-  memora.common.v1.VerifiedActor actor = 1;
-  string card_id = 2;
-}
-
-message ListAccessGrantsResponse {
-  repeated AccessGrantItem items = 1;
-}
-
-message RevokeAccessGrantRequest {
-  memora.common.v1.VerifiedActor actor = 1;
-  string card_id = 2;
-  string grant_id = 3;
-}
-
-message RevokeAccessGrantResponse {
-  bool success = 1;
-  string message = 2;
-}
-
-message RedeemInvitationRequest {
-  string invitation_token = 1;
-  optional memora.common.v1.VerifiedActor actor = 2;
-  string challenge_id = 3;
-  string otp = 4;
-}
-
-message RequestInvitationChallengeRequest {
-  string invitation_token = 1;
-}
-
-message RedeemInvitationResponse {
-  string access_session_id = 1;
-  string memory_card_id = 2;
-  reserved 3;
-  reserved "expires_at";
-  bool requires_pin = 4;
-}
-
-message GetMemoryBySessionRequest {
-  string access_session_id = 1;
-  reserved 2;
-  reserved "pin";
-  optional string unlock_token = 3;
-}
-
-message UnlockMemoryBySessionRequest {
-  string access_session_id = 1;
-  string pin = 2;
-}
-
-message GetMemoryBySessionResponse {
-  string card_id = 1;
-  string status = 2;
-  repeated MemoryContentItem items = 3;
-  optional ArTargetUrls ar_target = 4;
-  optional MemoryCardTemplate template = 5;
-}
-
-message ScanMemoryArRequest {
-  // JPEG or PNG camera frame, at most 3 MB.
+message RingScanRequest {
+  // JPEG or PNG, at most 3 MB.
   bytes frame = 1;
 }
 
-message ScanMemoryArResponse {
+message RingScanResponse {
   bool matched = 1;
-  // Present when matched: opaque scan session token (15 minutes).
   optional string scan_token = 2;
   optional string expires_at = 3;
   optional double confidence = 4;
-  // Corners of the match in frame pixels: x0, y0, ..., x3, y3 (empty when not matched).
+  // x0, y0, ..., x3, y3 in pixels of the frame.
   repeated double quad = 5;
-  int32 frame_width = 6;
-  int32 frame_height = 7;
-  // AR scan 3D (2026-12-11): the recognised ring's locked design, shown before the PIN (no
-  // memory content). Absent when not matched or when it cannot be read now.
-  optional MemoryRingDisplay ring = 8;
+  uint32 frame_width = 6;
+  uint32 frame_height = 7;
+  // To draw it in 3D before the PIN. Nothing of the memory.
+  optional memora.ordering.v1.ScannedRing ring = 8;
 }
 
-// Mirrors memora.personalization.v1.RingDisplay (same field names and numbers).
-message MemoryRingDisplayGemstone {
-  string gemstone_option_id = 1;
-  int32 quantity = 2;
-}
-
-message MemoryRingDisplayEngraving {
-  string kind = 1;
-  string svg_url = 2;
-  string expires_at = 3;
-  string surface_id = 4;
-  string surface_type = 5;
-  optional double center_u_mm = 6;
-  optional double center_angle_deg = 7;
-  double center_v_mm = 8;
-  double width_mm = 9;
-  double height_mm = 10;
-  double rotation_deg = 11;
-  string mapping_version = 12;
-  optional string wave_style = 13;
-}
-
-message MemoryRingDisplay {
-  string ring_item_id = 1;
-  string ring_item_version_id = 2;
-  string ring_template_id = 3;
-  string template_variant_id = 4;
-  optional string template_code = 5;
-  optional string template_name = 6;
-  optional string template_image_url = 7;
-  optional string material_id = 8;
-  optional string material_name = 9;
-  double standard_size = 10;
-  double target_size = 11;
-  repeated MemoryRingDisplayGemstone gemstones = 12;
-  string personalization_package = 13;
-  optional MemoryRingDisplayEngraving engraving = 14;
-}
-
-message UnlockMemoryByArScanRequest {
+message ScannedMemoryUnlockRequest {
   string scan_token = 1;
   string pin = 2;
 }
 
-message GetMemoryByArScanRequest {
+message ScannedMemoryRequest {
   string scan_token = 1;
-  optional string unlock_token = 2;
+  string unlock_token = 2;
 }
 
-message ClaimInvitationRequest {
-  memora.common.v1.VerifiedActor actor = 1;
-  string invitation_token = 2;
-}
+// ---------------------------------------------------------------- templates
 
-message ClaimInvitationResponse {
-  string grant_id = 1;
-  MemoryCardSummary card = 2;
-}
-
-message UnlockSharedCardContentsRequest {
-  memora.common.v1.VerifiedActor actor = 1;
-  string card_id = 2;
-  string pin = 3;
-}
-
-message ListSharedCardContentsRequest {
-  memora.common.v1.VerifiedActor actor = 1;
-  string card_id = 2;
-  optional string unlock_token = 3;
-}
-
-// ---------------------------------------------------------------------------
-// Memory Templates
-// ---------------------------------------------------------------------------
-
-message MemoryTemplateTheme {
-  // #RRGGBB.
-  string primary_color = 1;
-  string background_color = 2;
-  string text_color = 3;
-  optional string font_family = 4;
-  // NONE (default), ROUNDED, POLAROID or ORNATE.
-  optional string frame_style = 5;
-}
-
-// A section the app pre-fills into an empty card. Never carries an asset key.
-message MemoryTemplateSampleSection {
-  string content_type = 1;
-  optional string title = 2;
-  optional string placeholder_text = 3;
-  optional string layout_json = 4;
-}
-
-// Presence wrapper: an update without it keeps the stored sample sections.
-message MemoryTemplateSampleSectionList {
-  repeated MemoryTemplateSampleSection items = 1;
-}
-
-message MemoryTemplateItem {
-  string id = 1;
+message MemoryTemplate {
+  string template_id = 1;
   string code = 2;
   string name = 3;
-  optional string description = 4;
-  string status = 5;
-  optional int32 sort_order = 6;
-  MemoryTemplateTheme theme = 7;
-  repeated MemoryTemplateSampleSection sample_sections = 8;
-  optional string preview_asset_key = 9;
-  optional string background_asset_key = 10;
-  optional string preview_url = 11;
-  optional string background_url = 12;
-  // Cards that reference the template.
-  optional int32 usage_count = 13;
-  string created_at = 14;
-  string updated_at = 15;
-  // Id in the MEMORA Digital Memory Kit registry (e.g. sweet-ribbon); absent for non-kit templates.
-  optional string kit_template_id = 16;
-  int32 template_version = 17;
+  optional string text_color = 4;
+  optional string background_color = 5;
+  optional memora.catalog.v1.CatalogAssetLink preview = 6;
+  repeated MemorySlot slots = 7;
+  int32 sort_order = 8;
+  bool active = 9;
+  // How many memories have it.
+  uint32 usage_count = 10;
+  string created_at = 11;
+  string updated_at = 12;
 }
 
-message MemoryTemplateOption {
-  string id = 1;
-  string code = 2;
-  string name = 3;
-  optional string description = 4;
-  MemoryTemplateTheme theme = 5;
-  repeated MemoryTemplateSampleSection sample_sections = 6;
-  optional string preview_url = 7;
-  optional string background_url = 8;
-  optional string kit_template_id = 9;
-  // Current version; send it back on SetCardTemplate to pin it.
-  int32 template_version = 10;
+message MemoryTemplateListRequest {
+  // Absent: all of them.
+  optional bool active = 1;
 }
 
-// Template of a card on the read paths; still returned when the template is INACTIVE.
-message MemoryCardTemplate {
-  string id = 1;
-  string code = 2;
-  string name = 3;
-  MemoryTemplateTheme theme = 4;
-  optional string background_url = 5;
-  optional string kit_template_id = 6;
-  // Version pinned on the card when the owner chose the template, not the latest one.
-  int32 template_version = 7;
-  // Card setting: show the processed FP/SW signature on the memory artwork.
-  bool signature_visible = 8;
-  // MK-SIG: the processed engraving artwork for the signature slot; single-card reads only, absent
-  // when the ring has no production-locked FP/SW design or it cannot be signed now.
-  optional MemorySignatureArtwork signature_artwork = 9;
+message MemoryTemplateListResponse {
+  repeated MemoryTemplate items = 1;
 }
 
-message MemorySignatureArtwork {
-  // Signed read URL of the engraving SVG, about 15 minutes.
-  string svg_url = 1;
-  // FINGERPRINT | SOUNDWAVE
-  string kind = 2;
-  string expires_at = 3;
+message MemoryTemplateRequest {
+  string template_id = 1;
 }
 
-message ListMemoryTemplatesRequest {
+message MemoryTemplateCreateRequest {
   memora.common.v1.VerifiedActor actor = 1;
-  // ACTIVE or INACTIVE; absent lists every template.
-  optional string status = 2;
+  string code = 2;
+  string name = 3;
+  string text_color = 4;
+  string background_color = 5;
+  // A public picture.
+  optional string preview_asset_id = 6;
+  repeated MemorySlot slots = 7;
+  int32 sort_order = 8;
 }
 
-message ListMemoryTemplatesResponse {
-  repeated MemoryTemplateItem items = 1;
+message MemorySlotList {
+  repeated MemorySlot items = 1;
 }
 
-message GetMemoryTemplateRequest {
+// Absent fields stay. The code never changes.
+message MemoryTemplateUpdateRequest {
   memora.common.v1.VerifiedActor actor = 1;
   string template_id = 2;
-}
-
-message CreateMemoryTemplateRequest {
-  memora.common.v1.VerifiedActor actor = 1;
-  string code = 2;
-  string name = 3;
-  optional string description = 4;
-  optional int32 sort_order = 5;
-  MemoryTemplateTheme theme = 6;
-  repeated MemoryTemplateSampleSection sample_sections = 7;
-  optional string preview_asset_key = 8;
-  optional string background_asset_key = 9;
-  optional string kit_template_id = 10;
-  // Default 1.
-  optional int32 template_version = 11;
-}
-
-// Absent fields stay unchanged; an empty string clears description, preview_asset_key or
-// background_asset_key. The code never changes.
-message UpdateMemoryTemplateRequest {
-  memora.common.v1.VerifiedActor actor = 1;
-  string template_id = 2;
+  // `updated_at` of the last read.
   string expected_updated_at = 3;
   optional string name = 4;
-  optional string description = 5;
-  optional int32 sort_order = 6;
-  optional MemoryTemplateTheme theme = 7;
-  optional MemoryTemplateSampleSectionList sample_sections = 8;
-  optional string preview_asset_key = 9;
-  optional string background_asset_key = 10;
-  optional string status = 11;
-  // An empty string clears it.
-  optional string kit_template_id = 12;
-  // Can only go up.
-  optional int32 template_version = 13;
+  optional string text_color = 5;
+  optional string background_color = 6;
+  // Empty removes it.
+  optional string preview_asset_id = 7;
+  // For memories that choose the template from now on; the others keep it as it was.
+  optional MemorySlotList slots = 8;
+  optional int32 sort_order = 9;
+  // Switched off: the memories that have it keep it, nobody can choose it.
+  optional bool active = 10;
 }
 
-message DeleteMemoryTemplateRequest {
-  memora.common.v1.VerifiedActor actor = 1;
-  string template_id = 2;
+// ---------------------------------------------------------------- commerce-service
+
+message RingMemoriesRequest {
+  // At most 200.
+  repeated string ring_item_ids = 1;
 }
 
-message DeleteMemoryTemplateResponse {
-  // DELETED or DEACTIVATED.
-  string result = 1;
-  // Set when result is DEACTIVATED.
-  optional int32 usage_count = 2;
+message RingMemoriesResponse {
+  // How many changed.
+  uint32 changed = 1;
 }
 
-message InitiateTemplateMediaUploadRequest {
-  memora.common.v1.VerifiedActor actor = 1;
-  string file_name = 2;
-  string content_type = 3;
-  int64 file_size = 4;
+message RingMemoryState {
+  string ring_item_id = 1;
+  string status = 2;
 }
 
-message ListActiveTemplatesRequest {
-  memora.common.v1.VerifiedActor actor = 1;
-}
-
-message ListActiveTemplatesResponse {
-  repeated MemoryTemplateOption items = 1;
-}
-
-message SetCardTemplateRequest {
-  memora.common.v1.VerifiedActor actor = 1;
-  string card_id = 2;
-  // Absent: the card goes back to the default look.
-  optional string template_id = 3;
-  // When sent, must equal the template's current version (else 409 MEMORY_TEMPLATE_VERSION_CHANGED).
-  optional int32 template_version = 4;
-  // Absent keeps the stored flag.
-  optional bool signature_visible = 5;
-}
-
-message SetCardTemplateResponse {
-  string card_id = 1;
-  optional MemoryCardTemplate template = 2;
-  bool signature_visible = 3;
+// A ring without a memory is left out.
+message RingMemoryStatesResponse {
+  repeated RingMemoryState items = 1;
 }

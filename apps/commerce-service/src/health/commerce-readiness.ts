@@ -1,5 +1,4 @@
 import {
-  COMMERCE_DATABASE_NAME,
   COMMERCE_OWNED_SCHEMAS,
   type CommerceOwnedSchema,
   type NodeEnvName,
@@ -8,6 +7,7 @@ import {
 export interface CommerceHealthReport {
   readonly ready: boolean;
   readonly postgres: 'up' | 'down';
+  /** `rejected`: not a V3 database (the old `memora`, or the V3 migration was not run). */
   readonly database?: 'ok' | 'rejected';
   readonly runtimeRole?: 'ok' | 'rejected';
   readonly schemas?: Readonly<
@@ -16,7 +16,7 @@ export interface CommerceHealthReport {
 }
 
 export interface CommerceProbeFacts {
-  readonly database: string;
+  readonly isV3: boolean;
   readonly superuser: boolean;
   readonly presentSchemas: readonly string[];
   readonly nodeEnv: NodeEnvName;
@@ -26,8 +26,7 @@ export function buildCommerceReadinessReport(
   facts: CommerceProbeFacts,
 ): CommerceHealthReport {
   const schemas = schemaPresence(facts.presentSchemas);
-  const database =
-    facts.database === COMMERCE_DATABASE_NAME ? 'ok' : 'rejected';
+  const database = facts.isV3 ? 'ok' : 'rejected';
   const runtimeRole =
     facts.nodeEnv === 'production' && facts.superuser ? 'rejected' : 'ok';
   const schemasReady = COMMERCE_OWNED_SCHEMAS.every(
@@ -60,5 +59,9 @@ function schemaPresence(
     inventory: present.has('inventory') ? 'present' : 'missing',
     design: present.has('design') ? 'present' : 'missing',
     ordering: present.has('ordering') ? 'present' : 'missing',
+    personalization: present.has('personalization') ? 'present' : 'missing',
+    production: present.has('production') ? 'present' : 'missing',
+    fulfillment: present.has('fulfillment') ? 'present' : 'missing',
+    after_sales: present.has('after_sales') ? 'present' : 'missing',
   };
 }

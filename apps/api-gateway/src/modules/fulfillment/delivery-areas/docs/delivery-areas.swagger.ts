@@ -27,10 +27,10 @@ export function ApiListDeliveryWards() {
     ApiOperation({
       summary: 'List the wards served for home delivery (public)',
       description:
-        'All 168 wards of Ho Chi Minh City. Cached for 24 hours. Wards beyond the delivery distance are still listed; the service-area check happens on pin and booking.',
+        'All 168 wards of Ho Chi Minh City. Cached for 24 hours. Wards beyond the delivery distance are still listed; the pin and the order are checked.',
     }),
     ApiSuccessResponse({ type: DeliveryWardsDto }),
-    ApiResponse({ status: 503, description: 'Operations is unavailable' }),
+    ApiResponse({ status: 503, description: 'Commerce is unavailable' }),
   );
 }
 

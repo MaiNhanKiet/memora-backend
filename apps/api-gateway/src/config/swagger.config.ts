@@ -29,7 +29,7 @@ export function setupSwagger(
         in: 'header',
         name: 'X-Guest-Session',
         description:
-          'Anonymous guest session token from POST /api/v1/identities/guest/sessions. Only on routes marked @AllowGuest({ session: true }).',
+          'Anonymous guest session token from POST /api/v1/guest/sessions. Only on routes marked @AllowGuest({ session: true }).',
       },
       'guest-session',
     )
@@ -39,7 +39,7 @@ export function setupSwagger(
         in: 'header',
         name: 'X-Guest-Access',
         description:
-          'Verified guest access token (guestAccessToken from guest/verify/confirm). Only on routes marked @AllowGuest({ verified: true }).',
+          'Verified guest access token: guestAccessToken from POST /api/v1/guest/email/verify. Only on routes marked @AllowGuest({ verified: true }).',
       },
       'guest-access',
     )

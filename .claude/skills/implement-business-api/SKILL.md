@@ -1,6 +1,6 @@
 ---
 name: implement-business-api
-description: Implement one approved API in Commerce, Operations or Experience (gRPC feature in the owning service plus its Gateway client and HTTP endpoint) using the pre-wired infrastructure, so the result matches how IAM works without drifting from the architecture. Use for any new endpoint whose owner is commerce-service, operations-service or experience-service. For IAM or for planning only, use implement-api or plan-api.
+description: Implement one approved API in Commerce or Experience (gRPC feature in the owning service plus its Gateway client and HTTP endpoint) using the pre-wired infrastructure, so the result matches how IAM works without drifting from the architecture. Use for any new endpoint whose owner is commerce-service or experience-service. For IAM or for planning only, use implement-api or plan-api.
 ---
 
 # MEMORA — Implement a business-service API

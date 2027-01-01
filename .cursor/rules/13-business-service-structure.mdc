@@ -1,14 +1,15 @@
 ---
-description: Domain, feature, and layer placement for Commerce, Operations, and Experience.
-globs: apps/commerce-service/**/*.ts,apps/operations-service/**/*.ts,apps/experience-service/**/*.ts
+description: Domain, feature, and layer placement for Commerce and Experience.
+globs: apps/commerce-service/**/*.ts,apps/experience-service/**/*.ts
 alwaysApply: false
 ---
 
 # Business service: Domain -> Feature -> Layer
 
-Applies to Commerce, Operations, and Experience. Read `docs/architecture/business-service-structure.md`. IAM is not the folder template for these services.
+Applies to Commerce and Experience. Read `docs/architecture/business-service-structure.md`. IAM is not the folder template for these services.
 
 - Place new business code at `src/modules/<domain>/<feature>/{presentation,application,domain,infrastructure}` for the layers that feature actually needs. Do not scaffold the other layers, empty modules, or unused providers.
+- Commerce: V3 code is in `src/modules` (`PrismaService`, `prisma/schema.prisma`); the old code is gone (it is on `main` until V3 replaces it there), and only the schema and migrations of the old database are left in `prisma/legacy`. A domain imports only itself and `modules/shared`.
 - The domain module only composes its feature modules. The feature module is the Nest wiring for that feature.
 - gRPC controllers and event consumers stay in `presentation/`. Use cases stay in `application/`. Invariants stay in `domain/`. Prisma repositories and external adapters stay in `infrastructure/`.
 - Dependency direction is presentation → application → domain. Infrastructure implements an application or domain port. Domain code does not import Nest, Prisma, or gRPC.

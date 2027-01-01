@@ -1,0 +1,163 @@
+syntax = "proto3";
+
+package memora.fulfillment.v1;
+
+import "common/v1/actor.proto";
+
+// The delivery trips of a day (docs/plans/active/fulfillment-v3.md, section 4). Moments are ISO 8601, days
+// YYYY-MM-DD. The trips of a day are planned at its cutoff; after that the Manager decides.
+// Errors carry a stable code as the message: TRIP_REASONS in
+// libs/contracts/src/fulfillment/trip-planning.grpc.ts.
+
+// The Gateway has checked `delivery.manage`.
+service TripPlanningService {
+  // Also the bookings of the day without a trip, and why.
+  rpc ListTrips (TripListRequest) returns (TripListResponse);
+  rpc GetTrip (TripRequest) returns (DeliveryTripDetail);
+  // Plans every booking of the day again that is not on a published trip. The DRAFT trips are replaced.
+  rpc PlanTrips (TripPlanRequest) returns (TripPlanResponse);
+  // The stops of a DRAFT trip and their order. The arrival times are calculated again.
+  rpc SetTripStops (TripStopsSetRequest) returns (DeliveryTripDetail);
+  // Tells the shipper and the customers. Again: the same answer.
+  rpc PublishTrip (TripRequest) returns (DeliveryTripDetail);
+  // Another shipper before the trip has started. The arrival times stay.
+  rpc ReassignTrip (TripReassignRequest) returns (DeliveryTripDetail);
+  // Before the trip has started. Its bookings wait for another trip. Again: the same answer.
+  rpc CancelTrip (TripCancelRequest) returns (DeliveryTripDetail);
+  // Every parcel is delivered or back in the store. Again: the same answer.
+  rpc CloseTrip (TripRequest) returns (DeliveryTripDetail);
+}
+
+message DeliveryTrip {
+  string trip_id = 1;
+  string trip_code = 2;
+  string trip_date = 3;
+  // MORNING, AFTERNOON.
+  string shift = 4;
+  // DRAFT, PUBLISHED, IN_PROGRESS, CLOSED, CANCELLED.
+  string status = 5;
+  string shipper_user_id = 6;
+  string shipper_name = 7;
+  int32 stop_count = 8;
+  // Driving and stops, until back in the store. Absent when it cannot be calculated now.
+  optional int32 minutes = 9;
+  string starts_at = 10;
+  string back_by = 11;
+}
+
+message UnassignedDelivery {
+  string delivery_id = 1;
+  string order_id = 2;
+  string order_code = 3;
+  string recipient_name = 4;
+  string address = 5;
+  // MORNING, AFTERNOON, ALL_DAY.
+  string shift = 6;
+  // NEW, TAKEN_OFF, NO_SHIPPER, NO_ROOM, TOO_LATE.
+  string cause = 7;
+  optional string recipient_phone = 8;
+}
+
+message TripStop {
+  int32 stop_no = 1;
+  string delivery_id = 2;
+  string order_id = 3;
+  string order_code = 4;
+  string recipient_name = 5;
+  optional string recipient_phone = 6;
+  string address = 7;
+  optional string address_note = 8;
+  double lat = 9;
+  double lng = 10;
+  // What the customer is told, or will be when the trip is published.
+  optional string estimated_from = 11;
+  optional string estimated_to = 12;
+  int32 ring_count = 13;
+  // As OrderDelivery.status.
+  string status = 14;
+  bool is_paid = 15;
+  optional string delivered_at = 16;
+  optional string failure_reason = 17;
+  // CUSTOMER, MEMORA; absent while nobody has said it.
+  optional string fault_party = 18;
+  // What the shipper wrote about it, and their photo (the link ends after ten minutes).
+  optional string failure_note = 19;
+  optional string evidence_url = 20;
+  // The rings are back in the store.
+  optional string returned_at = 21;
+  // What the shipper last said about the parcel before the start.
+  optional string parcel_issue = 22;
+  optional string parcel_issue_at = 23;
+  // The Manager wrote down that the rings are lost. Instead of returned_at.
+  optional string lost_at = 24;
+  // When the customer was told that the shipper is nearly there.
+  optional string arriving_told_at = 25;
+  // OUT_FOR_DELIVERY: too many wrong codes. Absent when the codes cannot be read now.
+  optional bool is_code_locked = 26;
+}
+
+message TripCandidate {
+  string shipper_user_id = 1;
+  string full_name = 2;
+}
+
+message DeliveryTripDetail {
+  DeliveryTrip trip = 1;
+  repeated TripStop stops = 2;
+  // Who works in the shift and has no trip in it. Empty from the start of the trip on.
+  repeated TripCandidate candidates = 3;
+}
+
+message TripListRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string date = 2;
+  optional string shift = 3;
+  optional string status = 4;
+}
+
+message TripListResponse {
+  repeated DeliveryTrip items = 1;
+  repeated UnassignedDelivery unassigned = 2;
+  bool is_planned = 3;
+  // From then on no customer books the day, so it can be planned. Absent when it is not known now.
+  optional string planned_from = 4;
+  // Requests for this very day that nobody has decided. No trip of its afternoon is published before.
+  int32 waiting_same_day_count = 5;
+}
+
+message TripRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string trip_id = 2;
+}
+
+message TripPlanRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string date = 2;
+}
+
+// The day after the plan.
+message TripPlanResponse {
+  int32 left_out_count = 1;
+  repeated DeliveryTrip items = 2;
+  repeated UnassignedDelivery unassigned = 3;
+}
+
+message TripStopsSetRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string trip_id = 2;
+  // All of them, in the order of driving.
+  repeated string delivery_ids = 3;
+}
+
+message TripReassignRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string trip_id = 2;
+  string shipper_user_id = 3;
+  string reason = 4;
+}
+
+message TripCancelRequest {
+  memora.common.v1.VerifiedActor actor = 1;
+  string trip_id = 2;
+  string reason = 3;
+}

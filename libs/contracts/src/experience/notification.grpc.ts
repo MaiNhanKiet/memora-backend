@@ -6,144 +6,132 @@ import type { VerifiedActor } from '../common/actor';
 
 export const PLATFORM_NOTIFICATION_SERVICE_NAME = 'PlatformNotificationService';
 
+/** Texts, links and "sends an email or not": Experience `notification-catalog.ts`. */
 export const NOTIFICATION_TYPES = [
+  // Customer, in the app and by email.
+  'QUOTE_RESULT',
+  'PAYMENT_SUCCEEDED',
+  'REFUND_PAID',
+  'ORDER_CANCELLED',
+  'ENGRAVING_REQUIRED',
+  'MATERIAL_DELAYED',
+  'ORDER_READY',
+  'DELIVERY_DATE_CONFIRMED',
+  'DELIVERY_ETA_ANNOUNCED',
+  'DELIVERY_ETA_CHANGED',
+  'DELIVERY_REBOOK',
+  'DELIVERY_PROPOSAL',
+  'PICKUP_REMINDER',
+  'CLAIM_ACTION_NEEDED',
+  'CLAIM_DECISION_READY',
+  'CLAIM_SERVICE_READY',
+  // Customer, only in the app.
+  'ORDER_PAYMENT_EXPIRED',
+  'ORDER_IN_PRODUCTION',
+  'PRODUCTION_DELAYED',
+  'DELIVERY_SAME_DAY_RESULT',
+  'DELIVERY_DEPARTED',
+  'DELIVERY_ETA_NEAR',
+  'DELIVERY_FAILED',
+  'ORDER_COMPLETED',
+  'CLAIM_RECEIVED',
+  'CLAIM_ETA_CHANGED',
+  'CLAIM_CLOSED',
+  'STORE_QUESTION_ANSWERED',
+  // Staff; only REFUND_NEEDS_REVIEW is also an email.
+  'QUOTE_REVIEW_NEEDED',
+  'WORK_ORDER_ASSIGNED',
+  'WORK_ORDER_WITHDRAWN',
+  'QC_REWORK_REQUIRED',
+  'PRODUCTION_INCIDENT_RESOLVED',
+  'QUOTE_PRICING_NEEDED',
+  'ORDER_DEPOSITED',
+  'MATERIAL_SHORTAGE',
+  'PRODUCTION_ISSUE_REPORTED',
+  'QC_PENDING',
+  'DELIVERY_REQUEST_RECEIVED',
+  'DELIVERY_TRIP_LATE',
+  'DELIVERY_EXCEPTION',
+  'CLAIM_ESCALATED',
+  'ORDER_STALE',
+  'CLAIM_OVERDUE',
+  'REFUND_NEEDS_REVIEW',
+  'CLAIM_SUBMITTED',
+  'STORE_QUESTION_RECEIVED',
+  'DELIVERY_TRIP_ASSIGNED',
+  'DELIVERY_TRIP_CHANGED',
+  // Not in the V3 list: code of the old flows still sends these. Each goes with the step that
+  // replaces its flow.
   'QC_PASSED_READY_TO_SCHEDULE',
   'FINAL_INVOICE_ISSUED',
   'UNCLAIMED_REMINDER',
   'UNCLAIMED_EXTENSION_REMINDER',
   'UNCLAIMED_MANAGER_REVIEW',
-  'DELIVERY_DATE_CONFIRMED',
   'DELIVERY_DATE_RELEASED',
-  'DELIVERY_REBOOK',
-  'DELIVERY_DEPARTED',
-  'DELIVERY_ETA_NEAR',
-  'DELIVERY_ETA_CHANGED',
   'DELIVERY_PICKUP_READY',
   'DELIVERY_REMINDER_D3',
   'DELIVERY_REMINDER_D1',
-  'DELIVERY_FAILED',
-  // B2: hold reminder 12 hours before the unpaid booking is released.
   'DELIVERY_HOLD_REMINDER',
-  // B5: the Store removed the booking; the customer chooses a new date for free.
   'DELIVERY_STORE_UNSCHEDULED',
-  // 04b (decision 10/12/2026): the customer declined the D-1 window; choose a new date for free,
-  // or (after the last allowed decline) collect the ring at the Store.
   'DELIVERY_DECLINED_REBOOK',
   'DELIVERY_DECLINE_PICKUP_READY',
-  // B11: a home delivery without a valid booking for 30 days (one order, or the first-run summary).
   'DELIVERY_UNBOOKED_MANAGER_REVIEW',
   'DELIVERY_UNBOOKED_MANAGER_SUMMARY',
-  'CLAIM_SERVICE_READY',
   'CLAIM_PICKUP_REMINDER',
   'CLAIM_PICKUP_MANAGER_REVIEW',
   'CLAIM_SLA_OVERDUE',
-  'MEMORY_INVITATION',
-  // DATA-01 (WP-C3): the data export archive is ready; carries an absolute signed `downloadUrl`.
-  'DATA_EXPORT_READY',
-  // Phase 5 (decision N4): inbox-only events (no EMAIL delivery), emitted by the owning service
-  // after an existing state transition. Commerce: payments, cancellations, refunds, design, quote.
-  'PAYMENT_SUCCEEDED',
-  'ORDER_PAYMENT_EXPIRED',
-  'ORDER_CANCELLED',
   'ORDER_CANCELLATION_APPROVED',
   'ORDER_CANCELLATION_REJECTED',
-  'REFUND_PAID',
   'DESIGN_APPROVED',
   'DESIGN_CHANGES_REQUESTED',
   'FINAL_QUOTE_READY',
-  // Operations production: to the customer, to the assigned jeweler.
-  'ORDER_IN_PRODUCTION',
-  'WORK_ORDER_ASSIGNED',
-  'QC_REWORK_REQUIRED',
-  'PRODUCTION_INCIDENT_RESOLVED',
+  'DELIVERY_RESCHEDULED',
+  'DELIVERY_TRIP_REASSIGNED',
+  'DELIVERY_ASSIGNMENT_REVOKED',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
-export const NOTIFICATION_DEDUPE_KEY_PATTERN = /^[A-Za-z0-9:._-]{1,160}$/;
+export const NOTIFICATION_EVENT_KEY_PATTERN = /^[A-Za-z0-9:._-]{1,160}$/;
 export const NOTIFICATION_VARIABLE_KEY_PATTERN = /^[a-zA-Z][a-zA-Z0-9]{0,39}$/;
 export const NOTIFICATION_MAX_VARIABLES = 20;
 export const NOTIFICATION_MAX_VARIABLE_LENGTH = 500;
-/** `downloadUrl` (DATA_EXPORT_READY) is an absolute signed URL and may be longer. */
-export const NOTIFICATION_MAX_URL_VARIABLE_LENGTH = 2048;
-export const NOTIFICATION_MAX_SCHEDULE_DAYS = 400;
 
-export const NOTIFICATION_REASONS = {
-  DEDUPE_CONFLICT: 'NOTIFICATION_DEDUPE_CONFLICT',
-  LINK_NOT_CONFIGURED: 'NOTIFICATION_LINK_NOT_CONFIGURED',
-} as const;
+/** `platform.notifications.email_status`. */
+export const NOTIFICATION_EMAIL_STATUSES = [
+  'NONE',
+  'PENDING',
+  'SENT',
+  'FAILED',
+] as const;
+export type NotificationEmailStatus =
+  (typeof NOTIFICATION_EMAIL_STATUSES)[number];
 
 export interface EnqueueNotificationRequest {
-  dedupeKey: string;
+  /** One key per event: the same key never reaches a person twice. */
+  eventKey: string;
   notificationType: NotificationType;
-  /**
-   * Required for types with an EMAIL delivery. Inbox-only types (phase 5) ignore it and need a
-   * recipientUserId or recipientCustomerIdentityId instead.
-   */
-  recipientEmail?: string;
-  recipientUserId?: string;
-  recipientCustomerIdentityId?: string;
-  referenceType?: string;
-  referenceId?: string;
+  /** `users.id`. Exactly one of `userId` and `roleCode`. */
+  userId?: string;
+  /** Every ACTIVE user of this role, for example MANAGER. */
+  roleCode?: string;
   variables: Record<string, string>;
-  scheduledAt?: string;
+  /** `platform.assets.id` of a DOCUMENT that goes with the email. */
+  attachmentAssetId?: string;
 }
 
 export interface EnqueueNotificationResponse {
-  notificationId: string;
-  status: string;
-  created: boolean;
+  /** One per recipient. Empty when nobody active has the role. */
+  notificationIds: string[];
+  createdCount: number;
 }
 
 export interface GetNotificationDeliveryStatusRequest {
   notificationId: string;
-  orderId: string;
 }
 export interface NotificationDeliveryStatus {
-  status: string;
+  status: NotificationEmailStatus;
+  /** SENT and NONE: when the notice was created. */
   sentAt?: string;
-}
-
-export interface PlatformNotificationServiceGrpcController {
-  announceDeliveryTrip(
-    request: AnnounceDeliveryTripRequest,
-  ): Promise<AnnounceDeliveryTripResponse>;
-  announceShipperDeliveryChange(
-    request: AnnounceShipperDeliveryChangeRequest,
-  ): Promise<AnnounceDeliveryTripResponse>;
-  listOwnNotifications(
-    request: ListOwnNotificationsRequest,
-  ): Promise<ListOwnNotificationsResponse>;
-  markOwnNotificationRead(
-    request: MarkOwnNotificationReadRequest,
-  ): Promise<InAppNotification>;
-  markAllOwnNotificationsRead(
-    request: MarkAllOwnNotificationsReadRequest,
-  ): Promise<MarkAllOwnNotificationsReadResponse>;
-  getOwnNotification(
-    request: OwnNotificationRequest,
-  ): Promise<InAppNotification>;
-  countOwnUnreadNotifications(
-    request: CountOwnUnreadNotificationsRequest,
-  ): Promise<CountOwnUnreadNotificationsResponse>;
-  markOwnNotificationUnread(
-    request: OwnNotificationRequest,
-  ): Promise<InAppNotification>;
-  deleteOwnNotification(
-    request: OwnNotificationRequest,
-  ): Promise<DeleteOwnNotificationResponse>;
-  getNotificationDeliveryStatus(
-    request: GetNotificationDeliveryStatusRequest,
-  ): Promise<NotificationDeliveryStatus>;
-  enqueueNotification(
-    request: EnqueueNotificationRequest,
-    metadata?: Metadata,
-  ): Promise<EnqueueNotificationResponse>;
-  registerOwnPushDevice(
-    request: RegisterOwnPushDeviceRequest,
-  ): Promise<OwnPushDevice>;
-  unregisterOwnPushDevice(
-    request: UnregisterOwnPushDeviceRequest,
-  ): Promise<UnregisterOwnPushDeviceResponse>;
 }
 
 export interface InAppNotification {
@@ -151,39 +139,30 @@ export interface InAppNotification {
   notificationType: string;
   title: string;
   body: string;
-  referenceType?: string;
-  referenceId?: string;
+  /** Relative path of the page to open, when there is one. */
+  actionPath?: string;
   createdAt: string;
   readAt?: string;
-  /** Relative in-app path from the template actionPath, when there is one. */
-  actionPath?: string;
 }
 
-export interface AnnounceDeliveryTripRequest {
-  tripId: string;
-  shipperUserId: string;
-  date: string;
+/** Why a test notice has no email. Any other reason is the error code of the provider. */
+export const TEST_EMAIL_REASONS = {
+  APP_ONLY_TYPE: 'APP_ONLY_TYPE',
+  NOT_CONFIGURED: 'EMAIL_NOT_CONFIGURED',
+  NO_VERIFIED_EMAIL: 'NO_VERIFIED_EMAIL',
+} as const;
+export interface SendTestNotificationRequest {
+  /** Also the only recipient. */
+  actor: VerifiedActor;
+  notificationType: string;
 }
-export interface AnnounceDeliveryTripResponse {
-  notificationId: string;
+export interface SendTestNotificationResponse {
+  notification: InAppNotification;
+  emailStatus: NotificationEmailStatus;
+  /** Set when `emailStatus` is not SENT. */
+  emailReason?: string;
 }
-/** In-app notices to the shipper after Operations changed their trip or delivery (Q09). */
-export const SHIPPER_DELIVERY_CHANGE_TYPES = [
-  'DELIVERY_RESCHEDULED',
-  'DELIVERY_TRIP_REASSIGNED',
-  'DELIVERY_ASSIGNMENT_REVOKED',
-] as const;
-export type ShipperDeliveryChangeType =
-  (typeof SHIPPER_DELIVERY_CHANGE_TYPES)[number];
-export interface AnnounceShipperDeliveryChangeRequest {
-  changeType: ShipperDeliveryChangeType;
-  shipperUserId: string;
-  tripId: string;
-  /** Trip date, YYYY-MM-DD. */
-  date: string;
-  /** Required for DELIVERY_ASSIGNMENT_REVOKED. */
-  deliveryId?: string;
-}
+
 export interface ListOwnNotificationsRequest {
   actor: VerifiedActor;
   page: number;
@@ -217,9 +196,6 @@ export interface CountOwnUnreadNotificationsRequest {
 export interface CountOwnUnreadNotificationsResponse {
   unreadCount: number;
 }
-export interface DeleteOwnNotificationResponse {
-  notificationId: string;
-}
 export interface MarkAllOwnNotificationsReadRequest {
   actor: VerifiedActor;
 }
@@ -227,31 +203,43 @@ export interface MarkAllOwnNotificationsReadResponse {
   /** Notifications that changed from unread to read by this call (0 on a repeat). */
   markedCount: number;
 }
-export interface MarkOwnNotificationReadRequest {
-  actor: VerifiedActor;
-  notificationId: string;
+
+export interface PlatformNotificationServiceGrpcController {
+  listOwnNotifications(
+    request: ListOwnNotificationsRequest,
+  ): Promise<ListOwnNotificationsResponse>;
+  getOwnNotification(
+    request: OwnNotificationRequest,
+  ): Promise<InAppNotification>;
+  countOwnUnreadNotifications(
+    request: CountOwnUnreadNotificationsRequest,
+  ): Promise<CountOwnUnreadNotificationsResponse>;
+  markOwnNotificationRead(
+    request: OwnNotificationRequest,
+  ): Promise<InAppNotification>;
+  markOwnNotificationUnread(
+    request: OwnNotificationRequest,
+  ): Promise<InAppNotification>;
+  markAllOwnNotificationsRead(
+    request: MarkAllOwnNotificationsReadRequest,
+  ): Promise<MarkAllOwnNotificationsReadResponse>;
+  enqueueNotification(
+    request: EnqueueNotificationRequest,
+  ): Promise<EnqueueNotificationResponse>;
+  sendTestNotification(
+    request: SendTestNotificationRequest,
+  ): Promise<SendTestNotificationResponse>;
+  getNotificationDeliveryStatus(
+    request: GetNotificationDeliveryStatusRequest,
+  ): Promise<NotificationDeliveryStatus>;
 }
+
+/** The RPCs used by the Gateway. */
 export interface InAppNotificationClient {
-  announceDeliveryTrip(
-    request: AnnounceDeliveryTripRequest,
-    metadata?: Metadata,
-  ): Observable<AnnounceDeliveryTripResponse>;
-  announceShipperDeliveryChange(
-    request: AnnounceShipperDeliveryChangeRequest,
-    metadata?: Metadata,
-  ): Observable<AnnounceDeliveryTripResponse>;
   listOwnNotifications(
     request: ListOwnNotificationsRequest,
     metadata?: Metadata,
   ): Observable<ListOwnNotificationsResponse>;
-  markOwnNotificationRead(
-    request: MarkOwnNotificationReadRequest,
-    metadata?: Metadata,
-  ): Observable<InAppNotification>;
-  markAllOwnNotificationsRead(
-    request: MarkAllOwnNotificationsReadRequest,
-    metadata?: Metadata,
-  ): Observable<MarkAllOwnNotificationsReadResponse>;
   getOwnNotification(
     request: OwnNotificationRequest,
     metadata?: Metadata,
@@ -260,66 +248,40 @@ export interface InAppNotificationClient {
     request: CountOwnUnreadNotificationsRequest,
     metadata?: Metadata,
   ): Observable<CountOwnUnreadNotificationsResponse>;
+  markOwnNotificationRead(
+    request: OwnNotificationRequest,
+    metadata?: Metadata,
+  ): Observable<InAppNotification>;
   markOwnNotificationUnread(
     request: OwnNotificationRequest,
     metadata?: Metadata,
   ): Observable<InAppNotification>;
-  deleteOwnNotification(
-    request: OwnNotificationRequest,
+  markAllOwnNotificationsRead(
+    request: MarkAllOwnNotificationsReadRequest,
     metadata?: Metadata,
-  ): Observable<DeleteOwnNotificationResponse>;
-  registerOwnPushDevice(
-    request: RegisterOwnPushDeviceRequest,
+  ): Observable<MarkAllOwnNotificationsReadResponse>;
+  sendTestNotification(
+    request: SendTestNotificationRequest,
     metadata?: Metadata,
-  ): Observable<OwnPushDevice>;
-  unregisterOwnPushDevice(
-    request: UnregisterOwnPushDeviceRequest,
+  ): Observable<SendTestNotificationResponse>;
+}
+
+/** The sending RPCs, used by the services where the event happens. */
+export interface NotificationSenderClient {
+  enqueueNotification(
+    request: EnqueueNotificationRequest,
     metadata?: Metadata,
-  ): Observable<UnregisterOwnPushDeviceResponse>;
+  ): Observable<EnqueueNotificationResponse>;
+  getNotificationDeliveryStatus(
+    request: GetNotificationDeliveryStatusRequest,
+    metadata?: Metadata,
+  ): Observable<NotificationDeliveryStatus>;
 }
 
-// Push devices (FCM, plan notification-realtime-push sections 5 and 7). The owner is always the
-// verified actor; the token is write-only (never returned).
-export const PUSH_DEVICE_PLATFORMS = ['IOS', 'ANDROID'] as const;
-export type PushDevicePlatform = (typeof PUSH_DEVICE_PLATFORMS)[number];
-/** App installation id: 8..100 chars of [A-Za-z0-9._:-]. */
-export const PUSH_INSTALLATION_ID_PATTERN = /^[A-Za-z0-9._:-]{8,100}$/;
-/** FCM registration token: opaque printable ASCII without spaces. */
-export const PUSH_FCM_TOKEN_PATTERN = /^[!-~]{20,4096}$/;
-export const PUSH_APP_VERSION_MAX_LENGTH = 40;
-
-export interface RegisterOwnPushDeviceRequest {
-  actor: VerifiedActor;
-  installationId: string;
-  fcmToken: string;
-  platform: PushDevicePlatform;
-  appVersion?: string;
-}
-export interface OwnPushDevice {
-  installationId: string;
-  platform: PushDevicePlatform;
-  appVersion?: string;
-  /** Time of this registration (ISO-8601). */
-  registeredAt: string;
-}
-export interface UnregisterOwnPushDeviceRequest {
-  actor: VerifiedActor;
-  installationId: string;
-}
-export interface UnregisterOwnPushDeviceResponse {
-  installationId: string;
-}
-
-// Realtime inbox signals (plan notification-realtime-push section 6). Experience publishes them on the
-// queue Redis Pub/Sub channel after the database write; the Gateway forwards each one only to the SSE
-// streams of the matching recipient. A signal is a hint: clients re-read through REST.
-export const NOTIFICATION_REALTIME_CHANNEL = 'memora:notifications:v1';
-
-/** Who the signal is for: the inbox owner as stored on the notification (one or both ids). */
-export interface NotificationRealtimeRecipient {
-  userId?: string;
-  customerIdentityId?: string;
-}
+// Realtime inbox signals. Experience publishes them on the queue Redis Pub/Sub channel after the
+// database write; the Gateway forwards each one only to the SSE streams of that user. A signal is
+// a hint: clients re-read through REST.
+export const NOTIFICATION_REALTIME_CHANNEL = 'memora:notifications:v2';
 
 export type NotificationRealtimeEvent =
   | {
@@ -339,8 +301,7 @@ export type NotificationRealtimeEvent =
   | {
       type: 'notification.read_all';
       data: { readAt: string; markedCount: number };
-    }
-  | { type: 'notification.deleted'; data: { notificationId: string } };
+    };
 
 export type NotificationRealtimeEventType = NotificationRealtimeEvent['type'];
 
@@ -350,12 +311,12 @@ export const NOTIFICATION_REALTIME_EVENT_TYPES: readonly NotificationRealtimeEve
     'notification.read',
     'notification.unread',
     'notification.read_all',
-    'notification.deleted',
   ];
 
 /** Wire message on NOTIFICATION_REALTIME_CHANNEL (JSON). */
 export type NotificationRealtimeMessage = NotificationRealtimeEvent & {
-  version: 1;
-  recipient: NotificationRealtimeRecipient;
+  version: 2;
+  /** `users.id` of the inbox owner. */
+  userId: string;
   occurredAt: string;
 };

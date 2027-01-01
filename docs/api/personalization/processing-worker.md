@@ -34,6 +34,10 @@ Change it here first; a breaking change needs a new path version (`/v2`).
 | POST | `/v1/ar/check` | AR scannability verdict of an artwork (worker 1.1.0, section 2.6). |
 | POST | `/v1/ar/target` | AR target image and manifest of one ring item (worker 1.1.0, section 2.7). |
 | POST | `/v1/fingerprint/render-placement` | G4 - BE does not call it yet (section 2.8). |
+| POST | `/v1/soundwave/clean` | V3: any recording to the canonical WAV (section 2.9). |
+| POST | `/v1/soundwave/draw` | V3: three seconds of a canonical WAV to the SVG (section 2.9). |
+| POST | `/v1/fingerprint/clean` | V3: an image of the capture device to the cleaned print (section 2.10). |
+| POST | `/v1/fingerprint/draw` | V3: a cleaned print to the SVG in its frame and size (section 2.10). |
 
 All bodies are JSON (`Content-Type: application/json`). Operations timeouts: 60 s for fingerprint, 90 s for
 soundwave, 30 s for render, 10 s for presets, 5 s for `/v1/ar/check`, 30 s for `/v1/ar/target`.
@@ -420,6 +424,63 @@ clipped, artwork {aspectRatio, hull}, outputs {vectorSvg, alphaPng, manifest} }`
 Documented only. The cutting rule of the engraving area is awaiting team approval (plan
 `docs/plans/archive/personalization-ar-scannability.md`, G4); `ProcessingWorkerPort` has no method for it and the laser
 keeps using the current SVG until then.
+
+### 2.9 `POST /v1/soundwave/clean` and `POST /v1/soundwave/draw` (V3, worker 1.2.0)
+
+Used by the V3 Commerce service before a quote or an order exists. Bytes in, bytes out: no object keys, no storage,
+no `context`, nothing is kept. The endpoints above are unchanged. Commerce timeout: 20 s for clean, 10 s for draw.
+
+`clean` request: `{ "audioBase64": "..." }`, any format FFmpeg reads (wav, mp3, m4a, aac, webm, ogg), at most 10 MB of
+audio. The type is found from the bytes, never from what the client said. Response `200` (inside `data`):
+
+```json
+{ "audioBase64": "...", "durationMs": 12387, "processorVersion": "1.2.0" }
+```
+
+The answer is the **canonical recording**: WAV with a 44-byte header, mono, 16-bit PCM, 16,000 Hz. So
+`durationMs = (size in bytes - 44) / 32`, rounded.
+
+`draw` request: `{ "audioBase64": "...", "segmentStartMs": 4200, "style": "CLASSIC" }`, where the audio is a canonical
+recording. Response `200` (inside `data`):
+
+```json
+{ "svg": "<svg ...>", "levels": [3, 5, 6, 4, 2, 1, 4, 6, 7, 5, 3, 2, 4, 5, 6, 3, 2, 1], "processorVersion": "1.2.0" }
+```
+
+The same input always gives the same drawing: `MEMORA_WAVECODE_v1` as in 2.2, without a uniqueness nudge.
+
+Errors: `400 INVALID_REQUEST` (also base64 that does not decode, and a `draw` recording that is not canonical),
+`413 AUDIO_TOO_LARGE`, `422 AUDIO_UNREADABLE`, `422 AUDIO_DURATION_INVALID` (measured outside 3,000 to 30,000 ms),
+`422 AUDIO_SILENT` (`clean`: the whole recording; `draw`: the chosen three seconds), `422 SEGMENT_OUT_OF_RANGE`.
+
+### 2.10 `POST /v1/fingerprint/clean` and `POST /v1/fingerprint/draw` (V3, worker 1.3.0)
+
+Used by the V3 Commerce service when the staff accept a print in the store, or when a customer chooses a print of
+the account. Bytes in, bytes out as in 2.9. The older fingerprint endpoints are unchanged. Commerce timeout: 15 s each.
+
+`clean` request: `{ "imageBase64": "..." }`, the BMP of the capture device. Response `200` (inside `data`):
+
+```json
+{ "imageBase64": "...", "processorVersion": "1.3.0" }
+```
+
+The answer is the **cleaned print**: PNG, 2048 x 2048, ridges black on white. The finger is found by the contrast of
+the grey image, with limits made for the 256 x 288 image of the AS608 (500 dpi).
+
+`draw` request: `{ "imageBase64": "...", "shape": "HEART", "sizeMm": 6 }`, where the image is a cleaned print, `shape`
+a code of 2.1.1 (default `NATURAL`) and `sizeMm` the side of the drawing on the ring (at most 30; absent: the ridges
+are not checked against a size). Response `200` (inside `data`):
+
+```json
+{ "svg": "<svg width=\"6mm\" height=\"6mm\" ...>", "processorVersion": "1.3.0" }
+```
+
+Frame and size are locked by the deposit, before there is a print. So the worker enlarges the print from its middle, 1.0 to
+3.0 times in steps of 0.1, and takes the first step where the ridges fill at least 70 % of the frame and are at least 0.07 mm
+wide. The same input always gives the same drawing.
+
+Errors: `400 INVALID_REQUEST` (also base64 that does not decode, and a `draw` image that is not a cleaned print),
+`422 IMAGE_UNREADABLE`, `422 FINGERPRINT_REGION_NOT_FOUND`, `422 FRAME_COVERAGE_TOO_LOW`, `422 PLACEMENT_TOO_SMALL`.
 
 ## 3. Errors
 

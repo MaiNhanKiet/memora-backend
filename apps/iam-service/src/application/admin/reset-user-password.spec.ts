@@ -9,18 +9,34 @@ import type { PasswordHasher } from '../auth/password-hasher';
 import { SECURITY_AUDIT_ACTION } from '../auth/security-audit';
 import type { SecurityAuditService } from '../auth/security-audit.service';
 import type { PrismaService } from '../../persistence/prisma/prisma.service';
+import type { RedisPurposeTokenStore } from '../../persistence/redis/purpose-token.store';
 import type { RoleRepository } from '../../repositories/role.repository';
-import type { IamAdminPolicyService } from './iam-admin-policy.service';
+import { IamAdminPolicyService } from './iam-admin-policy.service';
 import { UserAdminService } from './user-admin.service';
-import { buildUserListWhere } from '../../repositories/user.repository';
 
 const ADMIN = '11111111-1111-4111-8111-111111111111';
 const STAFF = '22222222-2222-4222-8222-222222222222';
 
-function setup(accountType: string | null, exists = true) {
+function withRoles(id: string, codes: readonly string[]) {
+  return { id, userRoles: codes.map((code) => ({ role: { code } })) };
+}
+
+function setup(
+  isStaff: boolean,
+  exists = true,
+  roles: { target?: string[]; actor?: string[] } = {},
+) {
+  const target = roles.target ?? (isStaff ? ['MANAGER'] : ['CUSTOMER']);
   const users = {
-    findById: jest.fn(() => Promise.resolve(exists ? { id: STAFF } : null)),
-    findAccountTypeById: jest.fn(() => Promise.resolve(accountType)),
+    findByIdWithRoleCodes: jest.fn((id: string) =>
+      Promise.resolve(
+        id === ADMIN
+          ? withRoles(ADMIN, roles.actor ?? ['ADMIN'])
+          : exists
+            ? withRoles(STAFF, target)
+            : null,
+      ),
+    ),
     updateById: jest.fn(() => Promise.resolve(undefined)),
   };
   const hasher = { hash: jest.fn((v: string) => Promise.resolve(`h:${v}`)) };
@@ -31,24 +47,26 @@ function setup(accountType: string | null, exists = true) {
     {} as RoleRepository,
     authentication as unknown as AuthenticationService,
     hasher as unknown as PasswordHasher,
-    {} as IamAdminPolicyService,
+    new IamAdminPolicyService(),
     {} as PrismaService,
     audit as unknown as SecurityAuditService,
+    {} as RedisPurposeTokenStore,
   );
   return { service, users, hasher, authentication, audit };
 }
 
 describe('UserAdminService.resetUserPassword', () => {
   it('sets a random temporary password, records the audit and revokes every session', async () => {
-    const t = setup('STAFF');
+    const t = setup(true);
     const result = await t.service.resetUserPassword({
       userId: STAFF,
       actorUserId: ADMIN,
     });
     expect(result.userId).toBe(STAFF);
-    expect(result.temporaryPassword.length).toBeGreaterThanOrEqual(20);
+    const temporaryPassword = result.temporaryPassword ?? '';
+    expect(temporaryPassword.length).toBeGreaterThanOrEqual(20);
     expect(t.users.updateById).toHaveBeenCalledWith(STAFF, {
-      passwordHash: `h:${result.temporaryPassword}`,
+      passwordHash: `h:${temporaryPassword}`,
     });
     expect(t.audit.record).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -59,43 +77,74 @@ describe('UserAdminService.resetUserPassword', () => {
     );
     // The audit never carries the password.
     expect(JSON.stringify(t.audit.record.mock.calls)).not.toContain(
-      result.temporaryPassword,
+      temporaryPassword,
     );
     expect(t.authentication.logoutAll).toHaveBeenCalledWith(STAFF);
-    const second = await setup('STAFF').service.resetUserPassword({
+    const second = await setup(true).service.resetUserPassword({
       userId: STAFF,
       actorUserId: ADMIN,
     });
-    expect(second.temporaryPassword).not.toBe(result.temporaryPassword);
+    expect(second.temporaryPassword).not.toBe(temporaryPassword);
+  });
+
+  it('uses the password the Admin chose and does not send it back', async () => {
+    const t = setup(true);
+    const input = { userId: STAFF, actorUserId: ADMIN };
+    await expect(
+      t.service.resetUserPassword({ ...input, password: 'CorrectHorse1!' }),
+    ).resolves.toEqual({ userId: STAFF });
+    expect(t.users.updateById).toHaveBeenCalledWith(STAFF, {
+      passwordHash: 'h:CorrectHorse1!',
+    });
+    expect(t.authentication.logoutAll).toHaveBeenCalledWith(STAFF);
+    await expect(
+      t.service.resetUserPassword({ ...input, password: 'too-weak' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(t.users.updateById).toHaveBeenCalledTimes(1);
   });
 
   it('refuses the caller own account', async () => {
-    const t = setup('STAFF');
+    const t = setup(true);
     await expect(
       t.service.resetUserPassword({ userId: ADMIN, actorUserId: ADMIN }),
-    ).rejects.toThrow(ForbiddenException);
+    ).rejects.toEqual(new ForbiddenException('CANNOT_MANAGE_OWN_ACCOUNT'));
     expect(t.users.updateById).not.toHaveBeenCalled();
   });
 
-  it('refuses customers and former staff, and unknown users', async () => {
-    for (const type of ['CUSTOMER', 'FORMER_STAFF']) {
-      const t = setup(type);
-      await expect(
-        t.service.resetUserPassword({ userId: STAFF, actorUserId: ADMIN }),
-      ).rejects.toThrow(ConflictException);
-      expect(t.users.updateById).not.toHaveBeenCalled();
-      expect(t.authentication.logoutAll).not.toHaveBeenCalled();
-    }
+  it('refuses a user without a staff role, and an unknown user', async () => {
+    const t = setup(false);
     await expect(
-      setup('STAFF', false).service.resetUserPassword({
+      t.service.resetUserPassword({ userId: STAFF, actorUserId: ADMIN }),
+    ).rejects.toEqual(new ConflictException('STAFF_ACCOUNT_REQUIRED'));
+    expect(t.users.updateById).not.toHaveBeenCalled();
+    expect(t.authentication.logoutAll).not.toHaveBeenCalled();
+    await expect(
+      setup(true, false).service.resetUserPassword({
         userId: STAFF,
         actorUserId: ADMIN,
       }),
     ).rejects.toThrow(NotFoundException);
   });
+
+  it('gives the new password of an Admin only to a caller with the ADMIN role', async () => {
+    const input = { userId: STAFF, actorUserId: ADMIN };
+    const refused = setup(true, true, {
+      target: ['ADMIN'],
+      actor: ['MANAGER'],
+    });
+    await expect(refused.service.resetUserPassword(input)).rejects.toEqual(
+      new ForbiddenException('ADMIN_ROLE_REQUIRED'),
+    );
+    expect(refused.users.updateById).not.toHaveBeenCalled();
+
+    const allowed = setup(true, true, { target: ['ADMIN'] });
+    await expect(
+      allowed.service.resetUserPassword(input),
+    ).resolves.toMatchObject({ userId: STAFF });
+  });
 });
 
-// Courier picker (2026-12-11): ListUsers can keep only the holders of one active role.
+// Courier picker (2026-12-11): ListUsers can keep only the holders of one role.
 describe('UserAdminService.listUsers role filter', () => {
   it('passes a valid role code to the query and rejects a malformed one', async () => {
     const users = {
@@ -109,6 +158,7 @@ describe('UserAdminService.listUsers role filter', () => {
       {} as IamAdminPolicyService,
       {} as PrismaService,
       {} as SecurityAuditService,
+      {} as RedisPurposeTokenStore,
     );
     await service.listUsers({ status: 'ACTIVE', roleCode: 'DELIVERY_STAFF' });
     expect(users.findManyPaginated).toHaveBeenCalledWith(
@@ -117,20 +167,5 @@ describe('UserAdminService.listUsers role filter', () => {
     await expect(
       service.listUsers({ roleCode: "x' OR 1=1" }),
     ).rejects.toBeInstanceOf(BadRequestException);
-  });
-
-  it('builds an active role condition next to the account type', () => {
-    expect(
-      buildUserListWhere({ accountType: 'STAFF', roleCode: 'DELIVERY_STAFF' })
-        .AND,
-    ).toEqual([
-      expect.anything(),
-      {
-        userRoles: {
-          some: { revokedAt: null, role: { code: 'DELIVERY_STAFF' } },
-        },
-      },
-    ]);
-    expect(buildUserListWhere({}).AND).toBeUndefined();
   });
 });

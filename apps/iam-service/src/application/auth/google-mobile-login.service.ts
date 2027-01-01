@@ -9,7 +9,7 @@ import {
   RedisGoogleMobileLoginStore,
 } from '../../persistence/redis/google-mobile-login.store';
 import { UserRepository } from '../../repositories/user.repository';
-import { isActiveUserStatus } from '../constants/iam-status';
+import { canHoldSession } from '../constants/iam-status';
 import type { AuthSession } from './authentication.service';
 import { GoogleAuthService } from './google-auth.service';
 
@@ -121,7 +121,7 @@ export class GoogleMobileLoginService {
     await this.store.deleteAttempt(attemptId);
 
     const user = await this.users.findById(saved.userId);
-    if (user === null || !isActiveUserStatus(user.status)) {
+    if (user === null || !canHoldSession(user)) {
       throw invalid();
     }
     // Code and PKCE verifier matched; a staff role may have been granted since the callback.

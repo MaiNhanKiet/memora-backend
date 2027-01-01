@@ -2,6 +2,8 @@ import { Controller, UseGuards } from '@nestjs/common';
 import { GrpcMethod } from '@nestjs/microservices';
 import {
   CONSULTATION_SERVICE_NAME,
+  type AiMessageItem,
+  type AskStoreRequest,
   type ClaimGuestAiConversationsRequest,
   type ClaimGuestAiConversationsResponse,
   type CreateAiConversationRequest,
@@ -15,11 +17,15 @@ import {
 } from '@app/contracts';
 import { ExperienceInternalGrpcAuthGuard } from '../../../../grpc/experience-internal-grpc-auth.guard';
 import { ConsultationService } from '../application/consultation.service';
+import { StoreQuestionsUseCases } from '../application/store-questions.use-cases';
 
 @Controller()
 @UseGuards(ExperienceInternalGrpcAuthGuard)
 export class ConsultationGrpcController {
-  constructor(private readonly consultation: ConsultationService) {}
+  constructor(
+    private readonly consultation: ConsultationService,
+    private readonly storeQuestions: StoreQuestionsUseCases,
+  ) {}
 
   @GrpcMethod(CONSULTATION_SERVICE_NAME, 'CreateAiConversation')
   createAiConversation(
@@ -52,5 +58,10 @@ export class ConsultationGrpcController {
     request: ClaimGuestAiConversationsRequest,
   ): Promise<ClaimGuestAiConversationsResponse> {
     return this.consultation.claimGuestConversations(request);
+  }
+
+  @GrpcMethod(CONSULTATION_SERVICE_NAME, 'AskStore')
+  askStore(request: AskStoreRequest): Promise<AiMessageItem> {
+    return this.storeQuestions.ask(request);
   }
 }

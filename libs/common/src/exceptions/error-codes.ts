@@ -22,11 +22,18 @@ export interface ValidationFieldError {
   readonly messages: string[];
 }
 
+/** One reason of a refused business rule: a stable code and a Vietnamese message. */
+export interface ErrorReason {
+  readonly code: string;
+  readonly message: string;
+  readonly field?: string;
+}
+
 export interface HttpErrorResponse {
   readonly statusCode: number;
   readonly code: ErrorCode;
   readonly message: string;
-  readonly details?: ValidationFieldError[];
+  readonly details?: (ValidationFieldError | ErrorReason)[];
   readonly path: string;
   readonly timestamp: string;
   readonly requestId?: string;

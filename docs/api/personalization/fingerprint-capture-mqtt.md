@@ -2,6 +2,8 @@
 
 Contract for the capture device firmware (ESP32 + AS608). It implements PERSO-007 of `docs/plans/archive/operations-personalization.md` (decision D-P-07, revised; flow revised 2026-11-15: "the capture staff decides"). Production use stays blocked until the AS608 hardware proof (D-P-06).
 
+On V3 this side is Commerce (`apps/commerce-service/src/modules/personalization/fingerprint-capture`); "Operations" below is its old name. Nothing changed for the device.
+
 The device never calls an HTTP API. Staff start, review and finish a capture from the store tablet over HTTP (PERSO-005, 006, 026, 027, 008). The device only talks MQTT to the broker, and Operations talks to the same broker.
 
 The quality threshold on the server is only a **suggestion**. Every usable capture is stored and shown to the staff, and the staff decides which image is accepted.
@@ -47,7 +49,7 @@ The device subscribes to `commands` and `results` (QoS 1) on every connect.
 - The broker ACL needs `pattern write memora/capture/%u/status` (in `deploy/infra/compose.yaml`). The Last Will is checked against the ACL too; without that line both `online:true` and `online:false` are dropped silently and the device shows `UNKNOWN`. Capture itself is not affected.
 - Operations ignores a payload that is not a JSON object or whose `online` is not a boolean, and status messages from unregistered devices. `firmwareVersion` must be printable ASCII, 1 to 40 characters (`^[\x20-\x7E]{1,40}$`, the same rule as in `attempts`), otherwise it is ignored. Payloads are never logged.
 - Old firmware without `status` still works; the device shows `UNKNOWN` in the picker.
-- **Removing a device for good (runbook):** publish an empty retained message to `memora/capture/{code}/status` so the broker forgets the last state. Operations then clears `mqtt_online`.
+- **Removing a device for good (runbook):** publish an empty retained message to `memora/capture/{code}/status` so the broker forgets the last state. The picker then shows `UNKNOWN`.
 
 ## 3. Sequence
 
@@ -235,7 +237,7 @@ Match this message by `sessionId` and `attemptNo`/`nonce`. When the staff accept
 - The file starts with the bytes `BM`, and the little-endian uint32 at offset 2 (the BMP file size) must equal the exact byte length of the decoded file. Otherwise the attempt is answered with `INVALID_MESSAGE` and nothing is recorded.
 - At most 180000 bytes decoded (a 256 x 288 8-bit BMP is about 74.8 KB).
 
-Operations stores the file with `Content-Type: image/bmp` under `personalization/fingerprint/{orderId}/sessions/{sessionId}/attempt-{attemptId}.bmp`.
+The file is stored privately as `image/bmp` while the staff can still accept it. Only the accepted one is kept, with the engraving source of the customer; the others are deleted when they are rejected or the session ends.
 
 ### 4.6 Quality score
 
@@ -243,7 +245,7 @@ The firmware computes `qualityScore` (0 to 1000): the AS608 `Img2Tz` conversion 
 
 ## 5. Nonce and retry rules
 
-- QoS 1 is at-least-once. The broker may deliver an `attempts` message twice. Operations stores the nonce with the attempt and, when it sees the same nonce again for the same session, it does not create a second attempt: it answers again with the recorded attempt (its current `result`).
+- QoS 1 is at-least-once. The broker may deliver an `attempts` message twice. The nonce is stored with the attempt and, when it sees the same nonce again for the same session, it does not create a second attempt: it answers again with the recorded attempt (its current `result`).
 - If the device sent an attempt and got no `results` message within about 10 seconds, it may publish the same message again with the same nonce. It never causes a double attempt.
 - Keep resending the pending attempt with the same nonce (for example every 10 s, then every 15 s) until a
   `results` message for it arrives or the session expires; send it at once after a reconnect. Do not

@@ -1,8 +1,7 @@
 import { Module } from '@nestjs/common';
-import { CatalogCoreModule } from './catalog-core/catalog-core.module';
+import { DictionariesModule } from './dictionaries/dictionaries.module';
+import { GemstonesModule } from './gemstones/gemstones.module';
+import { RingsModule } from './rings/rings.module';
 
-@Module({
-  imports: [CatalogCoreModule],
-  exports: [CatalogCoreModule],
-})
+@Module({ imports: [DictionariesModule, GemstonesModule, RingsModule] })
 export class CatalogModule {}

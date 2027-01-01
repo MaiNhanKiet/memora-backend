@@ -5,19 +5,20 @@ import type { PublicUserResponseDto } from '../dto/response/public-user.response
 export function toPublicUserResponse(
   user: PublicUserMessage,
 ): PublicUserResponseDto {
+  // An empty string on the wire means "none".
+  const { emailVerifiedAt, lastLoginAt } = user;
   return {
     id: user.id,
-    email: user.email,
     fullName: user.fullName,
-    ...(user.phone === undefined ? {} : { phone: user.phone }),
-    authProvider: user.authProvider,
+    accountType: user.accountType,
     status: user.status,
-    ...(user.emailVerifiedAt === undefined
-      ? {}
-      : { emailVerifiedAt: user.emailVerifiedAt }),
-    ...(user.lastLoginAt === undefined
-      ? {}
-      : { lastLoginAt: user.lastLoginAt }),
+    ...(user.email ? { email: user.email } : {}),
+    emailVerified: Boolean(emailVerifiedAt),
+    ...(emailVerifiedAt ? { emailVerifiedAt } : {}),
+    ...(user.phone ? { phone: user.phone } : {}),
+    hasPassword: user.hasPassword,
+    googleLinked: user.googleLinked,
+    ...(lastLoginAt ? { lastLoginAt } : {}),
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
   };

@@ -12,10 +12,13 @@ export {
   ACTOR_TYPE,
   ANONYMOUS_ACTOR,
   getActorContext,
+  getClientIp,
   getRequestId,
+  normalizeIp,
   parseActorContext,
   runWithCorrelation,
   setActorContext,
+  setClientIp,
   type ActorContext,
   type ActorType,
 } from '@app/observability/correlation/correlation-context';

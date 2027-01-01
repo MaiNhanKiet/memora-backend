@@ -1,213 +1,173 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { GemstoneSelectionDto } from './add-cart-item.request.dto';
+import { ApiProperty } from '@nestjs/swagger';
+import { DESIGN_TYPES, type DesignType } from '@app/contracts';
+import {
+  CatalogFileDto,
+  CatalogIssueDto,
+} from '../../../catalog/shared/dto/catalog.response.dto';
+import { PriceEstimateLineDto } from '../../../pricing/estimates/dto/price-estimate.dto';
+import { DesignEngravingDto } from '../../shared/dto/design-parts.response.dto';
 
-export class CartItemDraftDto {
-  @ApiProperty({ example: 'd1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c' })
-  draftId!: string;
+const NO_PRICE =
+  'Null: the ring cannot be made as chosen, a part has no price, or the quote has expired. `issues` says why.';
 
-  @ApiProperty({ example: 'v1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c' })
-  templateVariantId!: string;
+const NO_BLANK =
+  'Null: a Custom ring that did not start from a blank of the catalog';
 
-  @ApiProperty({ example: 'RT-CLASSIC-01' })
-  templateCode!: string;
+export class CartQuoteDto {
+  @ApiProperty({ format: 'uuid' })
+  quoteId!: string;
 
-  @ApiProperty({ example: 'Classic Solitaire' })
-  templateName!: string;
+  @ApiProperty({ example: 'BG7K2M9P' })
+  quoteCode!: string;
 
-  @ApiProperty({ example: 'Yellow Gold 18K' })
+  @ApiProperty({ format: 'date-time' })
+  validUntil!: string;
+}
+
+export class CartItemStoneDto {
+  @ApiProperty({ example: 'MAIN' })
+  positionCode!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  gemstoneId!: string;
+
+  @ApiProperty({ example: 1, description: 'For one ring' })
+  quantity!: number;
+
+  @ApiProperty({ type: String, nullable: true })
+  sku!: string | null;
+
+  @ApiProperty({ type: String, nullable: true, example: 'CZ tròn 5 mm' })
+  name!: string | null;
+}
+
+export class CartItemDto {
+  @ApiProperty({
+    format: 'uuid',
+    description: 'Of a saved design: its `designId`',
+  })
+  itemId!: string;
+
+  @ApiProperty({ enum: DESIGN_TYPES })
+  designType!: DesignType;
+
+  @ApiProperty({ type: String, nullable: true, example: 'Lá xanh' })
+  designName!: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description: NO_BLANK,
+  })
+  ringVariantId!: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: `SKU of the blank. ${NO_BLANK}`,
+  })
+  sku!: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description: NO_BLANK,
+  })
+  templateId!: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'Nhẫn solitaire',
+    description: NO_BLANK,
+  })
+  templateName!: string | null;
+
+  @ApiProperty({ example: 'Bạc 925' })
   materialName!: string;
 
-  @ApiProperty({ example: 12.0 })
-  standardSize!: number;
+  @ApiProperty({ example: '12' })
+  ringSizeCode!: string;
 
-  @ApiProperty({ example: 13.0 })
-  targetSize!: number;
+  @ApiProperty({ example: 16.5 })
+  innerDiameterMm!: number;
 
-  @ApiProperty({ example: 'SOUNDWAVE' })
-  personalizationPackage!: string;
+  @ApiProperty({ type: CatalogFileDto, nullable: true })
+  coverImage!: CatalogFileDto | null;
 
-  @ApiProperty({ example: true })
+  @ApiProperty({ type: [CartItemStoneDto] })
+  stones!: CartItemStoneDto[];
+
+  @ApiProperty({
+    type: [DesignEngravingDto],
+    description: 'Changed with `PATCH /designs/:designId`, not in the cart',
+  })
+  engravings!: DesignEngravingDto[];
+
+  @ApiProperty({ description: 'With a Digital Memory' })
   memoryEnabled!: boolean;
-
-  @ApiPropertyOptional({ example: 'POLISHING_3Y' })
-  maintenancePlan?: string;
-
-  @ApiProperty({ type: [GemstoneSelectionDto] })
-  gemstoneSelections!: GemstoneSelectionDto[];
-
-  @ApiProperty({ example: 15500000 })
-  estimatedPrice!: number;
-
-  @ApiProperty({ example: 'VND' })
-  currency!: string;
-
-  @ApiProperty({ example: '2026-11-14T03:30:00.000Z' })
-  estimatedPriceAt!: string;
-
-  @ApiProperty({ example: 'IN_CART' })
-  status!: string;
-
-  @ApiProperty({ example: '2026-11-14T03:30:00.000Z' })
-  createdAt!: string;
-
-  @ApiProperty({
-    example: '2026-11-14T03:35:00.000Z',
-    description:
-      'Last update time of the draft. Send back as expectedDrafts[].updatedAt when creating the order',
-  })
-  updatedAt!: string;
-
-  @ApiPropertyOptional({
-    description:
-      "Present on GET cart only. True when the draft's ring blank and ordinary stones are all currently sellable; false means grey it out.",
-    example: true,
-  })
-  inStock?: boolean;
-}
-
-export class CartResponseDto {
-  @ApiProperty({ example: 'c1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c' })
-  id!: string;
-
-  @ApiProperty({ example: 'ACTIVE' })
-  status!: string;
-
-  @ApiProperty({ example: 1 })
-  itemsCount!: number;
-
-  @ApiProperty({ example: 15500000 })
-  totalEstimatedPrice!: number;
-
-  @ApiProperty({ example: 'VND' })
-  currency!: string;
-
-  @ApiPropertyOptional({ example: '2026-11-21T03:30:00.000Z' })
-  expiresAt?: string;
-
-  @ApiProperty({ type: [CartItemDraftDto] })
-  items!: CartItemDraftDto[];
-}
-
-export class AddCartItemResponseDto {
-  @ApiProperty({ type: CartItemDraftDto })
-  item!: CartItemDraftDto;
-
-  @ApiProperty({ example: 1 })
-  itemsCount!: number;
-
-  @ApiProperty({ example: 15500000 })
-  totalEstimatedPrice!: number;
-
-  @ApiProperty({ example: 'VND' })
-  currency!: string;
-}
-
-export class UpdateCartItemResponseDto {
-  @ApiProperty({ type: CartItemDraftDto })
-  item!: CartItemDraftDto;
-
-  @ApiProperty({ example: 15500000 })
-  totalEstimatedPrice!: number;
-
-  @ApiProperty({ example: 'VND' })
-  currency!: string;
-}
-
-export class RemoveCartItemResponseDto {
-  @ApiProperty({ example: 'd1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c' })
-  removedDraftId!: string;
-
-  @ApiProperty({ example: 0 })
-  itemsCount!: number;
-
-  @ApiProperty({ example: 0 })
-  totalEstimatedPrice!: number;
-
-  @ApiProperty({ example: 'VND' })
-  currency!: string;
-}
-
-export class CheckoutValidationIssueDto {
-  @ApiProperty({ example: 'd1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c' })
-  draftId!: string;
-
-  @ApiProperty({ example: 'REPRICING_FAILED' })
-  code!: string;
-
-  @ApiProperty({ example: 'Gemstone option out of stock or price changed' })
-  message!: string;
-}
-
-export class CheckoutPriceLineDto {
-  @ApiProperty({
-    description:
-      'Cart item (draft) the line belongs to; empty for the delivery line',
-    example: 'd1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c',
-  })
-  draftId!: string;
-
-  @ApiProperty({
-    example: 'RING_BLANK',
-    description:
-      'RING_BLANK, GEMSTONE, RESIZE, PERSONALIZATION, MAINTENANCE_PLAN or DELIVERY_FEE',
-  })
-  componentType!: string;
-
-  @ApiPropertyOptional({ example: 'POLISHING_3Y' })
-  description?: string;
 
   @ApiProperty({ example: 1 })
   quantity!: number;
 
-  @ApiProperty({ example: 8500000 })
-  unitAmount!: number;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    example: 1380000,
+    description: `One ring: the prices in effect now, or the quote of a Custom ring. ${NO_PRICE}`,
+  })
+  unitPriceVnd!: number | null;
 
-  @ApiProperty({ example: 8500000 })
-  lineAmount!: number;
+  @ApiProperty({ type: Number, nullable: true, example: 1380000 })
+  subtotalVnd!: number | null;
+
+  @ApiProperty({
+    type: [PriceEstimateLineDto],
+    description: 'The price of one ring',
+  })
+  priceLines!: PriceEstimateLineDto[];
+
+  @ApiProperty({
+    type: [CatalogIssueDto],
+    description:
+      'Why the item cannot be ordered now; empty when it can. Codes of `POST /catalog/configurations/validate` and `POST /pricing/estimates`, of a design, `VARIANT_OUT_OF_STOCK`, `GEMSTONE_OUT_OF_STOCK` and `QUOTE_EXPIRED`.',
+  })
+  issues!: CatalogIssueDto[];
+
+  @ApiProperty({
+    type: CartQuoteDto,
+    nullable: true,
+    description: 'CUSTOM only: where the price comes from',
+  })
+  quote!: CartQuoteDto | null;
+
+  @ApiProperty({ format: 'date-time' })
+  createdAt!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  updatedAt!: string;
 }
 
-export class ValidateCheckoutResponseDto {
-  @ApiProperty({ example: true })
-  isValid!: boolean;
-
-  @ApiProperty({ example: 15500000 })
-  totalEstimatedPrice!: number;
-
-  @ApiProperty({ example: 'VND' })
-  currency!: string;
-
-  @ApiProperty({ type: [CheckoutValidationIssueDto] })
-  issues!: CheckoutValidationIssueDto[];
+export class CartDto {
+  @ApiProperty({ type: [CartItemDto], description: 'Oldest first' })
+  items!: CartItemDto[];
 
   @ApiProperty({
-    type: [CheckoutPriceLineDto],
-    description:
-      'Full price lines of the selected items plus the DELIVERY_FEE line (0, delivery is free in the delivery area).',
+    example: 1380000,
+    description: 'Of the items without `issues`. Delivery is not included.',
   })
-  priceLines!: CheckoutPriceLineDto[];
-
-  @ApiProperty({ example: 0 })
-  deliveryAmount!: number;
+  totalVnd!: number;
 
   @ApiProperty({
-    example: 15500000,
-    description:
-      'Final total the customer confirms (price lines + delivery). Send it as expectedTotal on POST /orders (required for every order).',
+    description: 'There is an item, and no item has an issue',
   })
-  finalTotal!: number;
+  canCheckout!: boolean;
 
   @ApiProperty({
-    example: true,
-    description:
-      'true when every selected ring is All-NONE and valid, so POST /orders with confirmFinalQuote=true issues and confirms the Final Quote at checkout.',
+    format: 'date-time',
+    description: 'The prices are the ones in effect at this moment',
   })
-  autoFinalQuoteEligible!: boolean;
-}
-
-export class AbandonCartResponseDto {
-  @ApiProperty({ example: 'c1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c' })
-  cartId!: string;
-
-  @ApiProperty({ example: 'ABANDONED' })
-  status!: string;
+  pricedAt!: string;
 }

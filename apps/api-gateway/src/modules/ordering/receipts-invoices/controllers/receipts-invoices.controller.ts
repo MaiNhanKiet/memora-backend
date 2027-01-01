@@ -1,82 +1,74 @@
-import {
-  Controller,
-  Get,
-  Header,
-  Param,
-  ParseUUIDPipe,
-  Query,
-} from '@nestjs/common';
+import { Controller, Get, Header, Param, ParseUUIDPipe } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { AuthenticatedPrincipal } from '@app/auth';
 import { CurrentGuest } from '../../../../common/decorators/current-guest.decorator';
 import { CurrentUser } from '../../../../common/decorators/current-user.decorator';
+import { ApiAllowGuest } from '../../../../common/docs/api-allow-guest';
 import type { GatewayGuest } from '../../../../common/grpc/gateway-guest';
 import { toActorFromUserOrGuest } from '../../../../common/grpc/verified-actor';
-import { OrderingGrpcClient } from '../../clients/ordering-grpc.client';
+import { RefundsGrpcClient } from '../../clients/refunds-grpc.client';
 import {
   ApiGetOrderInvoiceDocs,
   ApiGetPaymentReceiptDocs,
+  ApiListOrderDocumentsDocs,
 } from '../docs/receipts-invoices.swagger';
-import { SalesDocumentQueryDto } from '../dto';
+import type {
+  OrderDocumentDto,
+  OrderInvoiceDto,
+  PaymentReceiptDto,
+} from '../dto/receipts-invoices.dto';
 import {
-  toGetOrderInvoiceGrpcRequest,
-  toGetPaymentReceiptGrpcRequest,
-  toSalesDocumentHttpResponse,
+  toOrderDocumentDtos,
+  toOrderInvoiceDto,
+  toPaymentReceiptDto,
 } from '../mappers/receipts-invoices-http.mapper';
 
 @ApiTags('commerce-orders')
-@Controller('orders')
+@Controller('orders/:orderId')
+@ApiAllowGuest({ verified: true })
 export class ReceiptsInvoicesController {
-  constructor(private readonly orderingClient: OrderingGrpcClient) {}
+  constructor(private readonly documents: RefundsGrpcClient) {}
 
-  // ---------------------------------------------------------------------------
-  // [ORDER-021] GET /api/v1/orders/:orderId/payments/:transactionId/receipt
-  // ---------------------------------------------------------------------------
-  @Get(':orderId/payments/:transactionId/receipt')
+  @Get('payments/:paymentId/receipt')
   @Header('Cache-Control', 'private, no-store')
   @ApiGetPaymentReceiptDocs()
-  async getPaymentReceipt(
-    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+  async receipt(
+    @CurrentUser() user: AuthenticatedPrincipal | undefined,
     @CurrentGuest() guest: GatewayGuest | undefined,
     @Param('orderId', ParseUUIDPipe) orderId: string,
-    @Param('transactionId', ParseUUIDPipe) transactionId: string,
-    @Query() query: SalesDocumentQueryDto,
-  ) {
-    const actor = toActorFromUserOrGuest(principal, guest);
-    const includePdf = query.format === 'pdf';
-    const receipt = await this.orderingClient.getPaymentReceipt(
-      toGetPaymentReceiptGrpcRequest(actor, orderId, transactionId, includePdf),
-    );
-    return toSalesDocumentHttpResponse(
-      receipt,
-      includePdf,
-      `/api/v1/orders/${orderId}/payments/${transactionId}/receipt?format=pdf`,
-      `receipt-${transactionId}.pdf`,
+    @Param('paymentId', ParseUUIDPipe) paymentId: string,
+  ): Promise<PaymentReceiptDto> {
+    const actor = toActorFromUserOrGuest(user, guest);
+    return toPaymentReceiptDto(
+      await this.documents.getPaymentReceipt({ actor, orderId, paymentId }),
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // [ORDER-022] GET /api/v1/orders/:orderId/invoice
-  // ---------------------------------------------------------------------------
-  @Get(':orderId/invoice')
+  @Get('documents')
   @Header('Cache-Control', 'private, no-store')
-  @ApiGetOrderInvoiceDocs()
-  async getOrderInvoice(
-    @CurrentUser() principal: AuthenticatedPrincipal | undefined,
+  @ApiListOrderDocumentsDocs()
+  async files(
+    @CurrentUser() user: AuthenticatedPrincipal | undefined,
     @CurrentGuest() guest: GatewayGuest | undefined,
     @Param('orderId', ParseUUIDPipe) orderId: string,
-    @Query() query: SalesDocumentQueryDto,
-  ) {
-    const actor = toActorFromUserOrGuest(principal, guest);
-    const includePdf = query.format === 'pdf';
-    const invoice = await this.orderingClient.getOrderInvoice(
-      toGetOrderInvoiceGrpcRequest(actor, orderId, includePdf),
+  ): Promise<OrderDocumentDto[]> {
+    const actor = toActorFromUserOrGuest(user, guest);
+    return toOrderDocumentDtos(
+      await this.documents.listOrderDocuments({ actor, orderId }),
     );
-    return toSalesDocumentHttpResponse(
-      invoice,
-      includePdf,
-      `/api/v1/orders/${orderId}/invoice?format=pdf`,
-      `invoice-${orderId}.pdf`,
+  }
+
+  @Get('invoice')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiGetOrderInvoiceDocs()
+  async invoice(
+    @CurrentUser() user: AuthenticatedPrincipal | undefined,
+    @CurrentGuest() guest: GatewayGuest | undefined,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+  ): Promise<OrderInvoiceDto> {
+    const actor = toActorFromUserOrGuest(user, guest);
+    return toOrderInvoiceDto(
+      await this.documents.getOrderInvoice({ actor, orderId }),
     );
   }
 }
