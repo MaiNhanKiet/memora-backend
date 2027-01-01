@@ -15,6 +15,8 @@ export interface StoredSnapshot {
   stones: Record<string, string>;
   /** Never the text or the source: those are deleted with the engraving. */
   engravings: { type: string; zone: string }[];
+  /** The customer turned the Digital Memory on after the deposit. Before it, the design says so. */
+  memory_enabled?: boolean;
 }
 
 /**

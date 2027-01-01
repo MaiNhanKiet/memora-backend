@@ -200,6 +200,7 @@ export function toOrderRing(
     serialNo: ring.serialNo,
     expectedCompletionDate: ring.promisedDay,
     warrantyExpiresAt: ring.warrantyExpiresAt?.toISOString(),
+    memoryState: ring.memoryState,
     ...(isStaff && {
       waitingForStock: order.status === 'PROCESSING' && isMissingStock(ring),
       components: components.map((part) => ({

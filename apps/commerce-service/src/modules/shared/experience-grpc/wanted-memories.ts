@@ -4,7 +4,9 @@ import type { V3Client } from '../v3-client';
 /** What the order says about the Digital Memory of a ring. */
 export interface WantedMemory {
   readonly ringItemId: string;
-  /** The customer asked for one, and the ring has a fingerprint or a sound wave (MEM-01). */
+  /** It has a fingerprint or a sound wave. */
+  readonly canHaveMemory: boolean;
+  /** The customer asked for one, in the design or after the deposit, and the ring can have it (MEM-01). */
   readonly hasMemory: boolean;
   readonly status: 'DRAFT' | 'ACTIVE' | 'DISABLED';
 }
@@ -22,12 +24,11 @@ export function wantedMemories(
 ): Promise<WantedMemory[]> {
   return db.$queryRaw<WantedMemory[]>`
     SELECT r.id AS "ringItemId",
-      coalesce(d.design_config->'memory_enabled' = 'true'::jsonb, false)
-        AND EXISTS (
-          SELECT 1 FROM personalization.ring_engravings e
-          WHERE e.ring_item_id = r.id
-            AND e.engraving_type IN ('FINGERPRINT', 'SOUNDWAVE')
-        ) AS "hasMemory",
+      engraved.is_signed AS "canHaveMemory",
+      engraved.is_signed AND (
+        coalesce(d.design_config->'memory_enabled' = 'true'::jsonb, false)
+        OR coalesce(r.design_snapshot->'memory_enabled' = 'true'::jsonb, false)
+      ) AS "hasMemory",
       CASE
         WHEN o.status IN ('CANCELLED', 'REFUND_PENDING') OR EXISTS (
           SELECT 1 FROM after_sales.claims c
@@ -44,6 +45,13 @@ export function wantedMemories(
     LEFT JOIN design.ring_designs d ON d.id =
       CASE WHEN r.design_snapshot->>'design_id' ~ ${UUID}
         THEN (r.design_snapshot->>'design_id')::uuid END
+    CROSS JOIN LATERAL (
+      SELECT EXISTS (
+        SELECT 1 FROM personalization.ring_engravings e
+        WHERE e.ring_item_id = r.id
+          AND e.engraving_type IN ('FINGERPRINT', 'SOUNDWAVE')
+      ) AS is_signed
+    ) engraved
     WHERE o.status <> 'PENDING_DEPOSIT' AND ${filter}
     ORDER BY r.id
     LIMIT ${limit}`;

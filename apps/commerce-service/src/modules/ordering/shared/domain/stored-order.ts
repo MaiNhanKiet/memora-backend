@@ -9,6 +9,7 @@ import type {
   OrderStatus,
   PriceEstimateLine,
   RingEngravingStatus,
+  RingMemoryOfOrder,
   RingItemStatus,
 } from '@app/contracts';
 import type { OrderedDesign } from '../../../shared/orders/design-snapshot';
@@ -131,6 +132,8 @@ export interface StoredRing {
   readonly promisedDay?: string;
   /** `YYYY-MM-DD`, of its work in the workshop. */
   readonly dueDay?: string;
+  /** Its Digital Memory. */
+  readonly memoryState?: RingMemoryOfOrder;
   readonly components: readonly StoredComponent[];
   readonly engravings: readonly StoredEngraving[];
 }

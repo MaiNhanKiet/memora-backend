@@ -248,6 +248,7 @@ export function toOrderRingDto(ring: OrderRing): OrderRingDto {
     serialNo: ring.serialNo ?? null,
     expectedCompletionDate: ring.expectedCompletionDate ?? null,
     warrantyExpiresAt: ring.warrantyExpiresAt ?? null,
+    memoryState: ring.memoryState ?? null,
   };
 }
 

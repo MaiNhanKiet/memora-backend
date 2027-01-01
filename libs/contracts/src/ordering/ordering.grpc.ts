@@ -228,6 +228,10 @@ export const ORDER_REASONS = {
   CANCEL_NEEDS_CUSTOMER_AGREEMENT: 'CANCEL_NEEDS_CUSTOMER_AGREEMENT',
   /** 412 with details: every part a Jeweler has, `field` is its allocation id. */
   CANCEL_NEEDS_PARTS_DECISION: 'CANCEL_NEEDS_PARTS_DECISION',
+  /** 409: a Digital Memory goes with a fingerprint or a sound wave, and this ring has none. */
+  MEMORY_NEEDS_ENGRAVING: 'MEMORY_NEEDS_ENGRAVING',
+  /** 409: the deposit is not paid, the order is cancelled, or the ring was given back. */
+  MEMORY_NOT_OPEN: 'ORDER_MEMORY_NOT_OPEN',
   /** 400: the signature of a webhook is wrong. */
   WEBHOOK_INVALID: 'PAYOS_WEBHOOK_INVALID',
 } as const;
@@ -416,6 +420,10 @@ export interface OrderStone {
   placements?: StonePlacement[];
 }
 
+/** AVAILABLE: the customer can turn it on. */
+export const RING_MEMORY_STATES = ['ON', 'AVAILABLE'] as const;
+export type RingMemoryOfOrder = (typeof RING_MEMORY_STATES)[number];
+
 export interface OrderRing {
   ringItemId: string;
   itemNo: number;
@@ -444,6 +452,8 @@ export interface OrderRing {
   expectedCompletionDate?: string;
   /** From the day the customer has the ring. */
   warrantyExpiresAt?: string;
+  /** Absent: this ring has no Digital Memory and cannot get one now. */
+  memoryState?: RingMemoryOfOrder;
   /** This and the next two are for staff only. */
   components?: OrderComponent[];
   waitingForStock?: boolean;
@@ -683,6 +693,7 @@ export interface OrderServiceClient {
   changeFulfillment: Call<OrderFulfillmentRequest, OrderDetail>;
   getOrderPickupCode: Call<OrderRequest, OrderPickupCode>;
   renewOrderPickupCode: Call<OrderRequest, OrderPickupCode>;
+  enableRingMemory: Call<OrderRingRequest, OrderRing>;
 }
 
 export interface OrderPaymentServiceClient {

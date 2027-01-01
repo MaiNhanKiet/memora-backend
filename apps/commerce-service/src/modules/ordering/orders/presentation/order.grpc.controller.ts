@@ -23,6 +23,7 @@ import { CommerceInternalGrpcAuthGuard } from '../../../../grpc/commerce-interna
 import { BuyerOrdersUseCases } from '../application/buyer-orders.use-cases';
 import { ChangeFulfillmentUseCase } from '../application/change-fulfillment.use-case';
 import { DropEngravingUseCase } from '../application/drop-engraving.use-case';
+import { EnableRingMemoryUseCase } from '../application/enable-ring-memory.use-case';
 import { StaffOrdersUseCases } from '../application/staff-orders.use-cases';
 
 @Controller()
@@ -33,6 +34,7 @@ export class OrderGrpcController {
     private readonly staff: StaffOrdersUseCases,
     private readonly engravings: DropEngravingUseCase,
     private readonly fulfillment: ChangeFulfillmentUseCase,
+    private readonly memories: EnableRingMemoryUseCase,
   ) {}
 
   @GrpcMethod(ORDER_SERVICE_NAME, 'ListOrders')
@@ -60,6 +62,11 @@ export class OrderGrpcController {
   @GrpcMethod(ORDER_SERVICE_NAME, 'ChangeFulfillment')
   changeFulfillment(request: OrderFulfillmentRequest): Promise<OrderDetail> {
     return this.fulfillment.run(request);
+  }
+
+  @GrpcMethod(ORDER_SERVICE_NAME, 'EnableRingMemory')
+  enableRingMemory(request: OrderRingRequest): Promise<OrderRing> {
+    return this.memories.run(request);
   }
 
   @GrpcMethod(ORDER_STAFF_SERVICE_NAME, 'ListStaffOrders')

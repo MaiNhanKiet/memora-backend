@@ -17,11 +17,11 @@
 
 | Đối tượng | Số route |
 |---|---|
-| Tổng route phân biệt | 309 |
+| Tổng route phân biệt | 310 |
 | Public | 37 |
 | Khách vãng lai | 49 |
 | Mọi user đã đăng nhập | 39 |
-| CUSTOMER (chỉ route có quyền riêng) | 15 |
+| CUSTOMER (chỉ route có quyền riêng) | 16 |
 | STORE_STAFF (chỉ route có quyền riêng) | 40 |
 | MANAGER (chỉ route có quyền riêng) | 124 |
 | JEWELER (chỉ route có quyền riêng) | 9 |
@@ -183,6 +183,7 @@
 | POST | `/api/v1/orders/:orderId/items/:ringItemId/engravings/:zoneCode/retake` | order.create | `apps/api-gateway/src/modules/personalization/ring-engravings/controllers/ring-engravings.controller.ts` |
 | PUT | `/api/v1/orders/:orderId/items/:ringItemId/engravings/:zoneCode/source` | order.create | `apps/api-gateway/src/modules/personalization/ring-engravings/controllers/ring-engravings.controller.ts` |
 | POST | `/api/v1/orders/:orderId/items/:ringItemId/engravings/confirm` | order.create | `apps/api-gateway/src/modules/personalization/ring-engravings/controllers/ring-engravings.controller.ts` |
+| POST | `/api/v1/orders/:orderId/items/:ringItemId/memory` | order.create | `apps/api-gateway/src/modules/ordering/checkout-orders/controllers/order-memories.controller.ts` |
 | POST | `/api/v1/quote-requests/:requestId/cancel` | quote.request | `apps/api-gateway/src/modules/design/quotes/controllers/quotes.controller.ts` |
 | POST | `/api/v1/quote-requests/:requestId/restore` | quote.request | `apps/api-gateway/src/modules/design/quotes/controllers/quotes.controller.ts` |
 | POST | `/api/v1/quotes/:quoteId/accept` | quote.request | `apps/api-gateway/src/modules/design/quotes/controllers/quotes.controller.ts` |
