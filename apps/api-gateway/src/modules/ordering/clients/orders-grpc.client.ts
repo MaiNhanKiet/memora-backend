@@ -58,6 +58,8 @@ const ORDERS_GRPC_CLIENT = 'ORDERS_GRPC_CLIENT';
 const CHECKOUT_TIMEOUT_MS = 60_000;
 /** A few calls to PayOS, each 5 s at most, and the files of a cancelled order. */
 const PAYMENT_TIMEOUT_MS = 40_000;
+/** Up to three calls to Experience, each 5 s at most, before the ring is shown. */
+const MEMORY_TIMEOUT_MS = 20_000;
 
 export function ordersGrpcClientOptions() {
   return domainGrpcClientOptions({
@@ -163,6 +165,13 @@ export class OrdersGrpcClient extends DomainGrpcClient implements OnModuleInit {
   renewOrderPickupCode(request: OrderRequest): Promise<OrderPickupCode> {
     return this.unary((metadata) =>
       this.orders.renewOrderPickupCode(request, metadata),
+    );
+  }
+
+  enableRingMemory(request: OrderRingRequest): Promise<OrderRing> {
+    return this.unary(
+      (metadata) => this.orders.enableRingMemory(request, metadata),
+      MEMORY_TIMEOUT_MS,
     );
   }
 

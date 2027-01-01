@@ -36,6 +36,9 @@ service OrderService {
   rpc GetOrderPickupCode (OrderRequest) returns (OrderPickupCode);
   // The code before it ends.
   rpc RenewOrderPickupCode (OrderRequest) returns (OrderPickupCode);
+  // A Digital Memory for a ring that was ordered without one, from the deposit on. It stays. Again: the same
+  // answer.
+  rpc EnableRingMemory (OrderRingRequest) returns (OrderRing);
 }
 
 service OrderPaymentService {
@@ -306,6 +309,9 @@ message OrderRing {
   optional string material_color_hex = 24;
   // Custom only.
   optional double glb_scale = 25;
+  // ON, AVAILABLE: EnableRingMemory can add one. Absent: no fingerprint or sound wave, not paid yet, or the
+  // order is cancelled or the ring was given back.
+  optional string memory_state = 26;
 }
 
 message OrderRingRework {

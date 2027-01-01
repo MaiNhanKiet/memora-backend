@@ -3,6 +3,7 @@ import { ClientsModule } from '@nestjs/microservices';
 import { IamGrpcPermissionResolver } from '../iam/authorization/iam-grpc-permission.resolver';
 import { IamClientsModule } from '../iam/clients/iam-clients.module';
 import { CheckoutOrdersController } from './checkout-orders/controllers/checkout-orders.controller';
+import { OrderMemoriesController } from './checkout-orders/controllers/order-memories.controller';
 import {
   OrdersGrpcClient,
   ordersGrpcClientOptions,
@@ -42,6 +43,7 @@ import { OrderShortagesController } from './shortages/controllers/order-shortage
   ],
   controllers: [
     CheckoutOrdersController,
+    OrderMemoriesController,
     AdminOrdersController,
     OrderPickupCodesController,
     OrderHandoverController,

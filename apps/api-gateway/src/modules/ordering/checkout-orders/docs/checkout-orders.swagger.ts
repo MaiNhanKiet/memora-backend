@@ -173,6 +173,26 @@ export function ApiGetOrderRingDocs() {
   );
 }
 
+export function ApiEnableRingMemoryDocs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: 'Turn on the Digital Memory of a ring after the deposit',
+      description:
+        'A signed-in customer with `order.create`, for a ring whose `memoryState` is AVAILABLE, also after the order is completed. Free, for this ring alone, and it cannot be turned off. The memory is empty; find it with `GET /memory/cards`, choose a template and fill it. It can come up to a minute later. Repeated: the same answer.',
+    }),
+    ApiSuccessResponse({ type: OrderRingDto }),
+    ApiForbiddenResponse({
+      description: 'No `order.create`: staff. A guest gets 401.',
+    }),
+    orderNotFound('`ORDER_RING_NOT_FOUND`: not a ring of this order.'),
+    ApiConflictResponse({
+      description:
+        '`MEMORY_NEEDS_ENGRAVING`: the ring has no fingerprint and no sound wave. `ORDER_MEMORY_NOT_OPEN`: the deposit is not paid, the order is cancelled, or the ring was given back.',
+    }),
+    ApiServiceUnavailableResponse(),
+  );
+}
+
 export function ApiCancelOrderDocs() {
   return applyDecorators(
     ApiBuyerRoute(

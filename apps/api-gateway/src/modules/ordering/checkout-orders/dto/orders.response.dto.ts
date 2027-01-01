@@ -13,6 +13,7 @@ import {
   PRICED_ENGRAVING_TYPES,
   RING_ENGRAVING_STATUSES,
   RING_ITEM_STATUSES,
+  RING_MEMORY_STATES,
   type CustomerAction,
   type DeliveryNextStep,
   type DeliveryRequestState,
@@ -25,6 +26,7 @@ import {
   type OrderTimelineCode,
   type RingEngravingStatus,
   type RingItemStatus,
+  type RingMemoryOfOrder,
 } from '@app/contracts';
 import {
   CatalogFileDto,
@@ -406,6 +408,14 @@ export class OrderRingDto {
     description: 'Null until the customer has the ring',
   })
   warrantyExpiresAt!: string | null;
+
+  @ApiProperty({
+    enum: RING_MEMORY_STATES,
+    nullable: true,
+    description:
+      'Digital Memory. ON: it is in `GET /memory/cards` (`ring.ringItemId`). AVAILABLE: the customer can turn it on with `POST /orders/:orderId/items/:ringItemId/memory`. Null: no fingerprint or sound wave, the deposit is not paid, the order is cancelled, or the ring was given back.',
+  })
+  memoryState!: RingMemoryOfOrder | null;
 }
 
 export class OrderDeliveryAddressDto {

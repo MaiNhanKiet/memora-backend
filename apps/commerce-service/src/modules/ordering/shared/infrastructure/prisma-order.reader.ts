@@ -7,14 +7,19 @@ import type {
   PricedEngravingType,
   RingEngravingStatus,
   RingItemStatus,
+  RingMemoryOfOrder,
 } from '@app/contracts';
-import type { Prisma } from '../../../../../generated/prisma/client';
+import { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import {
   toDeliveryRequest,
   WITH_DELIVERY,
 } from '../../../shared/deliveries/delivery-request-view';
 import { daysCancelledByStore } from '../../../shared/deliveries/store-cancellations';
+import {
+  wantedMemories,
+  type WantedMemory,
+} from '../../../shared/experience-grpc/wanted-memories';
 import {
   readFeesBack,
   readPaidFees,
@@ -129,6 +134,7 @@ export class PrismaOrderReader implements OrderReader {
       deliveryRequest,
       receivedBy,
       claims,
+      memories,
     ] = await Promise.all([
       this.prisma.ring_item_components.findMany({
         where: { ring_items: { order_id: orderId } },
@@ -178,6 +184,11 @@ export class PrismaOrderReader implements OrderReader {
             where: { ring_items: { order_id: orderId } },
           })
         : [],
+      wantedMemories(
+        this.prisma,
+        Prisma.sql`o.id = ${orderId}::uuid`,
+        row.ring_items.length,
+      ),
     ]);
     const claimIds = claims.map(({ id }: ClaimRow) => id);
     const [looks, paidFees, feesBack] = await Promise.all([
@@ -214,6 +225,7 @@ export class PrismaOrderReader implements OrderReader {
           components,
           looks.get(ring.id),
           works.find(({ ring_item_id }) => ring_item_id === ring.id)?.due_date,
+          memories.find(({ ringItemId }) => ringItemId === ring.id),
         ),
       ),
       payments: payments
@@ -318,6 +330,7 @@ function toRing(
   components: readonly ComponentRow[],
   look: RingLook | undefined,
   dueDate: Date | null | undefined,
+  memory: WantedMemory | undefined,
 ): StoredRing {
   return {
     id: row.id,
@@ -337,11 +350,20 @@ function toRing(
       dueDate: dayOf(dueDate),
     }),
     dueDay: dayOf(dueDate),
+    memoryState: memoryStateOf(memory),
     components: components
       .filter(({ ring_item_id }) => ring_item_id === row.id)
       .map(toComponent),
     engravings: row.ring_engravings.map(toEngraving),
   };
+}
+
+/** Absent before the deposit and for a ring that cannot have one. */
+function memoryStateOf(
+  memory: WantedMemory | undefined,
+): RingMemoryOfOrder | undefined {
+  if (!memory?.canHaveMemory || memory.status === 'DISABLED') return undefined;
+  return memory.hasMemory ? 'ON' : 'AVAILABLE';
 }
 
 function dayOf(date: Date | null | undefined): string | undefined {
