@@ -27,6 +27,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import {
+  CART_LIMITS,
   FULFILLMENT_METHODS,
   ORDER_LIMITS,
   ORDER_STATUSES,
@@ -35,6 +36,7 @@ import {
   type OrderStatus,
 } from '@app/contracts';
 import { PaginationQueryDto } from '../../../../common/dto/pagination-query.dto';
+import { CartStoneBodyDto } from '../../../design/cart/dto/cart.request.dto';
 import { OpenDepositBodyDto } from '../../payments/dto/order-payment.dto';
 
 const Trim = () =>
@@ -95,19 +97,84 @@ class FulfillmentBodyDto {
   deliveryAddress?: DeliveryAddressBodyDto | null;
 }
 
+const isShopRing = ({
+  designId,
+  quoteId,
+  ringVariantId,
+  stones,
+}: BuyNowBodyDto) =>
+  (designId === undefined && quoteId === undefined) ||
+  ringVariantId !== undefined ||
+  stones !== undefined;
+
+export class BuyNowBodyDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'A ring from the shop. Needs `stones` too.',
+  })
+  @ValidateIf(isShopRing)
+  @IsUUID()
+  ringVariantId?: string;
+
+  @ApiPropertyOptional({
+    type: [CartStoneBodyDto],
+    description: 'Empty for a ring without stones. Needs `ringVariantId` too.',
+  })
+  @ValidateIf(isShopRing)
+  @IsArray()
+  @ArrayMaxSize(CART_LIMITS.STONES)
+  @ValidateNested({ each: true })
+  @Type(() => CartStoneBodyDto)
+  stones?: CartStoneBodyDto[];
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'A saved PRESET design of the signed-in customer, for example with an engraving',
+  })
+  @ValidateIf(({ designId }: BuyNowBodyDto) => designId !== undefined)
+  @IsUUID()
+  designId?: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'A quote that is open: placing the order accepts it, looking at the preview does not',
+  })
+  @ValidateIf(({ quoteId }: BuyNowBodyDto) => quoteId !== undefined)
+  @IsUUID()
+  quoteId?: string;
+}
+
+const isOfCart = ({ buyNow, itemIds }: PreviewOrderBodyDto) =>
+  (buyNow ?? null) === null || itemIds !== undefined;
+
 export class PreviewOrderBodyDto extends FulfillmentBodyDto {
-  @ApiProperty({
+  @ApiPropertyOptional({
     type: [String],
     format: 'uuid',
     minItems: 1,
     maxItems: ORDER_LIMITS.ITEMS,
-    description: '`itemId` of the cart',
+    description: '`itemId` of the cart. Exactly one of `itemIds` and `buyNow`.',
   })
+  @ValidateIf(isOfCart)
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(ORDER_LIMITS.ITEMS)
   @IsUUID(undefined, { each: true })
-  itemIds!: string[];
+  itemIds?: string[];
+
+  @ApiPropertyOptional({
+    type: BuyNowBodyDto,
+    nullable: true,
+    description:
+      'One ring without the cart: a ring from the shop, a design or a quote',
+  })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => BuyNowBodyDto)
+  buyNow?: BuyNowBodyDto | null;
 }
 
 class RecipientBodyDto {

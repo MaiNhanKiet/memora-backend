@@ -40,11 +40,29 @@ export class QuoteNotices {
     });
   }
 
+  /** A Manager has to make the new price. The customer hears of it as of every quote. */
+  renewalAsked(request: QuoteRequest): void {
+    const [{ id }] = request.quotes;
+    this.toStaff('MANAGER', 'QUOTE_PRICING_NEEDED', `renewal:${id}`, request, {
+      cause: 'RENEWAL_ASKED',
+    });
+  }
+
+  /** The system made the new price. Nothing for the customer, who sees it right away. */
+  renewed(request: QuoteRequest): void {
+    const [{ id, priceVnd }] = request.quotes;
+    this.toStaff('MANAGER', 'QUOTE_PRICING_NEEDED', `renewed:${id}`, request, {
+      cause: 'RENEWED',
+      price: vnd(priceVnd),
+    });
+  }
+
   private toStaff(
     roleCode: string,
     notificationType: EnqueueNotificationRequest['notificationType'],
     event: string,
     request: QuoteRequest,
+    variables?: Record<string, string>,
   ): void {
     void this.notices.send({
       eventKey: `quote-request:${request.id}:${event}`,
@@ -52,6 +70,7 @@ export class QuoteNotices {
       roleCode,
       variables: {
         ...nameOf(request),
+        ...variables,
         actionPath: `/admin/quote-requests/${request.id}`,
       },
     });

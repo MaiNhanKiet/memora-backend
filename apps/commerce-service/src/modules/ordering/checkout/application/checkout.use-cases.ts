@@ -135,8 +135,8 @@ export class CheckoutUseCases {
     const urls = readUrls(request);
     this.payments.requireConfigured();
 
-    const { lines, catalog, choice, issues, amounts } =
-      await this.checkout.assess(buyer, request);
+    const { lines, buyNow, catalog, choice, issues, amounts } =
+      await this.checkout.assess(buyer, request, now);
     if (issues.length > 0 || !amounts) {
       throw new ReasonedException(
         HttpStatus.PRECONDITION_FAILED,
@@ -171,6 +171,7 @@ export class CheckoutUseCases {
       lines: lines.map((item, index) =>
         toOrderedLine(item, catalog, drawn[index].engravings, assetIds),
       ),
+      buyNow,
       deliveryFeeVnd: BigInt(amounts.deliveryFeeVnd),
       depositVnd: BigInt(amounts.depositVnd),
       placedAt: now,

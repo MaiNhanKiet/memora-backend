@@ -37,8 +37,11 @@ export interface SentQuote extends QuoteTerms {
   readonly code: string;
   /** As stored: ask `quoteStatusAt` for the one of this moment. */
   readonly status: QuoteStatus;
+  /** With EXPIRED: the customer asked for a new one. */
   readonly reason?: string;
   readonly createdBy: QuotePerson;
+  /** Made by the system: `createdBy` made the quote before it. */
+  readonly isAutomatic: boolean;
   readonly createdAt: Date;
   readonly respondedAt?: Date;
 }
@@ -69,11 +72,18 @@ export interface QuoteRequest {
   readonly quotes: readonly SentQuote[];
 }
 
-export function stageOf({
-  status,
-  quotes,
-}: Pick<QuoteRequest, 'status' | 'quotes'>): QuoteStage {
-  if (quotes.length > 0) return 'QUOTED';
+/** The last quote expired and the customer asked for a new price, which only a Manager can give. */
+export function waitsForRenewal({
+  quotes: [last],
+}: Pick<QuoteRequest, 'quotes'>): boolean {
+  return last?.status === 'EXPIRED' && last.reason !== undefined;
+}
+
+export function stageOf(
+  request: Pick<QuoteRequest, 'status' | 'quotes'>,
+): QuoteStage {
+  const { status, quotes } = request;
+  if (quotes.length > 0 && !waitsForRenewal(request)) return 'QUOTED';
   if (status === 'PENDING') return 'WAITING_REVIEW';
   if (status === 'APPROVED') return 'WAITING_PRICE';
   return status;

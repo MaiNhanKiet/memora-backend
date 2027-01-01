@@ -125,7 +125,10 @@ export class PreviewEngravingDto extends EngravingContentDto {
 }
 
 export class PreviewItemDto {
-  @ApiProperty({ format: 'uuid' })
+  @ApiProperty({
+    format: 'uuid',
+    description: 'Names nothing for a ring from the shop in `buyNow`',
+  })
   itemId!: string;
 
   @ApiProperty({ enum: DESIGN_TYPES })
@@ -204,7 +207,7 @@ export class OrderPreviewDto {
   @ApiProperty({
     type: [CatalogIssueDto],
     description:
-      'Everything that keeps this from being an order: those of the rings with `field` `itemIds[0]...`, `GUEST_PRESET_ONLY`, `ORDER_TOO_MANY_RINGS`, `DELIVERY_POINT_TOO_FAR`, `DELIVERY_POINT_OFF_ROAD`',
+      'Everything that keeps this from being an order: those of the rings with `field` `itemIds[0]...` or `buyNow...`, `GUEST_PRESET_ONLY`, `ORDER_TOO_MANY_RINGS`, `DELIVERY_POINT_TOO_FAR`, `DELIVERY_POINT_OFF_ROAD`',
   })
   issues!: CatalogIssueDto[];
 

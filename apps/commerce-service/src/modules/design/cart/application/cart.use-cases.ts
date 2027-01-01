@@ -26,7 +26,6 @@ import {
   type CartItemRemoveRequest,
   type CartItemUpdateRequest,
   type CartRequest,
-  type CartRing,
   type VerifiedActor,
 } from '@app/contracts';
 import { AssetLinks } from '../../../shared/experience-grpc/asset-links';
@@ -44,6 +43,7 @@ import {
   CART_MARKET,
   type CartMarketReader,
 } from '../../../shared/cart-rings/cart-market.port';
+import { readChosenRing } from '../../../shared/cart-rings/read-chosen-ring';
 import { toCart } from './cart-view';
 import {
   CUSTOMER_CARTS,
@@ -83,13 +83,13 @@ export class CartUseCases {
         : requireQuantity(request.quantity);
     return designId
       ? this.addDesign(actor, designId, quantity)
-      : this.addRing(actor, toSelection(ring), quantity ?? 1);
+      : this.addRing(actor, readChosenRing(ring), quantity ?? 1);
   }
 
   async update(request: CartItemUpdateRequest): Promise<Cart> {
     const { store, ownerId } = this.cartOf(request.actor);
     // `null` is what an absent optional message can be on the wire.
-    const ring = request.ring ? toSelection(request.ring) : undefined;
+    const ring = request.ring ? readChosenRing(request.ring) : undefined;
     const quantity =
       request.quantity === undefined
         ? undefined
@@ -305,29 +305,4 @@ function requireQuantity(quantity: number): number {
     throw new BadRequestException('Invalid quantity');
   }
   return quantity;
-}
-
-/** Empty lists are not sent over gRPC. */
-function toSelection(ring: CartRing | undefined): ChosenRing {
-  const stones = ring?.stones ?? [];
-  const isValid =
-    isUUID(ring?.ringVariantId) &&
-    stones.length <= CART_LIMITS.STONES &&
-    stones.every(
-      ({ positionCode, gemstoneId, quantity }) =>
-        positionCode &&
-        isUUID(gemstoneId) &&
-        Number.isInteger(quantity) &&
-        quantity > 0 &&
-        quantity <= CART_LIMITS.STONE_QUANTITY,
-    );
-  if (!ring || !isValid) throw new BadRequestException('Invalid ring');
-  return {
-    ringVariantId: ring.ringVariantId.toLowerCase(),
-    stones: stones.map(({ positionCode, gemstoneId, quantity }) => ({
-      positionCode,
-      gemstoneId: gemstoneId.toLowerCase(),
-      quantity,
-    })),
-  };
 }

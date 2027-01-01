@@ -3,10 +3,8 @@ import {
   parseVerifiedActor,
   ReasonedException,
   requireUserActor,
-  type ErrorReason,
 } from '@app/common';
 import {
-  MAX_PRICE_VND,
   QUOTE_REASONS,
   type PaginatedGrpcResult,
   type QuoteDraftRequest,
@@ -17,36 +15,19 @@ import {
   type QuoteStaffListRequest,
 } from '@app/contracts';
 import { PlatformSettings } from '../../../shared/experience-grpc/platform-settings';
-import {
-  priceCustomRing,
-  type PricedCustomRing,
-} from '../../../shared/price-book/custom-estimate';
-import {
-  STUDIO_CATALOG,
-  type StudioCatalogReader,
-} from '../../shared/application/studio-catalog.port';
-import { toCustomRing } from '../../shared/application/to-custom-ring';
-import {
-  neededStock,
-  stockIssues,
-} from '../../../shared/cart-rings/stock-issues';
 import { whyNotQuotable, type QuoteRequest } from '../domain/quote-request';
-import { vietnamDayEnd } from '../../../shared/vietnam-day';
 import { refusal, requireChanged } from './quote-errors';
 import { readDraft, readReturnReason, type QuoteDraft } from './quote-input';
-import { QUOTE_MARKET, type QuoteMarketReader } from './quote-market.port';
 import { QuoteNotices } from './quote-notices';
+import { QuotePrices, type QuotePrice } from './quote-prices';
 import { listPage, requireRequest } from './quote-lookup';
 import { QUOTE_REPOSITORY, type QuoteRepository } from './quote.repository';
 import { QuoteViews } from './quote-views';
 
-interface PreparedQuote extends PricedCustomRing {
+interface PreparedQuote extends QuotePrice {
   readonly request: QuoteRequest;
   readonly draft: QuoteDraft;
-  readonly validUntil: Date;
   readonly at: Date;
-  /** Why it cannot be sent. */
-  readonly issues: readonly ErrorReason[];
 }
 
 /** The work of a Manager. The Gateway has checked `quote.approve`. */
@@ -54,8 +35,7 @@ interface PreparedQuote extends PricedCustomRing {
 export class QuotePricingUseCases {
   constructor(
     @Inject(QUOTE_REPOSITORY) private readonly quotes: QuoteRepository,
-    @Inject(STUDIO_CATALOG) private readonly catalog: StudioCatalogReader,
-    @Inject(QUOTE_MARKET) private readonly market: QuoteMarketReader,
+    private readonly prices: QuotePrices,
     private readonly settings: PlatformSettings,
     private readonly views: QuoteViews,
     private readonly notices: QuoteNotices,
@@ -141,48 +121,16 @@ export class QuotePricingUseCases {
     const at = new Date();
     const request = await requireRequest(this.quotes, input.requestId);
     const refused = whyNotQuotable(request, at);
-    const { ring, technicalSpec, approvedVariantId: blankId } = request;
-    if (refused || !technicalSpec) {
-      throw refusal(refused ?? QUOTE_REASONS.NOT_APPROVED);
-    }
+    if (refused) throw refusal(refused);
     const draft = readDraft(input, {
       now: at,
-      needsWorkshop: blankId === undefined,
+      needsWorkshop: request.approvedVariantId === undefined,
     });
-    const [catalog, validDays] = await Promise.all([
-      this.catalog.read('', [{ ...ring, engravings: [] }]),
-      draft.validDays ?? this.settings.get('quote_valid_days'),
-    ]);
-    const custom = toCustomRing({ ...ring, quantity: 1 }, catalog);
-    const { prices, stock } = await this.market.read({
-      at,
-      materialId: custom.material?.id,
-      blankId,
-      gemstoneIds: ring.stones.map(({ gemstoneId }) => gemstoneId),
-      engravingTypes: ring.engravings.map(({ engravingType }) => engravingType),
-    });
-    const priced = priceCustomRing(
-      custom,
-      { weightG: String(technicalSpec.weightG), labor: draft.laborVnd },
-      prices,
-    );
-    // The price is for one ring, so the stock is asked for one: how many comes with the order.
-    const use = { blankId, stones: ring.stones, quantity: 1 };
     return {
-      ...priced,
+      ...(await this.prices.price(request, draft, at)),
       request,
       draft,
       at,
-      validUntil: vietnamDayEnd(at, validDays),
-      issues: [
-        ...priced.missing,
-        ...totalIssues(priced.totalVnd),
-        ...stockIssues(
-          use,
-          { stock, gemstones: catalog.gemstones },
-          neededStock([use]),
-        ),
-      ],
     };
   }
 
@@ -192,16 +140,4 @@ export class QuotePricingUseCases {
     });
     return pricing;
   }
-}
-
-function totalIssues(totalVnd: bigint | undefined): ErrorReason[] {
-  if (totalVnd === undefined) return [];
-  if (totalVnd > 0n && totalVnd <= BigInt(MAX_PRICE_VND)) return [];
-  return [
-    {
-      code: 'TOTAL_OUT_OF_RANGE',
-      message: `Tổng giá phải từ 1 đến ${MAX_PRICE_VND.toLocaleString('vi-VN')} đ`,
-      field: 'laborVnd',
-    },
-  ];
 }

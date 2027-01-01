@@ -17,8 +17,10 @@ import {
   type StudioCatalogReader,
 } from '../../shared/application/studio-catalog.port';
 import { quoteStatusAt } from '../../../shared/ring-designs/quote-status';
+import { renewalTerms } from '../domain/quote-renewal';
 import {
   stageOf,
+  waitsForRenewal,
   type QuoteRequest,
   type SentQuote,
 } from '../domain/quote-request';
@@ -83,10 +85,11 @@ export class QuoteViews {
   ): Promise<QuotePricing[]> {
     const reviews = await this.forJeweler(requests, options);
     const now = new Date();
-    return requests.map(({ estimate, quotes }, index) => ({
+    return requests.map((request, index) => ({
       review: reviews[index],
-      estimate,
-      quotes: quotes.map((quote) => ({
+      estimate: request.estimate,
+      renewal: toRenewal(request, now),
+      quotes: request.quotes.map((quote) => ({
         quote: toQuote(quote, now),
         workshopQuote: quote.workshop && {
           supplierName: quote.workshop.supplierName,
@@ -95,9 +98,16 @@ export class QuoteViews {
         },
         reason: quote.reason,
         createdBy: quote.createdBy,
+        isAutomatic: quote.isAutomatic,
       })),
     }));
   }
+}
+
+function toRenewal(request: QuoteRequest, now: Date): QuotePricing['renewal'] {
+  if (!waitsForRenewal(request)) return undefined;
+  const terms = renewalTerms(request.quotes[0], now);
+  return { ...terms, laborVnd: terms.laborVnd.toString() };
 }
 
 function toVersion(

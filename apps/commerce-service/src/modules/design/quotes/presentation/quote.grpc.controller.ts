@@ -22,6 +22,7 @@ import {
 import { CommerceInternalGrpcAuthGuard } from '../../../../grpc/commerce-internal-grpc-auth.guard';
 import { CustomerQuotesUseCases } from '../application/customer-quotes.use-cases';
 import { QuotePricingUseCases } from '../application/quote-pricing.use-cases';
+import { QuoteRenewalUseCase } from '../application/quote-renewal.use-case';
 import { QuoteReviewUseCases } from '../application/quote-review.use-cases';
 import { QuoteWaveUseCase } from '../application/quote-wave.use-case';
 
@@ -33,6 +34,7 @@ export class QuoteGrpcController {
     private readonly review: QuoteReviewUseCases,
     private readonly pricing: QuotePricingUseCases,
     private readonly waves: QuoteWaveUseCase,
+    private readonly renewals: QuoteRenewalUseCase,
   ) {}
 
   @GrpcMethod(QUOTE_SERVICE_NAME, 'RequestQuote')
@@ -67,6 +69,11 @@ export class QuoteGrpcController {
   @GrpcMethod(QUOTE_SERVICE_NAME, 'RejectQuote')
   rejectQuote(request: QuoteAnswerRequest): Promise<QuoteVersion> {
     return this.customer.reject(request);
+  }
+
+  @GrpcMethod(QUOTE_SERVICE_NAME, 'RenewQuote')
+  renewQuote(request: QuoteAnswerRequest): Promise<QuoteVersion> {
+    return this.renewals.renew(request);
   }
 
   @GrpcMethod(QUOTE_SERVICE_NAME, 'ListQuoteReviews')

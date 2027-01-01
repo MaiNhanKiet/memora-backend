@@ -116,6 +116,10 @@ export class QuoteGrpcClient extends DomainGrpcClient implements OnModuleInit {
     );
   }
 
+  renewQuote(request: QuoteAnswerRequest): Promise<QuoteVersion> {
+    return this.unary((metadata) => this.service.renewQuote(request, metadata));
+  }
+
   listQuoteReviews(
     request: QuoteStaffListRequest,
   ): Promise<PaginatedGrpcResult<QuoteReview>> {

@@ -19,6 +19,7 @@ import {
   toFileDto,
   toIssueDto,
 } from '../../../catalog/shared/mappers/catalog-http.mapper';
+import { toCartRing } from '../../../design/cart/mappers/cart-http.mapper';
 import {
   toEngravingPlacementDto,
   toStonePlacementDto,
@@ -78,7 +79,18 @@ export function toOrderAddress(to: DeliveryAddressBodyDto): OrderAddress {
 export function toPreviewFields(
   body: PreviewOrderBodyDto,
 ): Omit<OrderPreviewRequest, 'actor'> {
-  return { itemIds: body.itemIds, ...toFulfillmentFields(body) };
+  const { itemIds, buyNow } = body;
+  return {
+    itemIds,
+    buyNow: buyNow
+      ? {
+          ring: toCartRing(buyNow),
+          designId: buyNow.designId,
+          quoteId: buyNow.quoteId,
+        }
+      : undefined,
+    ...toFulfillmentFields(body),
+  };
 }
 
 export function toPlaceFields(

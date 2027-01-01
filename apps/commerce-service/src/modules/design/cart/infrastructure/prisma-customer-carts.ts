@@ -2,9 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { CART_LIMITS, type DesignStatus } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
-import { toStoredConfig } from '../../../shared/ring-designs/design-config-json';
 import { lockDesign } from '../../../shared/ring-designs/lock-design';
-import { releaseAcceptedQuote } from '../../shared/infrastructure/quote-rows';
+import { releaseAcceptedQuote } from '../../../shared/ring-designs/quote-rows';
 import type { CustomerCarts, SavedDesign } from '../application/cart.store';
 import {
   staysAsDesign,
@@ -12,6 +11,10 @@ import {
   type CartLine,
   type PresetLine,
 } from '../../../shared/cart-rings/cart-line';
+import {
+  toPresetConfig,
+  toPresetRow,
+} from '../../../shared/cart-rings/preset-row';
 import {
   listCartLines,
   toPresetLine,
@@ -28,7 +31,9 @@ export class PrismaCustomerCarts implements CustomerCarts {
   }
 
   async insert(customerId: string, line: PresetLine): Promise<void> {
-    await this.prisma.ring_designs.create({ data: toRow(customerId, line) });
+    await this.prisma.ring_designs.create({
+      data: toPresetRow(customerId, line, 'IN_CART'),
+    });
   }
 
   async replace(
@@ -48,7 +53,7 @@ export class PrismaCustomerCarts implements CustomerCarts {
         // The price of a Custom ring is for the ring as it is, so only how many can change here.
         ...(line.designType !== 'CUSTOM' && {
           ring_variant_id: line.ringVariantId,
-          design_config: toConfig(line),
+          design_config: toPresetConfig(line),
         }),
         quantity: line.quantity,
         updated_at: line.updatedAt,
@@ -125,7 +130,9 @@ export class PrismaCustomerCarts implements CustomerCarts {
         const index = cart.findIndex((item) => takesMoreOf(item, line));
         if (index < 0) {
           const added = { ...line, updatedAt };
-          await tx.ring_designs.create({ data: toRow(customerId, added) });
+          await tx.ring_designs.create({
+            data: toPresetRow(customerId, added, 'IN_CART'),
+          });
           cart.push(added);
           continue;
         }
@@ -145,31 +152,6 @@ export class PrismaCustomerCarts implements CustomerCarts {
       }
     });
   }
-}
-
-function toConfig(line: PresetLine): Prisma.InputJsonObject {
-  return toStoredConfig({
-    changes: {},
-    stones: line.stones.map((stone) => ({ ...stone, placements: [] })),
-    engravings: line.engravings ?? [],
-    memoryEnabled: line.memoryEnabled ?? false,
-  });
-}
-
-function toRow(
-  customerId: string,
-  line: PresetLine,
-): Prisma.ring_designsUncheckedCreateInput {
-  return {
-    ...PRESET_IN_CART,
-    id: line.id,
-    customer_id: customerId,
-    ring_variant_id: line.ringVariantId,
-    design_config: toConfig(line),
-    quantity: line.quantity,
-    created_at: line.createdAt,
-    updated_at: line.updatedAt,
-  };
 }
 
 /** PostgreSQL keeps microseconds, a `Date` does not. */

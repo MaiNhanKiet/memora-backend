@@ -6,6 +6,7 @@ import {
   DEFAULT_ENGRAVING_FONT,
   normalizeText,
 } from '../../../shared/engraving-text/engraving-fonts';
+import type { BoughtNow } from '../../../shared/orders/design-snapshot';
 import type { Engraving } from '../../../shared/ring-designs/design-config';
 import { toStoredLines } from '../../../shared/ring-designs/price-lines-json';
 import {
@@ -30,11 +31,16 @@ export function ringRows(
   orderId: string,
   lines: readonly OrderedLine[],
   facts: ReadonlyMap<string, RingFacts>,
+  boughtNow: BoughtNow | undefined,
   now: Date,
 ): RingRows {
   const rows: RingRows = { rings: [], components: [], engravings: [] };
   for (const line of lines) {
-    const snapshot = toSnapshot(line, facts.get(line.designId) ?? {});
+    const snapshot = toSnapshot(
+      line,
+      facts.get(line.designId) ?? {},
+      boughtNow,
+    );
     for (let count = 0; count < line.quantity; count += 1) {
       const id = randomUUID();
       rows.rings.push({
@@ -96,6 +102,7 @@ function componentRows(
 function toSnapshot(
   line: OrderedLine,
   { weightG, glbAssetId }: RingFacts,
+  boughtNow: BoughtNow | undefined,
 ): Prisma.InputJsonObject {
   const stones: Record<string, string> = {};
   for (const { positionCode, sku, quantity } of line.stones) {
@@ -105,6 +112,7 @@ function toSnapshot(
   }
   return toJson({
     design_id: line.designId,
+    bought_now: boughtNow,
     design_type: line.designType,
     template: line.templateName,
     material: line.materialName,

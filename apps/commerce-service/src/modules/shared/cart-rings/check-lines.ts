@@ -87,14 +87,14 @@ function checkCustom(
   const issues = [...review.all, ...shortages];
   if (
     quote &&
-    quoteStatusAt(quote.status, quote.validUntil, at) === 'ACCEPTED'
+    quoteStatusAt(quote.status, quote.validUntil, at) !== 'EXPIRED'
   ) {
     const price = { unitVnd: quote.priceVnd, lines: quote.lines };
     return { line, price, issues };
   }
   const expired = {
     code: CART_QUOTE_EXPIRED,
-    message: 'Báo giá của nhẫn này đã hết hạn, hãy gửi lại yêu cầu báo giá',
+    message: 'Báo giá của nhẫn này đã hết hạn, hãy xin báo giá lại',
     field: 'quote',
   };
   return { line, issues: [expired, ...issues] };

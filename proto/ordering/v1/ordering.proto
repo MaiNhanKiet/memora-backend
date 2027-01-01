@@ -78,6 +78,16 @@ message OrderAddress {
   optional string note = 4;
 }
 
+// One ring without the cart. Exactly one of the three.
+message OrderBuyNow {
+  optional memora.design.v1.CartRing ring = 1;
+  // A saved Preset design of a signed-in customer.
+  optional string design_id = 2;
+  // A quote that is open. Placing the order accepts it.
+  optional string quote_id = 3;
+}
+
+// Exactly one of item_ids and buy_now.
 message OrderPreviewRequest {
   memora.common.v1.VerifiedActor actor = 1;
   repeated string item_ids = 2;
@@ -85,6 +95,7 @@ message OrderPreviewRequest {
   string fulfillment_method = 3;
   // Only with DELIVERY, and then required.
   optional OrderAddress delivery_address = 4;
+  optional OrderBuyNow buy_now = 5;
 }
 
 message OrderPlaceRequest {
@@ -105,6 +116,7 @@ message OrderPlaceRequest {
   string cancel_url = 12;
   // `unclaimed_order_days` of the preview: the customer agreed to it.
   int32 accepted_unclaimed_days = 13;
+  optional OrderBuyNow buy_now = 14;
 }
 
 message OrderAmounts {
@@ -136,6 +148,7 @@ message PreviewEngraving {
 }
 
 message PreviewItem {
+  // Of no use for a ring that is bought without the cart and without a design.
   string item_id = 1;
   string design_type = 2;
   optional string design_name = 3;
@@ -159,7 +172,7 @@ message OrderPreview {
   optional OrderAmounts amounts = 2;
   // Road distance of a delivery.
   optional double distance_km = 3;
-  // Every problem of the order, those of its items included (`field` starts with `itemIds[0]`).
+  // Every problem of the order, those of its items included (`field` starts with `itemIds[0]` or `buyNow`).
   repeated memora.catalog.v1.CatalogIssue issues = 4;
   bool can_order = 5;
   // Send it back with the order. Absent without an engraving, and while there are problems.

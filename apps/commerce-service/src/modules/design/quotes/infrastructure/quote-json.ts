@@ -6,10 +6,11 @@ import type {
 } from '@app/contracts';
 import type { Prisma } from '../../../../../generated/prisma/client';
 import type { DesignedRing } from '../../shared/domain/ring-design';
+import { toStoredConfig } from '../../../shared/ring-designs/design-config-json';
 import {
-  readStoredConfig,
-  toStoredConfig,
-} from '../../../shared/ring-designs/design-config-json';
+  readQuotedRing,
+  type StoredRing,
+} from '../../../shared/ring-designs/quoted-ring';
 import {
   readStoredLines,
   toStoredLines,
@@ -18,7 +19,8 @@ import type {
   StoredSpec,
   StoredWorkshop,
 } from '../../../shared/ring-designs/quote-figures-json';
-import type { QuoteTerms, WorkshopCost } from '../domain/quote-request';
+import type { NewQuote } from '../application/quote.repository';
+import type { WorkshopCost } from '../domain/quote-request';
 
 export {
   readStoredSpec,
@@ -29,10 +31,7 @@ export {
  * The JSON columns of `design.quote_requests` and `design.quotes` with their stored snake_case keys
  * (Design document, 4.1 to 4.4). What is absent in a row that was loaded by hand is read as absent.
  */
-interface StoredSnapshot {
-  name?: string;
-  ring_variant_id?: string;
-  glb_asset_id?: string;
+interface StoredSnapshot extends StoredRing {
   estimate?: StoredEstimate;
 }
 
@@ -83,15 +82,9 @@ export function readSnapshot(value: Prisma.JsonValue): {
   ring: DesignedRing;
   estimate?: CustomRingEstimate;
 } {
-  const { name, ring_variant_id, glb_asset_id, estimate } =
-    value as unknown as StoredSnapshot;
+  const { estimate } = value as unknown as StoredSnapshot;
   return {
-    ring: {
-      ...readStoredConfig(value),
-      name,
-      ringVariantId: ring_variant_id,
-      glbAssetId: glb_asset_id,
-    },
+    ring: readQuotedRing(value),
     estimate: estimate && {
       weightSource: estimate.weight_source,
       weightG: estimate.weight_g,
@@ -127,11 +120,24 @@ export function toStoredSpec(spec: TechnicalSpec): Prisma.InputJsonObject {
   return compact(stored);
 }
 
+/** `quotes.price_snapshot`. A check of the table compares `total_vnd` with the price. */
+export interface StoredPrice {
+  lines?: unknown;
+  total_vnd: number;
+  /** The quote it replaces, when the system made it because the customer asked for a new price. */
+  renewed_from?: string;
+}
+
 export function toPriceSnapshot({
   lines,
   priceVnd,
-}: QuoteTerms): Prisma.InputJsonObject {
-  return { lines: toStoredLines(lines), total_vnd: Number(priceVnd) };
+  renewal,
+}: NewQuote): Prisma.InputJsonObject {
+  return compact({
+    lines: toStoredLines(lines),
+    total_vnd: Number(priceVnd),
+    renewed_from: renewal?.quoteId,
+  } satisfies StoredPrice);
 }
 
 export function toStoredWorkshop(

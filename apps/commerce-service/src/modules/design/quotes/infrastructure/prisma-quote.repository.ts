@@ -14,13 +14,13 @@ import {
 import { PrismaService } from '../../../../persistence/prisma/prisma.service';
 import { recordAudit } from '../../../shared/audit-trail/record-audit';
 import type { RingDesign } from '../../shared/domain/ring-design';
-import { toStoredConfig } from '../../../shared/ring-designs/design-config-json';
 import { toRingDesign } from '../../shared/infrastructure/design-row';
 import { lockDesign } from '../../../shared/ring-designs/lock-design';
 import {
+  becomeQuotedRing,
   expireQuotes,
   releaseAcceptedQuote,
-} from '../../shared/infrastructure/quote-rows';
+} from '../../../shared/ring-designs/quote-rows';
 import type {
   Assessment,
   NewQuote,
@@ -29,10 +29,12 @@ import type {
   QuoteRepository,
 } from '../application/quote.repository';
 import {
+  waitsForRenewal,
   whyNotQuotable,
   type QuoteRequest,
   type SentQuote,
 } from '../domain/quote-request';
+import { whyNotRenewable } from '../domain/quote-renewal';
 import { vietnamDayStart } from '../../../shared/vietnam-day';
 import {
   isSameRing,
@@ -48,6 +50,8 @@ const CODE_CHARACTERS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 const CODE_LENGTH = 6;
 const CODE_ATTEMPTS = 5;
 const OTHER_VERSION_CHOSEN = 'Khách chọn phiên bản khác';
+/** On an expired quote it means that the request waits for a new one. */
+const RENEWAL_ASKED = 'Khách xin báo giá lại';
 
 /** What a change works with: the design is locked, and `request` was read after that. */
 interface LockedRequest {
@@ -90,7 +94,10 @@ export class PrismaQuoteRepository implements QuoteRepository {
     const staged = Prisma.sql`
       SELECT r.id, r.created_at,
         CASE
-          WHEN EXISTS (SELECT 1 FROM design.quotes q WHERE q.quote_request_id = r.id) THEN 'QUOTED'
+          WHEN NOT (
+            SELECT q.status = 'EXPIRED' AND q.reason IS NOT NULL
+            FROM design.quotes q WHERE q.quote_request_id = r.id
+            ORDER BY q.created_at DESC, q.id DESC LIMIT 1) THEN 'QUOTED'
           WHEN r.status = 'PENDING' THEN 'WAITING_REVIEW'
           WHEN r.status = 'APPROVED' THEN 'WAITING_PRICE'
           ELSE r.status
@@ -114,6 +121,14 @@ export class PrismaQuoteRepository implements QuoteRepository {
   async find(requestId: string): Promise<QuoteRequest | undefined> {
     const [request] = await loadRequests(this.prisma, { id: requestId });
     return request;
+  }
+
+  async findQuoted(
+    customerId: string,
+    quoteId: string,
+  ): Promise<QuoteRequest | undefined> {
+    const requestId = await this.requestIdOf(customerId, quoteId);
+    return requestId === undefined ? undefined : this.find(requestId);
   }
 
   create({
@@ -234,6 +249,25 @@ export class PrismaQuoteRepository implements QuoteRepository {
     });
   }
 
+  askRenewal(customerId: string, quoteId: string): Promise<QuoteChange> {
+    return this.answer(customerId, quoteId, async ({ tx, now, request }) => {
+      const refusal = whyNotRenewable(request, quoteId, now);
+      if (refusal) return refusal;
+      if (waitsForRenewal(request)) return undefined;
+      await tx.quotes.update({
+        where: { id: quoteId },
+        data: { reason: RENEWAL_ASKED },
+      });
+      await recordAudit(tx, {
+        actorUserId: customerId,
+        action: 'QUOTE_RENEWAL_ASKED',
+        entityType: 'quotes',
+        entityId: quoteId,
+      });
+      return undefined;
+    });
+  }
+
   assess(
     requestId: string,
     { jewelerId, result, technicalSpec, approvedVariantId, note }: Assessment,
@@ -289,7 +323,9 @@ export class PrismaQuoteRepository implements QuoteRepository {
     reason: string,
   ): Promise<QuoteChange> {
     return this.change(requestId, undefined, async ({ tx, request }) => {
-      if (request.quotes.length > 0) return QUOTE_REASONS.ALREADY_QUOTED;
+      if (request.quotes.length > 0 && !waitsForRenewal(request)) {
+        return QUOTE_REASONS.ALREADY_QUOTED;
+      }
       if (request.status !== 'APPROVED') return QUOTE_REASONS.NOT_APPROVED;
       if (await hasPendingRequest(tx, request.designId)) {
         return QUOTE_REASONS.REQUEST_PENDING;
@@ -330,7 +366,10 @@ export class PrismaQuoteRepository implements QuoteRepository {
     quote: NewQuote,
   ): Promise<QuoteChange> {
     return this.change(requestId, undefined, async ({ tx, now, request }) => {
-      const refusal = whyNotQuotable(request, now);
+      const { renewal } = quote;
+      const refusal = renewal
+        ? whyNotRenewable(request, renewal.quoteId, now)
+        : whyNotQuotable(request, now);
       if (refusal) return refusal;
       if (request.reviewedAt?.getTime() !== quote.reviewedAt?.getTime()) {
         return QUOTE_REASONS.REQUEST_CHANGED;
@@ -353,14 +392,15 @@ export class PrismaQuoteRepository implements QuoteRepository {
         select: { id: true },
       });
       await recordAudit(tx, {
-        actorUserId: quote.managerId,
-        action: 'QUOTE_SENT',
+        actorUserId: renewal?.customerId ?? quote.managerId,
+        action: renewal ? 'QUOTE_RENEWED' : 'QUOTE_SENT',
         entityType: 'quotes',
         entityId: id,
         changes: {
           quote_code: [null, code],
           price_vnd: [null, Number(quote.priceVnd)],
           valid_until: [null, quote.validUntil.toISOString()],
+          ...(renewal && { renewed_from: [null, renewal.quoteId] }),
         },
       });
       return undefined;
@@ -372,18 +412,26 @@ export class PrismaQuoteRepository implements QuoteRepository {
     quoteId: string,
     work: (locked: LockedRequest, quote: SentQuote) => Promise<Outcome>,
   ): Promise<QuoteChange> {
+    const requestId = await this.requestIdOf(customerId, quoteId);
+    if (requestId === undefined) return QUOTE_REASONS.NOT_FOUND;
+    return this.change(requestId, customerId, async (locked) => {
+      const quote = locked.request.quotes.find(({ id }) => id === quoteId);
+      return quote ? work(locked, quote) : QUOTE_REASONS.NOT_FOUND;
+    });
+  }
+
+  private async requestIdOf(
+    customerId: string,
+    quoteId: string,
+  ): Promise<string | undefined> {
     const row = await this.prisma.quotes.findFirst({
       where: {
         id: quoteId,
         quote_requests: { ring_designs: { customer_id: customerId } },
       },
-      select: { id: true, quote_request_id: true },
+      select: { quote_request_id: true },
     });
-    if (!row) return QUOTE_REASONS.NOT_FOUND;
-    return this.change(row.quote_request_id, customerId, async (locked) => {
-      const quote = locked.request.quotes.find(({ id }) => id === row.id);
-      return quote ? work(locked, quote) : QUOTE_REASONS.NOT_FOUND;
-    });
+    return row?.quote_request_id;
   }
 
   /**
@@ -412,21 +460,11 @@ export class PrismaQuoteRepository implements QuoteRepository {
   }
 }
 
-/** The design is this version again. Only its name stays. */
 async function becomeVersion(
   { tx, now, design, request: { ring } }: LockedRequest,
   status: 'DRAFT' | 'IN_CART',
 ): Promise<void> {
-  await tx.ring_designs.update({
-    where: { id: design.id },
-    data: {
-      ring_variant_id: ring.ringVariantId ?? null,
-      glb_asset_id: ring.glbAssetId ?? null,
-      design_config: toStoredConfig(ring, design.design_config),
-      status,
-      updated_at: now,
-    },
-  });
+  await becomeQuotedRing(tx, design, ring, status, now);
 }
 
 async function requestOf(

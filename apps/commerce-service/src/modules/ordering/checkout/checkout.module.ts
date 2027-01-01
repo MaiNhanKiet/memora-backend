@@ -6,6 +6,7 @@ import { ProcessingWorker } from '../../shared/processing-worker/processing-work
 import { OrderingSharedModule } from '../shared/ordering-shared.module';
 import { ARTWORK_FILES } from './application/artwork-files.port';
 import { AssessCheckout } from './application/assess-checkout';
+import { ChosenLinesReader } from './application/chosen-lines';
 import { CHECKOUT_REPOSITORY } from './application/checkout.repository';
 import { CheckoutUseCases } from './application/checkout.use-cases';
 import { EngravingDrawings } from './application/engraving-drawings';
@@ -13,13 +14,14 @@ import { ExperienceArtworkFiles } from './infrastructure/experience-artwork-file
 import { PrismaCheckoutRepository } from './infrastructure/prisma-checkout.repository';
 import { CheckoutGrpcController } from './presentation/checkout.grpc.controller';
 
-/** From chosen cart items to an order that waits for its deposit. */
+/** From chosen cart items, or one ring that is bought now, to an order that waits for its deposit. */
 @Module({
   imports: [OrderingSharedModule],
   controllers: [CheckoutGrpcController],
   providers: [
     CheckoutUseCases,
     AssessCheckout,
+    ChosenLinesReader,
     EngravingDrawings,
     SoundWaves,
     ProcessingWorker,
