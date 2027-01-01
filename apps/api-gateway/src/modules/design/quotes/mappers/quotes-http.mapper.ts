@@ -24,6 +24,7 @@ import type {
 } from '../dto/quotes.response.dto';
 
 export function toQuoteVersionDto(version: QuoteVersion): QuoteVersionDto {
+  const { approvedMeasures: measures } = version;
   return {
     requestId: version.requestId,
     designId: version.designId,
@@ -38,6 +39,13 @@ export function toQuoteVersionDto(version: QuoteVersion): QuoteVersionDto {
     quotes: (version.quotes ?? []).map(toQuoteDto),
     createdAt: version.createdAt,
     respondBy: version.respondBy ?? null,
+    approvedMeasures: measures
+      ? {
+          bandWidthMm: measures.bandWidthMm,
+          bandThicknessMm: measures.bandThicknessMm,
+          faceWidthMm: measures.faceWidthMm ?? null,
+        }
+      : null,
   };
 }
 

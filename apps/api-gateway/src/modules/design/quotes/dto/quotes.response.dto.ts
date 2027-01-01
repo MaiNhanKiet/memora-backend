@@ -74,6 +74,17 @@ export class QuoteDto {
   respondedAt!: string | null;
 }
 
+export class ApprovedMeasuresDto {
+  @ApiProperty({ example: 4 })
+  bandWidthMm!: number;
+
+  @ApiProperty({ example: 2 })
+  bandThicknessMm!: number;
+
+  @ApiProperty({ type: Number, nullable: true, example: 10 })
+  faceWidthMm!: number | null;
+}
+
 export class QuoteVersionDto {
   @ApiProperty({ format: 'uuid' })
   requestId!: string;
@@ -128,6 +139,14 @@ export class QuoteVersionDto {
       'Only for WAITING_REVIEW and WAITING_PRICE: the store means to answer until then (setting `quote_response_days`, working days). Not a promise: past it the request stays open. Else null.',
   })
   respondBy!: string | null;
+
+  @ApiProperty({
+    type: ApprovedMeasuresDto,
+    nullable: true,
+    description:
+      'Only for QUOTED: the measures the Jeweler approved, which the newest quote is for. Show them before the customer accepts: they may differ from `design.changes` and from the 3D picture. Else null.',
+  })
+  approvedMeasures!: ApprovedMeasuresDto | null;
 }
 
 export class QuotePersonDto {
