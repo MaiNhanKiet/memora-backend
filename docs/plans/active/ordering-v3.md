@@ -54,7 +54,7 @@ Removed from the Gateway in 5a: ring versions and `design-confirmation` (A142 to
 
 ## 3. Placing an order (O1, O2)
 
-Input of both: `itemIds` (cart items, 1 to 20), `fulfillmentMethod` (`DELIVERY`, `STORE_PICKUP`), `deliveryAddress` (`{ address, lat, lng, note? }`, only with DELIVERY). O2 adds `recipientName`, `recipientPhone`, `expectedTotalVnd`, `engravingToken`, `engravingConfirmed`, `storeVisitAccepted`, `returnUrl`, `cancelUrl` (allow-list as today).
+Input of both: `itemIds` (cart items, 1 to 20) or `buyNow` (section 3.2), exactly one, `fulfillmentMethod` (`DELIVERY`, `STORE_PICKUP`), `deliveryAddress` (`{ address, lat, lng, note? }`, only with DELIVERY). O2 adds `recipientName`, `recipientPhone`, `expectedTotalVnd`, `engravingToken`, `engravingConfirmed`, `storeVisitAccepted`, `returnUrl`, `cancelUrl` (allow-list as today).
 
 - The cart is read and checked by the rules of `GET /cart` (shared code, not a copy): issues, prices, stock of blanks and stones summed over all chosen rings. A Custom ring takes the price of its ACCEPTED quote that is still valid.
 - O1 answers issues in `issues`. O2 refuses them: 412 `ORDER_ITEMS_NOT_AVAILABLE` with all of them. A total other than `expectedTotalVnd`: 409 `ORDER_PRICE_CHANGED` with the new total.
@@ -78,12 +78,21 @@ Input of both: `itemIds` (cart items, 1 to 20), `fulfillmentMethod` (`DELIVERY`,
 - Artwork files are private, made before the transaction and deleted when it fails. When an order is cancelled before the deposit its `ring_engravings` are deleted, then the files.
 - `DELETE /engraving-sources/:id` is 409 `ENGRAVING_SOURCE_IN_USE` while an order that is not CANCELLED or COMPLETED uses the source.
 
+### 3.2. Buy now
+
+Added 2027-01-01. `buyNow` is one of `{ ringVariantId, stones }`, `{ designId }` (a PRESET design) and `{ quoteId }`. Always one ring, whatever the design says. The cart is neither read nor changed.
+
+- O1 writes nothing, so leaving the checkout leaves nothing behind. Another customer's design or quote: 404. More than one kind, or together with `itemIds`: 400. Problems of the ring have a field that starts with `buyNow`.
+- O2 with a shop ring makes its design row ORDERED together with the order. With a quote it accepts the quote in the same transaction; an expired one gives the issue `QUOTE_EXPIRED`.
+- `design_snapshot.bought_now` is `RING` or `DESIGN`; absent: the ring was in the cart. When the deposit lapses or the order is cancelled before it, a `RING` row is deleted, a `DESIGN` is a DRAFT again and its quote SENT, or EXPIRED, and only a ring from the cart goes back there.
+- A guest may buy a shop ring only, as from the cart.
+
 ## 4. Deposit
 
 - W1: signature, then the payment by `request_code`. Paid in full and PENDING: in one transaction, with the order locked, the payment is SUCCEEDED, the order PROCESSING, engravings CONFIRMED, open quote requests and SENT quotes of the ordered designs closed, stock held (section 5), audit. Repeated: nothing changes. Never looked up by the bank reference (it can be 4 digits).
 - Another amount: nothing succeeds; audit and `REFUND_NEEDS_REVIEW` to the Manager, with `cause` WRONG_AMOUNT (LATE_MONEY below), which gives the notice its own text.
 - The payment is EXPIRED or the order CANCELLED: the payment is SUCCEEDED all the same, the order goes to REFUND_PENDING, nothing is held, `REFUND_NEEDS_REVIEW`. The designs stay in the cart.
-- Expiry: a sweep every 30 seconds takes PENDING deposits past `expires_at`, asks PayOS, and only when it says unpaid cancels the link, sets EXPIRED and the order CANCELLED (`Quá hạn cọc`), designs IN_CART again. Paid: as W1. No answer: tried again, nothing changes. Several instances never take the same one.
+- Expiry: a sweep every 30 seconds takes PENDING deposits past `expires_at`, asks PayOS, and only when it says unpaid cancels the link, sets EXPIRED and the order CANCELLED (`Quá hạn cọc`), designs IN_CART again (bought now: section 3.2). Paid: as W1. No answer: tried again, nothing changes. Several instances never take the same one.
 - O7: cancels the link first. Paid meanwhile: the deposit is applied and the answer is 409 `ORDER_ALREADY_PAID`. No answer of PayOS: 503.
 - P1: stock is checked again before a new link. The same open deposit always gives the same QR. The QR text and checkout address live in Redis until `expires_at`; when they are lost the checkout address is made from the link id PayOS returns.
 - Notices after the commit: `PAYMENT_SUCCEEDED` to the customer, `ORDER_DEPOSITED` to the Manager, `ORDER_PAYMENT_EXPIRED` to the customer (not to a guest). A customer who cancels an unpaid order gets none.
@@ -290,3 +299,13 @@ Checks of 2026-12-31:
 | Live on the V3 database: deposit, work, quality check, balance; both files in the storage, both emails with the file; another customer 404, no login 401, staff 200, file without a signed link 403 | PASS |
 | Real Resend with a template and an attachment | NOT RUN |
 | The email of a home delivery that was booked with the last payment | NOT RUN live |
+
+### Buy now (2027-01-01)
+
+| Check | Result |
+|---|---|
+| Typecheck, lint, proto check, boundaries, guardrails, whole jest suite, builds | PASS |
+| Live on the local database, for a shop ring, a saved design and a quote: preview writes nothing, order, cancel, paid, cart never changed; a design that was in the cart goes back there; cart orders as before; seven wrong bodies refused | PASS |
+| Live: order of a quote that ran out meanwhile, cancelled: quote EXPIRED, not in the cart | PASS |
+| Test page: signed in, guest with an email code, engraved ring chosen before signing in | PASS |
+| Live: a deposit that runs out by the sweep: order CANCELLED, design row gone, not in the cart | PASS |

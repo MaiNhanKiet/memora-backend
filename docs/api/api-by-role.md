@@ -2,7 +2,7 @@
 
 > File này được SINH TỰ ĐỘNG từ code, không sửa tay.
 > Lệnh: `npm run docs:api-by-role` (kiểm tra lỗi thời: `npm run docs:api-by-role -- --check`)
-> Ngày sinh: 2026-12-31
+> Ngày sinh: 2027-01-01
 
 ## Cách tính quyền
 
@@ -17,11 +17,11 @@
 
 | Đối tượng | Số route |
 |---|---|
-| Tổng route phân biệt | 308 |
+| Tổng route phân biệt | 309 |
 | Public | 37 |
 | Khách vãng lai | 49 |
 | Mọi user đã đăng nhập | 39 |
-| CUSTOMER (chỉ route có quyền riêng) | 14 |
+| CUSTOMER (chỉ route có quyền riêng) | 15 |
 | STORE_STAFF (chỉ route có quyền riêng) | 40 |
 | MANAGER (chỉ route có quyền riêng) | 124 |
 | JEWELER (chỉ route có quyền riêng) | 9 |
@@ -187,6 +187,7 @@
 | POST | `/api/v1/quote-requests/:requestId/restore` | quote.request | `apps/api-gateway/src/modules/design/quotes/controllers/quotes.controller.ts` |
 | POST | `/api/v1/quotes/:quoteId/accept` | quote.request | `apps/api-gateway/src/modules/design/quotes/controllers/quotes.controller.ts` |
 | POST | `/api/v1/quotes/:quoteId/reject` | quote.request | `apps/api-gateway/src/modules/design/quotes/controllers/quotes.controller.ts` |
+| POST | `/api/v1/quotes/:quoteId/renew` | quote.request | `apps/api-gateway/src/modules/design/quotes/controllers/quotes.controller.ts` |
 
 ## STORE_STAFF
 
