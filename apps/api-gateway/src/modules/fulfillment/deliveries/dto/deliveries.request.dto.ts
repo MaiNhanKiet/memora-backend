@@ -78,6 +78,22 @@ export class CancelDeliveryBodyDto {
   reason!: string;
 }
 
+export class ReturnIntactDeliveryBodyDto {
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    maxLength: NOTE_LENGTH,
+    description: 'Only the shop reads it.',
+  })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsOptional()
+  @IsString()
+  @MaxLength(NOTE_LENGTH)
+  note?: string | null;
+}
+
 export class ReturnDeliveryBodyDto {
   @ApiProperty({
     enum: PARCEL_CONDITIONS,

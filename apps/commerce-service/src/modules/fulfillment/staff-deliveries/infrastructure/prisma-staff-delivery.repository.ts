@@ -24,7 +24,10 @@ import { lockOrder } from '../../../shared/orders/lock-order';
 import { Refusal } from '../../../shared/refusal';
 import type { V3Client } from '../../../shared/v3-client';
 import { refused } from '../../shared/application/fulfillment-input';
-import type { DeliveryRecord } from '../../shared/domain/delivery-record';
+import {
+  isDamageReported,
+  type DeliveryRecord,
+} from '../../shared/domain/delivery-record';
 import {
   readDeliveryRecords,
   RECORDS,
@@ -137,6 +140,7 @@ export class PrismaStaffDeliveryRepository implements StaffDeliveryRepository {
     condition,
     faultParty,
     note,
+    byStoreStaff,
     maxFailures,
     actorUserId,
     now,
@@ -158,6 +162,9 @@ export class PrismaStaffDeliveryRepository implements StaffDeliveryRepository {
           before.faultParty === fault;
         if (isSame) return { delivery: before };
         throw new Refusal(STAFF_DELIVERY_REASONS.ALREADY_BACK);
+      }
+      if (byStoreStaff && (!fault || isDamageReported(before.record))) {
+        throw new Refusal(STAFF_DELIVERY_REASONS.NEEDS_MANAGER);
       }
       if (!fault) {
         throw refused(

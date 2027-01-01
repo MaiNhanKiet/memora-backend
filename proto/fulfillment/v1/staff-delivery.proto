@@ -19,7 +19,8 @@ service StaffDeliveryService {
   rpc CancelStaffDelivery (StaffDeliveryCancelRequest) returns (StaffDelivery);
   // The customer gets a new code to give to the shipper, on the page of the order. It is not in the answer.
   rpc RenewDeliveryCode (StaffDeliveryRequest) returns (StaffDelivery);
-  // The rings of a delivery that failed are back in the store. Again: the same answer.
+  // The rings of a delivery that failed are back in the store. Again: the same answer. With `store.handover`
+  // only `by_store_staff`.
   rpc ReturnDelivery (StaffDeliveryReturnRequest) returns (StaffDelivery);
 }
 
@@ -88,6 +89,8 @@ message StaffDeliveryReturnRequest {
   optional string fault_party = 4;
   // Needed for LOST.
   optional string note = 5;
+  // Only INTACT, of a delivery whose fault is known and that did not fail because of damage.
+  bool by_store_staff = 6;
 }
 
 message StaffDeliveryCancelRequest {

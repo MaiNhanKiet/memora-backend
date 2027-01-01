@@ -68,12 +68,14 @@ export interface StaffDeliveryRepository {
     readonly deliveryId: string;
     readonly actorUserId: string;
   }): Promise<ListedDelivery>;
-  /** The Manager has the rings, or they are LOST. `ringsBack`: the customer can get them again. */
+  /** The store has the rings, or they are LOST. `ringsBack`: the customer can get them again. */
   takeBack(input: {
     readonly deliveryId: string;
     readonly condition: ParcelCondition;
     readonly faultParty?: FaultParty;
     readonly note?: string;
+    /** Refused when the Manager has to decide about the parcel. */
+    readonly byStoreStaff: boolean;
     /** `delivery_max_customer_failures` of the settings. */
     readonly maxFailures: number;
     readonly actorUserId: string;

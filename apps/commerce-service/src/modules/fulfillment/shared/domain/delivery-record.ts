@@ -1,4 +1,4 @@
-import type { ParcelCondition } from '@app/contracts';
+import type { NotDeliveredReason, ParcelCondition } from '@app/contracts';
 
 /** What the staff wrote about a delivery. */
 export interface DeliveryRecord {
@@ -23,6 +23,13 @@ export interface DeliveryRecord {
 
 export function isLost(record: DeliveryRecord | undefined): boolean {
   return record?.back?.condition === 'LOST';
+}
+
+const DAMAGE: readonly NotDeliveredReason[] = ['PARCEL_PROBLEM', 'DAMAGED'];
+
+/** The shipper said that the parcel or its rings are damaged or lost. */
+export function isDamageReported(record: DeliveryRecord | undefined): boolean {
+  return DAMAGE.some((reason) => reason === record?.failure?.reasonCode);
 }
 
 /** An issue of an earlier trip was put right, or the parcel would not be on this one. */

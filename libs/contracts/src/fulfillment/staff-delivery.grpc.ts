@@ -37,6 +37,8 @@ export const STAFF_DELIVERY_REASONS = {
   NOT_FAILED: 'DELIVERY_NOT_FAILED',
   /** 409: it is back already, and something else was written then. */
   ALREADY_BACK: 'DELIVERY_ALREADY_BACK',
+  /** 409: the store staff leave this parcel to the Manager. */
+  NEEDS_MANAGER: 'DELIVERY_RETURN_NEEDS_MANAGER',
 } as const;
 
 export interface StaffDelivery {
@@ -107,6 +109,8 @@ export interface StaffDeliveryReturnRequest {
   faultParty?: FaultParty;
   /** Needed for LOST. */
   note?: string;
+  /** Only INTACT, of a delivery whose fault is known and that did not fail because of damage. */
+  byStoreStaff?: boolean;
 }
 
 export interface StaffDeliveryServiceHandler {

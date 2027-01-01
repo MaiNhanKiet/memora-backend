@@ -1,15 +1,12 @@
 import {
   Body,
   Controller,
-  Get,
-  Header,
   HttpCode,
   HttpStatus,
   Param,
   Patch,
   Post,
   Put,
-  Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { RequirePermissions, type AuthenticatedPrincipal } from '@app/auth';
@@ -20,8 +17,6 @@ import { TripPlanningGrpcClient } from '../../clients/trip-planning-grpc.client'
 import {
   ApiCancelDeliveryTripDocs,
   ApiCloseDeliveryTripDocs,
-  ApiGetDeliveryTripDocs,
-  ApiListDeliveryTripsDocs,
   ApiPlanDeliveryTripsDocs,
   ApiPublishDeliveryTripDocs,
   ApiReassignDeliveryTripDocs,
@@ -30,18 +25,15 @@ import {
 import {
   CancelDeliveryTripBodyDto,
   DeliveryTripParamDto,
-  ListDeliveryTripsQueryDto,
   PlanDeliveryTripsBodyDto,
   ReassignDeliveryTripBodyDto,
   SetTripStopsBodyDto,
 } from '../dto/delivery-trips.request.dto';
 import type {
-  ListedDeliveryDayDto,
   DeliveryTripDetailDto,
   PlannedDeliveryDayDto,
 } from '../dto/delivery-trips.response.dto';
 import {
-  toListedDeliveryDayDto,
   toDeliveryTripDetailDto,
   toPlannedDeliveryDayDto,
 } from '../mappers/delivery-trips-http.mapper';
@@ -51,35 +43,6 @@ import {
 @RequirePermissions(PERMISSIONS.DELIVERY_MANAGE)
 export class DeliveryTripsController {
   constructor(private readonly trips: TripPlanningGrpcClient) {}
-
-  @Get()
-  @Header('Cache-Control', 'private, no-store')
-  @ApiListDeliveryTripsDocs()
-  async list(
-    @CurrentUser() user: AuthenticatedPrincipal,
-    @Query() { date, shift, status }: ListDeliveryTripsQueryDto,
-  ): Promise<ListedDeliveryDayDto> {
-    return toListedDeliveryDayDto(
-      await this.trips.list({
-        actor: toVerifiedActor(user),
-        date,
-        shift,
-        status,
-      }),
-    );
-  }
-
-  @Get(':tripId')
-  @Header('Cache-Control', 'private, no-store')
-  @ApiGetDeliveryTripDocs()
-  async get(
-    @CurrentUser() user: AuthenticatedPrincipal,
-    @Param() { tripId }: DeliveryTripParamDto,
-  ): Promise<DeliveryTripDetailDto> {
-    return toDeliveryTripDetailDto(
-      await this.trips.get({ actor: toVerifiedActor(user), tripId }),
-    );
-  }
 
   @Post('plan')
   @HttpCode(HttpStatus.OK)

@@ -42,7 +42,7 @@ interface TripWork {
   readonly shipperUserIds: readonly string[];
 }
 
-/** One trip at a time. The Gateway has checked `delivery.manage`. */
+/** One trip at a time. The Gateway has checked `delivery.manage`; to read also `store.handover`. */
 @Injectable()
 export class TripsUseCases {
   constructor(

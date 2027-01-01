@@ -19,6 +19,10 @@ const TEXTS: RefusalTexts = {
     status: HttpStatus.CONFLICT,
     message: 'Chỉ nhận lại nhẫn của lần giao chưa thành công.',
   },
+  [STAFF_DELIVERY_REASONS.NEEDS_MANAGER]: {
+    status: HttpStatus.CONFLICT,
+    message: 'Kiện này do Quản lý nhận. Bạn giữ kiện lại và báo Quản lý.',
+  },
   [STAFF_DELIVERY_REASONS.ALREADY_BACK]: {
     status: HttpStatus.CONFLICT,
     message:

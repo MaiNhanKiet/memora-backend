@@ -26,6 +26,7 @@ import { EvidenceFiles } from '../../../shared/experience-grpc/evidence-files';
 import { dayMonthYear } from '../../../shared/experience-grpc/notice-text';
 import { Notices } from '../../../shared/experience-grpc/notices';
 import { PlatformSettings } from '../../../shared/experience-grpc/platform-settings';
+import { Refusal } from '../../../shared/refusal';
 import {
   DELIVERY_CODES,
   type DeliveryCodes,
@@ -45,10 +46,10 @@ import {
   type StaffDeliveryRepository,
 } from './staff-delivery.repository';
 
-const { DATA_INVALID, NOT_FOUND } = STAFF_DELIVERY_REASONS;
+const { DATA_INVALID, NEEDS_MANAGER, NOT_FOUND } = STAFF_DELIVERY_REASONS;
 const { NOTE_LENGTH, REASON_LENGTH, SEARCH_LENGTH } = STAFF_DELIVERY_LIMITS;
 
-/** The Gateway has checked `delivery.manage`. */
+/** The Gateway has checked `delivery.manage`; for an INTACT return also `store.handover`. */
 @Injectable()
 export class StaffDeliveriesUseCases {
   constructor(
@@ -170,12 +171,17 @@ export class StaffDeliveriesUseCases {
       }
       faultParty = 'MEMORA';
     }
+    const byStoreStaff = request.byStoreStaff === true;
     return answerStaffDelivery(async () => {
+      if (byStoreStaff && (condition !== 'INTACT' || faultParty)) {
+        throw new Refusal(NEEDS_MANAGER);
+      }
       const { delivery, ringsBack } = await this.deliveries.takeBack({
         deliveryId: requireId(request.deliveryId, NOT_FOUND),
         condition,
         faultParty: faultParty || undefined,
         note,
+        byStoreStaff,
         maxFailures: await this.settings.get('delivery_max_customer_failures'),
         actorUserId,
         now,

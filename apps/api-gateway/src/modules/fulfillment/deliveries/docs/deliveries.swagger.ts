@@ -12,12 +12,16 @@ import {
 import { ApiSuccessResponse } from '../../../../common/docs/api-success-response';
 import { StaffDeliveryDto } from '../dto/deliveries.response.dto';
 
-function ApiDeliveryRoute(summary: string, description: string) {
+function ApiDeliveryRoute(
+  summary: string,
+  description: string,
+  permission = 'delivery.manage',
+) {
   return applyDecorators(
     ApiBearerAuth('bearer'),
     ApiOperation({
       summary,
-      description: `Requires \`delivery.manage\`. ${description}`,
+      description: `Requires \`${permission}\`. ${description}`,
     }),
     ApiUnauthorizedResponse(),
     ApiForbiddenResponse(),
@@ -79,6 +83,25 @@ export function ApiReturnDeliveryDocs() {
     ApiConflictResponse({
       description:
         '`DELIVERY_NOT_FAILED`: it is not FAILED or REJECTED. `DELIVERY_ALREADY_BACK`: something else was written before.',
+    }),
+    ApiServiceUnavailableResponse({
+      description: '`SETTINGS_UNAVAILABLE`: nothing was changed, try again',
+    }),
+  );
+}
+
+export function ApiReturnIntactDeliveryDocs() {
+  return applyDecorators(
+    ApiDeliveryRoute(
+      'An intact parcel is back in the store',
+      'For the store staff, who checked the seal and the box. The same as `POST /admin/fulfillment/deliveries/:deliveryId/return` with INTACT. A damaged, opened or lost parcel: leave it to the Manager. Repeated with the same note: the same answer.',
+      'store.handover',
+    ),
+    ApiSuccessResponse({ type: StaffDeliveryDto }),
+    ApiNotFoundResponse({ description: '`DELIVERY_NOT_FOUND`' }),
+    ApiConflictResponse({
+      description:
+        '`DELIVERY_RETURN_NEEDS_MANAGER`: nobody has said whose fault it is (`faultParty` is `null`), or the shipper reported damage or loss. `DELIVERY_NOT_FAILED`: it is not FAILED or REJECTED. `DELIVERY_ALREADY_BACK`: something else was written before.',
     }),
     ApiServiceUnavailableResponse({
       description: '`SETTINGS_UNAVAILABLE`: nothing was changed, try again',
