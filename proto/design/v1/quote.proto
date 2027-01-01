@@ -27,6 +27,9 @@ service QuoteService {
   // The design becomes this version again and goes into the cart.
   rpc AcceptQuote (QuoteAnswerRequest) returns (QuoteVersion);
   rpc RejectQuote (QuoteAnswerRequest) returns (QuoteVersion);
+  // A new price for a version whose last quote expired: at once, or the version waits for a Manager
+  // (WAITING_PRICE). Waiting already: the same answer.
+  rpc RenewQuote (QuoteAnswerRequest) returns (QuoteVersion);
 
   // The Jeweler. No amount and no supplier in any answer. The longest waiting first.
   rpc ListQuoteReviews (QuoteStaffListRequest) returns (QuoteReviewListResponse);
@@ -166,9 +169,20 @@ message WorkshopQuote {
 message SentQuote {
   Quote quote = 1;
   optional WorkshopQuote workshop_quote = 2;
-  // Why it was cancelled, or what the customer said when rejecting it.
+  // Why it was cancelled, or what the customer said when rejecting it. With EXPIRED: the customer asked
+  // for a new one.
   optional string reason = 3;
   QuotePerson created_by = 4;
+  // Made when the customer asked for a new price. `created_by` is who made the quote before it.
+  bool is_automatic = 5;
+}
+
+// What the next quote starts from when the customer asked for a new one.
+message QuoteRenewal {
+  // Of the last quote.
+  int64 labor_vnd = 1;
+  // YYYY-MM-DD. As many days from today as the last quote had from the day it was sent.
+  string expected_completion_date = 2;
 }
 
 // One request as a Manager sees it.
@@ -180,6 +194,8 @@ message QuotePricing {
   repeated SentQuote quotes = 3;
   // Days a quote is valid when none are typed. Only for one request, not in a list.
   optional int32 default_valid_days = 4;
+  // Only while the customer waits for a new price.
+  optional QuoteRenewal renewal = 5;
 }
 
 message QuotePricingListResponse {

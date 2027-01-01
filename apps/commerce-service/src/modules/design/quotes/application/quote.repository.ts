@@ -33,7 +33,13 @@ export interface Assessment {
 }
 
 export interface NewQuote extends QuoteTerms {
+  /** Who sends it, or who sent the quote it replaces. */
   readonly managerId: string;
+  /** The customer asked for a new price instead of this quote, which is still the last one. */
+  readonly renewal?: {
+    readonly customerId: string;
+    readonly quoteId: string;
+  };
   /** The review the price was made for. */
   readonly reviewedAt?: Date;
 }
@@ -56,6 +62,11 @@ export interface QuoteRepository {
     readonly take: number;
   }): Promise<{ readonly items: QuoteRequest[]; readonly total: number }>;
   find(requestId: string): Promise<QuoteRequest | undefined>;
+  /** The request of a quote of this customer. */
+  findQuoted(
+    customerId: string,
+    quoteId: string,
+  ): Promise<QuoteRequest | undefined>;
 
   create(request: NewQuoteRequest): Promise<QuoteChange>;
   cancel(customerId: string, requestId: string): Promise<QuoteChange>;
@@ -71,6 +82,8 @@ export interface QuoteRepository {
     quoteId: string,
     reason: string | undefined,
   ): Promise<QuoteChange>;
+  /** The request waits for a Manager again, because this quote expired. */
+  askRenewal(customerId: string, quoteId: string): Promise<QuoteChange>;
 
   assess(requestId: string, assessment: Assessment): Promise<QuoteChange>;
   send(requestId: string, quote: NewQuote): Promise<QuoteChange>;

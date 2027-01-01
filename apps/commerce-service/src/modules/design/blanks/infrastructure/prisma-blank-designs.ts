@@ -15,7 +15,7 @@ import {
 } from '../../../shared/ring-designs/design-config-json';
 import { toRingDesign } from '../../shared/infrastructure/design-row';
 import { lockDesign } from '../../../shared/ring-designs/lock-design';
-import { releaseAcceptedQuote } from '../../shared/infrastructure/quote-rows';
+import { releaseAcceptedQuote } from '../../../shared/ring-designs/quote-rows';
 import type {
   BlankDesign,
   BlankDesigns,

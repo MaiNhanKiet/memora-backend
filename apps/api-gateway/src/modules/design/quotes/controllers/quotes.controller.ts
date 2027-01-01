@@ -21,6 +21,7 @@ import {
   ApiRestoreQuoteVersionDocs,
   ApiListQuoteVersionsDocs,
   ApiRejectQuoteDocs,
+  ApiRenewQuoteDocs,
   ApiRequestQuoteDocs,
 } from '../docs/quotes.swagger';
 import {
@@ -119,5 +120,16 @@ export class QuotesController {
         reason: reason ?? undefined,
       }),
     );
+  }
+
+  @Post('quotes/:quoteId/renew')
+  @HttpCode(HttpStatus.OK)
+  @ApiRenewQuoteDocs()
+  async renew(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param('quoteId', ParseUUIDPipe) quoteId: string,
+  ): Promise<QuoteVersionDto> {
+    const actor = toVerifiedActor(user);
+    return toQuoteVersionDto(await this.quotes.renewQuote({ actor, quoteId }));
   }
 }

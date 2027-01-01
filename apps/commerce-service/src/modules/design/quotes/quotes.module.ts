@@ -8,7 +8,9 @@ import { PrismaStudioCatalogReader } from '../shared/infrastructure/prisma-studi
 import { CustomerQuotesUseCases } from './application/customer-quotes.use-cases';
 import { QUOTE_MARKET } from './application/quote-market.port';
 import { QuoteNotices } from './application/quote-notices';
+import { QuotePrices } from './application/quote-prices';
 import { QuotePricingUseCases } from './application/quote-pricing.use-cases';
+import { QuoteRenewalUseCase } from './application/quote-renewal.use-case';
 import { QuoteReviewUseCases } from './application/quote-review.use-cases';
 import { QuoteViews } from './application/quote-views';
 import { QuoteWaveUseCase } from './application/quote-wave.use-case';
@@ -25,7 +27,9 @@ import { QuoteGrpcController } from './presentation/quote.grpc.controller';
     CustomerQuotesUseCases,
     QuoteReviewUseCases,
     QuotePricingUseCases,
+    QuoteRenewalUseCase,
     QuoteWaveUseCase,
+    QuotePrices,
     QuoteViews,
     QuoteNotices,
     SoundWaves,

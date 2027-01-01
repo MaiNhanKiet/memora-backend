@@ -185,7 +185,7 @@ export const NOTIFICATION_CATALOG: Readonly<
       v.result === 'QUOTED'
         ? [
             `${v.designName} (phiên bản ${v.versionNo}) có giá ${v.price}, giữ đến hết ngày ${v.validUntil}.`,
-            'Mở thiết kế để xem chi tiết và thêm vào giỏ hàng.',
+            'Mở thiết kế để xem chi tiết, thêm vào giỏ hàng hoặc mua ngay.',
           ]
         : v.result === 'CHANGES_REQUESTED'
           ? [
@@ -792,14 +792,33 @@ export const NOTIFICATION_CATALOG: Readonly<
       'Mở lệnh để nhận vật tư mới, nếu có, và làm tiếp.',
     ],
   },
+  // `cause`: the quote expired and the customer asked for a new one. RENEWED: the system already sent it.
   QUOTE_PRICING_NEEDED: {
     required: ['designName', 'versionNo', 'actionPath'],
+    choices: { cause: ['RENEWAL_ASKED', 'RENEWED'] },
+    requiredFor: (v) => (v.cause === 'RENEWED' ? ['price'] : []),
     email: false,
-    title: () => 'Có thiết kế cần báo giá',
-    body: (v) => [
-      `Thợ đã xem xong ${v.designName} (phiên bản ${v.versionNo}).`,
-      'Mở thiết kế để báo giá cho khách.',
-    ],
+    title: (v) =>
+      v.cause === 'RENEWED'
+        ? 'Hệ thống đã báo giá lại cho khách'
+        : v.cause === 'RENEWAL_ASKED'
+          ? 'Khách xin báo giá lại'
+          : 'Có thiết kế cần báo giá',
+    body: (v) =>
+      v.cause === 'RENEWED'
+        ? [
+            `Báo giá của ${v.designName} (phiên bản ${v.versionNo}) đã hết hạn và khách xin báo giá lại.`,
+            `Thiết kế không đổi nên hệ thống đã gửi giá mới ${v.price}. Bạn không cần làm gì thêm.`,
+          ]
+        : v.cause === 'RENEWAL_ASKED'
+          ? [
+              `Báo giá của ${v.designName} (phiên bản ${v.versionNo}) đã hết hạn và khách xin báo giá lại.`,
+              'Mở thiết kế để kiểm tra lại và gửi giá mới cho khách.',
+            ]
+          : [
+              `Thợ đã xem xong ${v.designName} (phiên bản ${v.versionNo}).`,
+              'Mở thiết kế để báo giá cho khách.',
+            ],
   },
   // `stage` READY_TO_ASSIGN: later, when a Manager has to give a ring of the order to a Jeweler.
   ORDER_DEPOSITED: {

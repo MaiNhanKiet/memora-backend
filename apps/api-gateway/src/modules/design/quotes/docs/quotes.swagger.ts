@@ -161,6 +161,26 @@ export function ApiRejectQuoteDocs() {
   );
 }
 
+export function ApiRenewQuoteDocs() {
+  return applyDecorators(
+    customerRoute(
+      'Ask for a new price after a quote expired',
+      'For the last quote of a version; no Jeweler looks at it again. Metal, stones and engravings cost what they cost now, the labor stays, and the ring takes as many days from today as it did when the last quote was sent. When the ring is made from a blank of the store and the quote expired at most 30 days ago, the new quote is the first of `quotes` in the answer. Else `stage` is WAITING_PRICE: a Manager makes the price and the customer gets a notice. Nothing is accepted: the customer still chooses `POST /quotes/:quoteId/accept` or an order with `buyNow`. Repeated while it waits: the same answer.',
+    ),
+    ApiSuccessResponse({ type: QuoteVersionDto }),
+    quoteNotFound(),
+    ApiConflictResponse({
+      description:
+        '`QUOTE_NOT_EXPIRED`: it was refused or closed, or a later one followed. `QUOTE_ALREADY_OPEN`: the version has a quote that is in time. `QUOTE_REQUEST_NOT_APPROVED`: a Jeweler looks at it again. `DESIGN_ORDERED`.',
+    }),
+    ApiPreconditionFailedResponse({
+      description:
+        'No new price, `details` says why. `QUOTE_NOT_POSSIBLE`: a blank or a stone is out of stock (`VARIANT_OUT_OF_STOCK`, `GEMSTONE_OUT_OF_STOCK`) or has no price now; later, or with another design. `QUOTE_DESIGN_INCOMPLETE`: something the customer chose is gone; only another design helps.',
+    }),
+    settingsUnavailable(),
+  );
+}
+
 const staffRoute = (summary: string, description: string) =>
   ApiQuoteRoute(
     '`quote.assess` or `quote.approve`',
@@ -290,7 +310,7 @@ export function ApiReturnQuoteRequestDocs() {
     requestNotFound(),
     ApiConflictResponse({
       description:
-        '`QUOTE_REQUEST_NOT_APPROVED`. `QUOTE_REQUEST_QUOTED`: it already had a quote. `QUOTE_REQUEST_PENDING`: another version of the design waits for a Jeweler.',
+        '`QUOTE_REQUEST_NOT_APPROVED`. `QUOTE_REQUEST_QUOTED`: it has a quote, and the customer did not ask for a new one. `QUOTE_REQUEST_PENDING`: another version of the design waits for a Jeweler.',
     }),
   );
 }

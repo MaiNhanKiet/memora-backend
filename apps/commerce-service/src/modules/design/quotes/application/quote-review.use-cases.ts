@@ -17,6 +17,7 @@ import {
   type StudioCatalogReader,
 } from '../../shared/application/studio-catalog.port';
 import type { QuoteRequest } from '../domain/quote-request';
+import { blankProblem } from './blank-problem';
 import { requireChanged } from './quote-errors';
 import { readAssessment } from './quote-input';
 import { QuoteNotices } from './quote-notices';
@@ -69,34 +70,20 @@ export class QuoteReviewUseCases {
     return this.show(assessed);
   }
 
-  /** The size is up to the Jeweler, who can resize a blank; the metal is what the price is for. */
   private async requireUsableBlank(
     variantId: string,
     { ring }: QuoteRequest,
   ): Promise<void> {
-    const { variants } = await this.catalog.read('', [
+    const catalog = await this.catalog.read('', [
       { ...ring, engravings: [] },
       { ringVariantId: variantId, stones: [], engravings: [] },
     ]);
-    const blank = variants.get(variantId);
-    const { materialId = variants.get(ring.ringVariantId ?? '')?.materialId } =
-      ring;
-    const refuse = (code: string, message: string) => {
+    const problem = blankProblem(variantId, ring, catalog);
+    if (problem) {
       throw new ReasonedException(
         HttpStatus.PRECONDITION_FAILED,
         QUOTE_REASONS.BLANK_NOT_USABLE,
-        [{ code, message, field: 'approvedVariantId' }],
-      );
-    };
-    if (!blank)
-      return refuse('RING_VARIANT_UNKNOWN', 'Không tìm thấy phôi này');
-    if (!blank.isActive || !blank.isTemplateActive) {
-      return refuse('VARIANT_NOT_AVAILABLE', 'Phôi này hiện không còn dùng');
-    }
-    if (blank.materialId !== materialId) {
-      return refuse(
-        'BLANK_MATERIAL_DIFFERENT',
-        'Phôi này khác vật liệu khách đã chọn',
+        [problem],
       );
     }
   }

@@ -49,6 +49,7 @@ Removed: `GET /design/drafts/:id`, `POST /design/drafts/:id/duplicate`, `POST /d
 | Q4 | `POST /quotes/:quoteId/accept` | `quote.request` |
 | Q5 | `POST /quotes/:quoteId/reject` | `quote.request` |
 | Q6 | `POST /quote-requests/:requestId/restore` | `quote.request` |
+| Q7 | `POST /quotes/:quoteId/renew` | `quote.request` |
 | M1 | `GET /admin/quote-requests` | `quote.assess` or `quote.approve` |
 | M2 | `GET /admin/quote-requests/:requestId` | `quote.assess` or `quote.approve` |
 | M3 | `POST /admin/quote-requests/:requestId/assess` | `quote.assess` |
@@ -150,8 +151,12 @@ Design document 3.2, 3.3, 5.1, 5.2 and DES-04 to DES-19. Decisions on top of it:
 - Leaving the cart (DELETE, or an edit of the design): the ACCEPTED quote is SENT again with `responded_at` NULL, or EXPIRED, and the design is DRAFT. A Custom line of the cart takes its price from the quote; issues: `QUOTE_EXPIRED`, stock of stones and approved blank.
 - Q5 `{ reason? }`, only SENT.
 - Q6, added 2026-12-30: the design becomes this version again, name excepted and `ai_versions` kept, as a DRAFT to be worked on. Every version stays in the history. What was changed since and never sent is lost. A design in the cart leaves the cart and its quote is SENT again. 409 `DESIGN_ORDERED`. A version a Jeweler refused still cannot be sent unchanged (Q1).
-- M6 `{ reason }`: APPROVED without any quote and no other PENDING request; `technical_spec` is kept; audit `QUOTE_REQUEST_RETURNED` with the old numbers. Also audited: `QUOTE_REQUEST_ASSESSED`, `QUOTE_SENT`.
-- Notices after the commit, one event key each, a failure is only logged: `QUOTE_REVIEW_NEEDED` to JEWELER (Q1, M6), `QUOTE_PRICING_NEEDED` to MANAGER (M3 approved), `QUOTE_RESULT` to the customer (M3 not approved, M5).
+- Q7, added 2027-01-01: a new price for the same version when its newest quote EXPIRED. No body, answers the version. Nobody reviews the ring again. Material, stones and engravings at the prices of now, labor of the old quote, `quote_valid_days` again, completion date = today + the days between the old quote and its completion date. The old quote stays as it was.
+  - Approved blank in the catalog and expired at most 30 days ago: the new quote is SENT at once. `created_by_user_id` is who sent the last one, `price_snapshot.renewed_from` the old quote; staff read `isAutomatic: true`. Audit `QUOTE_RENEWED` by the customer. The customer still has to take it: into the cart (Q4) or buy now (O2).
+  - A workshop makes the blank, the approved blank is gone, or more than 30 days: the stage is WAITING_PRICE again. Stored as `reason` on the expired quote, no new column. M2 gives `renewal: { laborVnd, expectedCompletionDate }` and the last `workshopQuote` to fill the form in; M5 answers it. Asked twice: nothing changes. Audit `QUOTE_RENEWAL_ASKED`.
+  - Refused: 409 `QUOTE_NOT_EXPIRED`, `QUOTE_ALREADY_OPEN`, `DESIGN_ORDERED`; 412 `QUOTE_NOT_POSSIBLE` (no stock or no price) and `QUOTE_DESIGN_INCOMPLETE`, with the parts in `details`.
+- M6 `{ reason }`: APPROVED without any quote, or one that waits for a new price (Q7), and no other PENDING request; `technical_spec` is kept; audit `QUOTE_REQUEST_RETURNED` with the old numbers. Also audited: `QUOTE_REQUEST_ASSESSED`, `QUOTE_SENT`.
+- Notices after the commit, one event key each, a failure is only logged: `QUOTE_REVIEW_NEEDED` to JEWELER (Q1, M6), `QUOTE_PRICING_NEEDED` to MANAGER (M3 approved; Q7 with `cause` `RENEWAL_ASKED`, or `RENEWED` when there is nothing to do), `QUOTE_RESULT` to the customer (M3 not approved, M5).
 - Staff see the model of a customer through a short link from Experience (`with_private_links` on `ResolveAssets`, never for FINGERPRINT), only MODEL_3D.
 
 ## 6. AI blanks (part C)
@@ -288,3 +293,14 @@ Known limits:
 | Typecheck, lint of the changed files, proto check, boundaries, guardrails, build of the Gateway and Commerce | PASS |
 | Unit tests: whole suite before the test data had the new field (only those tests and `pickup-holiday.spec.ts` failed), then the tests of quotes | 94 of 94 in the tests of quotes |
 | Live calls: review without days or with 0 refused, both numbers for the Manager, quote sent, only the date for the customer | PASS, 7 of 7 |
+
+### A new price for an expired quote (2027-01-01)
+
+| Check | Result |
+|---|---|
+| Typecheck, lint of the changed files, proto check, boundaries, guardrails, whole jest suite, build of the Gateway, Commerce and Experience | PASS |
+| Live on the local database: open quote refused, another customer 404, two clicks make one quote, labor kept, dearer stone in the new price, days counted from today, no stones 412 with the part | PASS |
+| Live: workshop and older than 30 days go to the Manager with the form filled in, asked twice, returned to the Jeweler, approved and priced again | PASS |
+| Live: an expired quote of a ring in the cart, then the new one into the cart | PASS |
+| Test page: customer, Manager | PASS |
+| The email of a new price through the real Resend | NOT RUN |

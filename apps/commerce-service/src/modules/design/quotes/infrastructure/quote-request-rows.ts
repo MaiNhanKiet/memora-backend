@@ -7,7 +7,12 @@ import type {
   QuoteRequestStatus,
   SentQuote,
 } from '../domain/quote-request';
-import { readSnapshot, readStoredSpec, readStoredWorkshop } from './quote-json';
+import {
+  readSnapshot,
+  readStoredSpec,
+  readStoredWorkshop,
+  type StoredPrice,
+} from './quote-json';
 
 const PERSON = { select: { id: true, full_name: true } } as const;
 const REQUEST_PARTS = {
@@ -84,7 +89,7 @@ function toRequest(
 }
 
 function toSentQuote(row: QuoteRow): SentQuote {
-  const { lines } = row.price_snapshot as { lines?: unknown };
+  const { lines, renewed_from } = row.price_snapshot as unknown as StoredPrice;
   return {
     id: row.id,
     code: row.quote_code,
@@ -99,6 +104,7 @@ function toSentQuote(row: QuoteRow): SentQuote {
     validUntil: row.valid_until,
     reason: row.reason ?? undefined,
     createdBy: toPerson(row.users),
+    isAutomatic: renewed_from !== undefined,
     createdAt: row.created_at,
     respondedAt: row.responded_at ?? undefined,
   };

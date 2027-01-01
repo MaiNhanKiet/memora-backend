@@ -20,7 +20,7 @@ export interface PresetLine extends PresetRing, LineBase {
   readonly designType?: 'PRESET';
 }
 
-/** The quote the customer accepted. Its price is for one ring and does not follow the price list. */
+/** The quote the customer accepted, or is about to accept with the order. Its price is for one ring and does not follow the price list. */
 export interface LineQuote {
   readonly id: string;
   readonly code: string;

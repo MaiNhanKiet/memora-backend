@@ -12,7 +12,9 @@ import {
   stockIssues,
 } from '../../../shared/cart-rings/stock-issues';
 import { remainingOf } from '../../../shared/orders/remaining';
+import type { OrderedDesign } from '../../../shared/orders/design-snapshot';
 import { lockDesigns } from '../../../shared/ring-designs/lock-design';
+import { releaseAcceptedQuote } from '../../../shared/ring-designs/quote-rows';
 import { availableStock } from '../../../shared/stock-levels/available-stock';
 import {
   lockStock,
@@ -102,16 +104,7 @@ export class PrismaDepositRepository implements DepositRepository {
         where: { id: orderId },
         data: { status, cancel_reason: reason, updated_at: now },
       });
-      const designIds = await orderedDesignIds(tx, orderId);
-      await lockDesigns(tx, order.customer_id, designIds);
-      await tx.ring_designs.updateMany({
-        where: {
-          id: { in: designIds },
-          customer_id: order.customer_id,
-          status: 'ORDERED',
-        },
-        data: { status: 'IN_CART', updated_at: now },
-      });
+      await giveDesignsBack(tx, order, now);
       const engravings = { ring_items: { order_id: orderId } };
       const files = await tx.ring_engravings.findMany({
         where: { ...engravings, artwork_asset_id: { not: null } },
@@ -200,6 +193,35 @@ export class PrismaDepositRepository implements DepositRepository {
   }
 }
 
+/** To where they were before the order: the cart, or the designs of the customer. */
+async function giveDesignsBack(
+  tx: Transaction,
+  order: orders,
+  now: Date,
+): Promise<void> {
+  const ordered = await orderedDesigns(tx, order.id);
+  const designs = await lockDesigns(
+    tx,
+    order.customer_id,
+    ordered.map(({ designId }) => designId),
+  );
+  for (const { id, status, design_type } of designs) {
+    if (status !== 'ORDERED') continue;
+    const { boughtNow } = ordered.find(({ designId }) => designId === id) ?? {};
+    if (boughtNow === 'RING') {
+      await tx.ring_designs.delete({ where: { id } });
+      continue;
+    }
+    if (boughtNow && design_type === 'CUSTOM') {
+      await releaseAcceptedQuote(tx, id, now);
+    }
+    await tx.ring_designs.update({
+      where: { id },
+      data: { status: boughtNow ? 'DRAFT' : 'IN_CART', updated_at: now },
+    });
+  }
+}
+
 /** PENDING_DEPOSIT to PROCESSING, with everything the deposit locks. */
 async function startOrder(
   tx: Transaction,
@@ -225,7 +247,8 @@ async function startOrder(
       deposit_vnd: [null, Number(deposit.amount_vnd)],
     },
   });
-  const designIds = await orderedDesignIds(tx, order.id);
+  const ordered = await orderedDesigns(tx, order.id);
+  const designIds = ordered.map(({ designId }) => designId);
   await lockDesigns(tx, order.customer_id, designIds);
   await closeQuotes(tx, designIds);
   await lockStock(tx);
@@ -282,17 +305,20 @@ async function closeQuotes(
   });
 }
 
-async function orderedDesignIds(
+async function orderedDesigns(
   tx: Transaction,
   orderId: string,
-): Promise<string[]> {
+): Promise<Pick<OrderedDesign, 'designId' | 'boughtNow'>[]> {
   const rings = await tx.ring_items.findMany({
     where: { order_id: orderId },
     select: { design_snapshot: true },
   });
-  return [
-    ...new Set(
-      rings.map((ring) => readSnapshot(ring.design_snapshot).designId),
-    ),
-  ];
+  // Two rings of one line have the same design.
+  const byId = new Map(
+    rings.map((ring) => {
+      const design = readSnapshot(ring.design_snapshot);
+      return [design.designId, design];
+    }),
+  );
+  return [...byId.values()];
 }

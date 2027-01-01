@@ -87,7 +87,7 @@ export class QuoteVersionDto {
   @ApiProperty({
     enum: QUOTE_STAGES,
     description:
-      'WAITING_REVIEW: a Jeweler looks at it. WAITING_PRICE: a Manager makes the price. QUOTED: see `quotes`.',
+      'WAITING_REVIEW: a Jeweler looks at it. WAITING_PRICE: a Manager makes the price, also a new one after the last of `quotes` expired. QUOTED: see `quotes`.',
   })
   stage!: QuoteStage;
 
@@ -178,12 +178,36 @@ export class AdminQuoteDto extends QuoteDto {
   @ApiProperty({
     type: String,
     nullable: true,
-    description: 'Why the customer rejected it, or why it was cancelled',
+    description:
+      'Why the customer rejected it, or why it was cancelled. With EXPIRED: the customer asked for a new price.',
   })
   reason!: string | null;
 
-  @ApiProperty({ type: QuotePersonDto })
+  @ApiProperty({
+    type: QuotePersonDto,
+    description: 'With `isAutomatic`: who made the quote before it',
+  })
   createdBy!: QuotePersonDto;
+
+  @ApiProperty({
+    example: false,
+    description:
+      'The system made it when the customer asked for a new price after the last one expired',
+  })
+  isAutomatic!: boolean;
+}
+
+export class QuoteRenewalDto {
+  @ApiProperty({ example: 500000, description: 'Of the last quote' })
+  laborVnd!: number;
+
+  @ApiProperty({
+    example: '2027-01-25',
+    format: 'date',
+    description:
+      'As many days from today as the last quote had from the day it was sent',
+  })
+  expectedCompletionDate!: string;
 }
 
 export class AdminQuoteRequestDto {
@@ -272,6 +296,14 @@ export class AdminQuoteRequestDto {
       'Days a quote is valid when `validDays` is not sent. Only for one request and with `quote.approve`; else the field is absent.',
   })
   defaultValidDays?: number;
+
+  @ApiPropertyOptional({
+    type: QuoteRenewalDto,
+    nullable: true,
+    description:
+      'The last quote expired and the customer waits for a new one: fill the form with this and with `workshopQuote` of the first of `quotes`. Null: not so. Only with `quote.approve`; else the field is absent.',
+  })
+  renewal?: QuoteRenewalDto | null;
 }
 
 export class QuotePreviewDto {

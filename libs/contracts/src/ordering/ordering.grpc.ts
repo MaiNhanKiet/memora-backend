@@ -9,7 +9,7 @@ import type {
   GrpcPaginationRequest,
   PaginatedGrpcResult,
 } from '../common/pagination';
-import type { CartItemStone } from '../design/cart.grpc';
+import type { CartItemStone, CartRing } from '../design/cart.grpc';
 import type {
   DesignType,
   EngravingPlacement,
@@ -262,9 +262,20 @@ export interface OrderAddress {
   note?: string;
 }
 
+/** One ring without the cart. Exactly one of the three. */
+export interface OrderBuyNow {
+  ring?: CartRing;
+  /** A saved Preset design of a signed-in customer. */
+  designId?: string;
+  /** A quote that is open. Placing the order accepts it. */
+  quoteId?: string;
+}
+
+/** Exactly one of `itemIds` and `buyNow`. */
 export interface OrderPreviewRequest {
   actor: VerifiedActor;
   itemIds?: string[];
+  buyNow?: OrderBuyNow;
   fulfillmentMethod: FulfillmentMethod;
   deliveryAddress?: OrderAddress;
 }

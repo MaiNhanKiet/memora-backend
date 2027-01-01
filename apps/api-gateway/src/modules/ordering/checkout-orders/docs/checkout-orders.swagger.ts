@@ -53,13 +53,21 @@ export function ApiPreviewOrderDocs() {
   return applyDecorators(
     ApiBuyerRoute(
       'What an order would cost, and the engravings as they will be engraved',
-      'Writes nothing and holds no stock. Problems are in `issues`, not an error. Show the engravings and ask the customer to agree: they cannot change after the deposit.',
+      'Of chosen items of the cart (`itemIds`), or of one ring without the cart (`buyNow`), which then never goes into it. Writes nothing and holds no stock. Problems are in `issues`, not an error. Show the engravings and ask the customer to agree: they cannot change after the deposit.',
       '`DELIVERY_ROUTING_UNAVAILABLE`, `ADDRESS_LOOKUP_UNAVAILABLE`: the distance or the city cannot be looked up now; `STORE_PICKUP` works. `SETTINGS_UNAVAILABLE`. `PROCESSING_WORKER_UNAVAILABLE`: a sound wave cannot be drawn now.',
     ),
     ApiSuccessResponse({ type: OrderPreviewDto }),
     ApiBadRequestResponse({ description: 'The body is not valid' }),
     ApiNotFoundResponse({
-      description: '`CART_ITEM_NOT_FOUND`: an item is not in the cart',
+      description:
+        '`CART_ITEM_NOT_FOUND`: an item is not in the cart. `DESIGN_NOT_FOUND`, `QUOTE_NOT_FOUND`: of `buyNow`, also when it is of somebody else.',
+    }),
+    ApiConflictResponse({
+      description: '`QUOTE_NOT_OPEN`, `DESIGN_ORDERED`: of `buyNow`',
+    }),
+    ApiPreconditionFailedResponse({
+      description:
+        '`CART_QUOTE_REQUIRED`: a Custom design is bought with its `quoteId`',
     }),
     audioSilent(),
   );
@@ -69,7 +77,7 @@ export function ApiPlaceOrderDocs() {
   return applyDecorators(
     ApiBuyerRoute(
       'Place the order',
-      'The rings leave the cart. Stock is held when the deposit is paid, so another customer can be first. When PayOS does not answer, the order stands and `deposit.checkoutUrl` is null: ask with `POST /orders/:orderId/payments`.',
+      'The rings leave the cart. With `buyNow` the cart stays as it is, and a quote is accepted together with the order; when the deposit is not paid, a design is a draft again, its quote can be accepted again while it is in time, and nothing goes into the cart. Stock is held when the deposit is paid, so another customer can be first. When PayOS does not answer, the order stands and `deposit.checkoutUrl` is null: ask with `POST /orders/:orderId/payments`.',
       '`PAYMENT_UNAVAILABLE`: PayOS is not configured. `DELIVERY_ROUTING_UNAVAILABLE`, `ADDRESS_LOOKUP_UNAVAILABLE`, `SETTINGS_UNAVAILABLE`, `PROCESSING_WORKER_UNAVAILABLE`, `ASSET_STORAGE_UNAVAILABLE`. Nothing was ordered.',
     ),
     ApiSuccessResponse({ type: PlacedOrderDto, status: 201 }),
@@ -78,15 +86,16 @@ export function ApiPlaceOrderDocs() {
         'The body is not valid. `PAYMENT_REDIRECT_URL_NOT_ALLOWED`: an app address that is not in MOBILE_REDIRECT_URIS.',
     }),
     ApiNotFoundResponse({
-      description: '`CART_ITEM_NOT_FOUND`: an item is not in the cart',
+      description:
+        '`CART_ITEM_NOT_FOUND`: an item is not in the cart. `DESIGN_NOT_FOUND`, `QUOTE_NOT_FOUND`: of `buyNow`, also when it is of somebody else.',
     }),
     ApiConflictResponse({
       description:
-        '`ORDER_PRICE_CHANGED`: the total is not `expectedTotalVnd`; `details` holds `CURRENT_TOTAL_VND` with the new one in `message`. `ORDER_ENGRAVING_CHANGED`: the engravings are not those of `engravingToken`. `ORDER_ITEMS_CHANGED`: a ring was changed or ordered at the same time. Ask for a new preview.',
+        '`QUOTE_NOT_OPEN`, `DESIGN_ORDERED`: of `buyNow`. `ORDER_PRICE_CHANGED`: the total is not `expectedTotalVnd`; `details` holds `CURRENT_TOTAL_VND` with the new one in `message`. `ORDER_ENGRAVING_CHANGED`: the engravings are not those of `engravingToken`. `ORDER_ITEMS_CHANGED`: a ring was changed or ordered at the same time. Ask for a new preview.',
     }),
     ApiPreconditionFailedResponse({
       description:
-        '`ORDER_ITEMS_NOT_AVAILABLE`: `details` holds all the `issues` of the preview. `ORDER_ENGRAVING_NOT_CONFIRMED`: send `engravingToken` and `engravingConfirmed`. `ORDER_STORE_VISIT_NOT_ACCEPTED`: send `storeVisitAccepted`. `ORDER_TERMS_NOT_ACCEPTED`: send `unclaimedOrderDays` of a new preview as `acceptedUnclaimedDays`.',
+        '`CART_QUOTE_REQUIRED`: a Custom design is bought with its `quoteId`. `ORDER_ITEMS_NOT_AVAILABLE`: `details` holds all the `issues` of the preview. `ORDER_ENGRAVING_NOT_CONFIRMED`: send `engravingToken` and `engravingConfirmed`. `ORDER_STORE_VISIT_NOT_ACCEPTED`: send `storeVisitAccepted`. `ORDER_TERMS_NOT_ACCEPTED`: send `unclaimedOrderDays` of a new preview as `acceptedUnclaimedDays`.',
     }),
     audioSilent(),
   );
@@ -168,7 +177,7 @@ export function ApiCancelOrderDocs() {
   return applyDecorators(
     ApiBuyerRoute(
       'Cancel an order before the deposit',
-      'Closes the link of PayOS; the rings are in the cart again. Repeated: the same answer. After the deposit only the store can cancel, or the customer while a part of the order is missing (`shortages`).',
+      'Closes the link of PayOS; rings from the cart are in the cart again, one that was bought with `buyNow` is not. Repeated: the same answer. After the deposit only the store can cancel, or the customer while a part of the order is missing (`shortages`).',
       '`PAYMENT_UNAVAILABLE`: PayOS does not say whether the deposit is paid. Nothing was changed.',
     ),
     ApiSuccessResponse({ type: OrderDto }),

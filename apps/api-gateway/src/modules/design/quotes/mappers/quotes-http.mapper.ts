@@ -82,6 +82,13 @@ export function toPricingDto(pricing: QuotePricing): AdminQuoteRequestDto {
       : null,
     quotes: (pricing.quotes ?? []).map(toAdminQuoteDto),
     defaultValidDays: pricing.defaultValidDays ?? undefined,
+    renewal: pricing.renewal
+      ? {
+          // Zero is not sent over gRPC.
+          laborVnd: toSafeInt64(pricing.renewal.laborVnd ?? '0'),
+          expectedCompletionDate: pricing.renewal.expectedCompletionDate,
+        }
+      : null,
   };
 }
 
@@ -128,7 +135,13 @@ function toQuoteDto(quote: Quote): QuoteDto {
 }
 
 function toAdminQuoteDto(sent: SentQuote): AdminQuoteDto {
-  const { quote, workshopQuote: workshop, reason, createdBy } = sent;
+  const {
+    quote,
+    workshopQuote: workshop,
+    reason,
+    createdBy,
+    isAutomatic,
+  } = sent;
   return {
     ...toQuoteDto(quote),
     workshopQuote: workshop
@@ -141,6 +154,7 @@ function toAdminQuoteDto(sent: SentQuote): AdminQuoteDto {
       : null,
     reason: reason ?? null,
     createdBy: toPerson(createdBy),
+    isAutomatic: isAutomatic ?? false,
   };
 }
 

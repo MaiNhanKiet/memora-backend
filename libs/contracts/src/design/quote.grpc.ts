@@ -99,6 +99,8 @@ export const QUOTE_REASONS = {
   NOT_OPEN: 'QUOTE_NOT_OPEN',
   /** 409 */
   EXPIRED: 'QUOTE_EXPIRED',
+  /** 409: only the last quote of a version is renewed, and only once it expired. */
+  NOT_EXPIRED: 'QUOTE_NOT_EXPIRED',
 } as const;
 
 /** The parts of a design a quote is about. */
@@ -201,8 +203,19 @@ export interface WorkshopQuote {
 export interface SentQuote {
   quote: Quote;
   workshopQuote?: WorkshopQuote;
+  /** With EXPIRED: the customer asked for a new one. */
   reason?: string;
   createdBy: QuotePerson;
+  /** Made when the customer asked for a new price. `createdBy` is who made the quote before it. */
+  isAutomatic?: boolean;
+}
+
+/** What the next quote starts from when the customer asked for a new one. */
+export interface QuoteRenewal {
+  /** Zero is not on the wire. */
+  laborVnd?: string;
+  /** YYYY-MM-DD */
+  expectedCompletionDate: string;
 }
 
 /** One request as a Manager sees it. */
@@ -212,6 +225,8 @@ export interface QuotePricing {
   quotes?: SentQuote[];
   /** Days a quote is valid when none are typed. Only for one request, not in a list. */
   defaultValidDays?: number;
+  /** Only while the customer waits for a new price. */
+  renewal?: QuoteRenewal;
 }
 
 export interface QuotePreview {
@@ -300,6 +315,10 @@ export interface QuoteServiceClient {
     metadata?: Metadata,
   ): Observable<QuoteVersion>;
   rejectQuote(
+    request: QuoteAnswerRequest,
+    metadata?: Metadata,
+  ): Observable<QuoteVersion>;
+  renewQuote(
     request: QuoteAnswerRequest,
     metadata?: Metadata,
   ): Observable<QuoteVersion>;
