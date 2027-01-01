@@ -17,12 +17,12 @@
 
 | Đối tượng | Số route |
 |---|---|
-| Tổng route phân biệt | 310 |
+| Tổng route phân biệt | 311 |
 | Public | 37 |
 | Khách vãng lai | 49 |
 | Mọi user đã đăng nhập | 39 |
 | CUSTOMER (chỉ route có quyền riêng) | 16 |
-| STORE_STAFF (chỉ route có quyền riêng) | 40 |
+| STORE_STAFF (chỉ route có quyền riêng) | 43 |
 | MANAGER (chỉ route có quyền riêng) | 124 |
 | JEWELER (chỉ route có quyền riêng) | 9 |
 | DELIVERY_STAFF (chỉ route có quyền riêng) | 7 |
@@ -211,6 +211,9 @@
 | POST | `/api/v1/admin/claims/pickup-codes/check` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
 | POST | `/api/v1/admin/claims/requester-codes` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
 | GET | `/api/v1/admin/claims/stage-counts` | claim.intake | `apps/api-gateway/src/modules/after-sales/claims-staff/controllers/claims-staff.controller.ts` |
+| POST | `/api/v1/admin/fulfillment/deliveries/:deliveryId/return-intact` | store.handover | `apps/api-gateway/src/modules/fulfillment/deliveries/controllers/intact-returns.controller.ts` |
+| GET | `/api/v1/admin/fulfillment/delivery-trips` | một trong: delivery.manage \| store.handover | `apps/api-gateway/src/modules/fulfillment/delivery-trips/controllers/delivery-trip-views.controller.ts` |
+| GET | `/api/v1/admin/fulfillment/delivery-trips/:tripId` | một trong: delivery.manage \| store.handover | `apps/api-gateway/src/modules/fulfillment/delivery-trips/controllers/delivery-trip-views.controller.ts` |
 | GET | `/api/v1/admin/orders` | order.read | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | GET | `/api/v1/admin/orders/:orderId` | order.read | `apps/api-gateway/src/modules/ordering/order-management/controllers/admin-orders.controller.ts` |
 | GET | `/api/v1/admin/orders/:orderId/documents` | order.read | `apps/api-gateway/src/modules/ordering/receipts-invoices/controllers/admin-order-documents.controller.ts` |
@@ -281,8 +284,8 @@
 | GET | `/api/v1/admin/fulfillment/delivery-requests` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/delivery-requests/controllers/delivery-requests.controller.ts` |
 | POST | `/api/v1/admin/fulfillment/delivery-requests/:requestId/propose` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/delivery-requests/controllers/delivery-requests.controller.ts` |
 | POST | `/api/v1/admin/fulfillment/delivery-requests/:requestId/reject` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/delivery-requests/controllers/delivery-requests.controller.ts` |
-| GET | `/api/v1/admin/fulfillment/delivery-trips` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/delivery-trips/controllers/delivery-trips.controller.ts` |
-| GET | `/api/v1/admin/fulfillment/delivery-trips/:tripId` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/delivery-trips/controllers/delivery-trips.controller.ts` |
+| GET | `/api/v1/admin/fulfillment/delivery-trips` | một trong: delivery.manage \| store.handover | `apps/api-gateway/src/modules/fulfillment/delivery-trips/controllers/delivery-trip-views.controller.ts` |
+| GET | `/api/v1/admin/fulfillment/delivery-trips/:tripId` | một trong: delivery.manage \| store.handover | `apps/api-gateway/src/modules/fulfillment/delivery-trips/controllers/delivery-trip-views.controller.ts` |
 | PATCH | `/api/v1/admin/fulfillment/delivery-trips/:tripId` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/delivery-trips/controllers/delivery-trips.controller.ts` |
 | POST | `/api/v1/admin/fulfillment/delivery-trips/:tripId/cancel` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/delivery-trips/controllers/delivery-trips.controller.ts` |
 | POST | `/api/v1/admin/fulfillment/delivery-trips/:tripId/close` | delivery.manage | `apps/api-gateway/src/modules/fulfillment/delivery-trips/controllers/delivery-trips.controller.ts` |

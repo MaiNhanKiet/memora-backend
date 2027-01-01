@@ -19,7 +19,7 @@ Where the documents differ, the V3 document wins over MF03. Seen so far:
 - After the balance is paid the way to receive and the address are locked; only the day can change (V3). MF03 allows more.
 - Two failures by the customer: the customer collects at the store, `fulfillment_method`, address and fee stay as they are (V3). MF03 changes the method.
 - Collecting at the store has no session (V3). Since 2026-12-30 the order page shows a pickup code and its QR, see 3.6; without it the person is checked as before.
-- There is no table for parcels, sessions, batches or incidents. A return is one step by the Manager.
+- There is no table for parcels, sessions, batches or incidents. A return is one step: by the store staff while the parcel is intact (R5), else by the Manager (R2).
 
 ## 1. Words
 
@@ -121,8 +121,8 @@ Gone from the Gateway in 7a: the appointment routes A319 to A322, A324 to A326, 
 
 | # | API | Who | Notes |
 |---|---|---|---|
-| T1 | `GET /admin/fulfillment/delivery-trips` | `delivery.manage` | `date`, `shift?`, `status?`. Also the bookings of that day without a trip, and why, and how many same-day requests of that day wait |
-| T2 | `GET /admin/fulfillment/delivery-trips/:tripId` | `delivery.manage` | Stops in order with address, point, times; who can take the trip |
+| T1 | `GET /admin/fulfillment/delivery-trips` | `delivery.manage` or `store.handover` | `date`, `shift?`, `status?`. Also the bookings of that day without a trip, and why, and how many same-day requests of that day wait |
+| T2 | `GET /admin/fulfillment/delivery-trips/:tripId` | `delivery.manage` or `store.handover` | Stops in order with address, point, times; who can take the trip |
 | T3 | `POST /admin/fulfillment/delivery-trips/plan` | `delivery.manage` | `{ date }`: plans the DRAFT trips of a day again |
 | T4 | `PUT /admin/fulfillment/delivery-trips/:tripId/stops` | `delivery.manage` | `{ deliveryIds }` in order, DRAFT only |
 | T5 | `POST /admin/fulfillment/delivery-trips/:tripId/publish` | `delivery.manage` | |
@@ -153,6 +153,7 @@ Gone from the Gateway in 7a: the appointment routes A319 to A322, A324 to A326, 
 | R1 | `POST /admin/fulfillment/deliveries/:deliveryId/new-code` | `delivery.manage` | After 5 wrong tries; the Manager does not see it |
 | R2 | `POST /admin/fulfillment/deliveries/:deliveryId/return` | `delivery.manage` | `{ condition: INTACT, DAMAGED or LOST, faultParty?, note? }`; `note` is needed for LOST |
 | R3 | `POST /admin/fulfillment/delivery-trips/:tripId/close` | `delivery.manage` | FUL-11 |
+| R5 | `POST /admin/fulfillment/deliveries/:deliveryId/return-intact` | `store.handover` | `{ note? }`. Added 2027-01-01 |
 | R4 | `POST /admin/orders/:orderId/delivery-failure/resolve` | `order.manage` | `{ action: REDELIVER or REWORK, faultParty, note, ringItemIds? }`: the rings to make again, needed when the order has several. A lost parcel: REWORK only, always all rings |
 
 - J3: today, the shipper's own PUBLISHED trip, no other trip IN_PROGRESS, all parcels named. Trip IN_PROGRESS, deliveries OUT_FOR_DELIVERY, one 6-digit code per delivery in Redis (FUL-07). `DELIVERY_DEPARTED`. Again: the same answer, no new code. A code Redis has lost is made again when the customer looks.
@@ -160,6 +161,7 @@ Gone from the Gateway in 7a: the appointment routes A319 to A322, A324 to A326, 
 - J7: the reason decides the fault: CUSTOMER, MEMORA, or nobody yet, which the Manager says in R2. The code is gone. FAILED keeps the order READY_FOR_FULFILLMENT; REJECTED makes it DELIVERY_FAILED (FUL-10). `DELIVERY_FAILED` to the customer, `DELIVERY_EXCEPTION` to the Manager.
 - R2: a FAILED row without a fault needs one. INTACT: the customer can pick a day again, `DELIVERY_REBOOK`, or is asked to the store after the last allowed failure. DAMAGED: the order becomes DELIVERY_FAILED and the Manager decides.
 - R2 `LOST` (7e): a FAILED or REJECTED parcel that is not settled yet. The fault is always MEMORA, `CUSTOMER` is 400. The order becomes DELIVERY_FAILED; of an order that is over only the parcel is settled. `returned_at` is filled, so R3 and the next trip are free; that it is lost is in the audit log (`DELIVERY_RETURNED`, `condition: LOST`), there is no column for it. Everything that shows a delivery then has `lostAt`, and `returnedAt` stays empty. The timeline says `PARCEL_LOST`. The same words again: the same answer; other words: 409 `DELIVERY_ALREADY_BACK`. A parcel that the recipient refused can get lost on the way back too; the fault is MEMORA from then on.
+- R5 (approved 2027-01-01): the store staff check the seal, take the parcel from the shipper and write it down, with the effect of R2 INTACT. Who took it is in `returned_to_user_id` and the audit log. A parcel that is damaged, opened or lost goes to the Manager and R2. 409 `DELIVERY_RETURN_NEEDS_MANAGER`: nobody has said whose fault it is (`NO_CODE`, `WRONG_ADDRESS`, `NOT_AS_ORDERED`, `WRONG_SIZE`, `OTHER`; it decides about the delivery fee and the number of tries), or the shipper reported damage or loss (`PARCEL_PROBLEM`, `DAMAGED`). The staff publish, change and close nothing. Handing out is not written down by them: the shipper confirms every parcel in J3.
 - R3: every stop DELIVERED or back at the store. Not closed at 12:00 or 18:00: `DELIVERY_TRIP_LATE` once.
 - R4: DELIVERY_FAILED and the parcel is back. REDELIVER: READY_FOR_FULFILLMENT; after the last allowed failure only the store. REWORK: a work order of type REWORK can be given out, order PROCESSING. Cancelling is C1.
 - R4 of a lost parcel (7e): REDELIVER, or a fault of the customer, is 409 `ORDER_PARCEL_LOST`. REWORK makes all rings again, whatever `ringItemIds` says: every ISSUED part and workshop blank becomes SCRAPPED, new ones are held in the same transaction, or a shortage opens as after a deposit. `serial_no` is empty until the new ring passes its check; engravings and what was paid stay. The customer is told in the app (`ORDER_IN_PRODUCTION`, `cause: PARCEL_LOST`), without an email. The order has no open booking or request and takes none until every new ring has passed.

@@ -19,12 +19,18 @@ import {
 const TRY_AGAIN =
   '`TRIP_TRY_AGAIN`: bookings changed meanwhile. Nothing was changed.';
 
-function ApiTripRoute(summary: string, description: string) {
+const READERS = '`delivery.manage` or `store.handover`';
+
+function ApiTripRoute(
+  summary: string,
+  description: string,
+  permissions = '`delivery.manage`',
+) {
   return applyDecorators(
     ApiBearerAuth('bearer'),
     ApiOperation({
       summary,
-      description: `Requires \`delivery.manage\`. ${description}`,
+      description: `Requires ${permissions}. ${description}`,
     }),
     ApiUnauthorizedResponse(),
     ApiForbiddenResponse(),
@@ -42,10 +48,16 @@ function ApiOneTrip(
     conflicts,
     notFound = '`TRIP_NOT_FOUND`',
     unavailable = '`STAFF_UNAVAILABLE`: who is a shipper cannot be asked now, try again',
-  }: { conflicts?: string; notFound?: string; unavailable?: string } = {},
+    permissions,
+  }: {
+    conflicts?: string;
+    notFound?: string;
+    unavailable?: string;
+    permissions?: string;
+  } = {},
 ) {
   return applyDecorators(
-    ApiTripRoute(summary, description),
+    ApiTripRoute(summary, description, permissions),
     ApiSuccessResponse({ type: DeliveryTripDetailDto }),
     ApiNotFoundResponse({ description: notFound }),
     ApiServiceUnavailableResponse({ description: unavailable }),
@@ -58,6 +70,7 @@ export function ApiListDeliveryTripsDocs() {
     ApiTripRoute(
       'The trips of a day, and the bookings without one',
       'The trips of a day are made on their own once the day cannot be booked any more. Bookings that found no place wait in `unassigned`.',
+      READERS,
     ),
     ApiSuccessResponse({ type: ListedDeliveryDayDto }),
   );
@@ -67,6 +80,7 @@ export function ApiGetDeliveryTripDocs() {
   return ApiOneTrip(
     'A trip with its stops',
     'And who could take it over from its shipper.',
+    { permissions: READERS },
   );
 }
 
